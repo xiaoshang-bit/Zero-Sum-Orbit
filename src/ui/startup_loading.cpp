@@ -1,4 +1,3 @@
-#include "atomic_print.hpp"
 #include "lunar_palette.hpp"
 #include "godot/app.hpp"
 #include "core/version.hpp"
@@ -92,44 +91,27 @@ void MoonFlightApp::announce_runtime_ready(){
     probe_event("ready",{{"parts",catalog->parts.size()},{"materials",catalog->materials.size()},{"preloadedJobs",startup_preload_index}});
     UtilityFunctions::print("MOONFLIGHT_CPP_READY parts=",catalog->parts.size()," materials=",catalog->materials.size()," version=",APP_VERSION);
 }
-namespace {
-void startup_print(Control* panel){
-    const Vector2 size=panel->get_size();
-    const Vector2 mark(size.x*.5f,size.y*.54f-154);
-    const float width=std::min(480.f,size.x-80.f);
-    using namespace lunar_palette;
-    atomic_print::stripe(panel,{},size.x,6);
-    atomic_print::insignia(panel,mark,38,color(paper),color(orange));
-    for(float sign:{-1.f,1.f}){
-        panel->draw_line(mark+Vector2(sign*55,0),mark+Vector2(sign*width*.5f,0),color(edge),1);
-        panel->draw_circle(mark+Vector2(sign*55,0),3,color(orange),true,-1,true);
-    }
-    for(int i=0;i<=40;++i)
-        panel->draw_rect({std::round((size.x-width)*.5f+i*width/40),size.y*.54f+72,1.f,i%5?4.f:9.f},color(edge));
-}
-}
 void MoonFlightApp::begin_startup_loading(){
     startup_loading=true;startup_stage=0;startup_presented_frames=0;startup_preload_index=0;
     set_meta("startup_loading",true);set_meta("startup_started_usec",int64_t(Time::get_singleton()->get_ticks_usec()));
     auto* rendering=RenderingServer::get_singleton();auto post=callable_mp(this,&MoonFlightApp::probe_render_post_draw);
     if(!rendering->is_connected("frame_post_draw",post))rendering->connect("frame_post_draw",post);
     auto* overlay=memnew(Panel);add_child(overlay);startup_overlay=overlay;overlay->set_name("StartupLoadingOverlay");overlay->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);overlay->set_z_index(1000);overlay->set_mouse_filter(Control::MOUSE_FILTER_STOP);
-    overlay->connect("draw",callable_mp_static(&startup_print).bind(overlay));
     Ref<StyleBoxFlat> background;background.instantiate();background->set_bg_color(Color::html(lunar_palette::background));overlay->add_theme_stylebox_override("panel",background);
-    Ref<SystemFont> font;font.instantiate();PackedStringArray names;names.push_back("Microsoft YaHei UI");font->set_font_names(names);font->set_font_weight(700);
-    auto* overline=label(overlay,"Z E R O - S U M   O R B I T     /     2 0 3 0",12);overline->set_name("StartupSystemId");overline->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);overline->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
+    Ref<SystemFont> font;font.instantiate();PackedStringArray names;names.push_back("Microsoft YaHei UI");font->set_font_names(names);
+    auto* overline=label(overlay,"ZERO-SUM ORBIT   /   FLIGHT SYSTEMS",12);overline->set_name("StartupSystemId");overline->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);overline->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
     auto* title=label(overlay,u(APP_NAME),38);title->set_name("StartupLoadingTitle");title->add_theme_font_override("font",font);title->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
     startup_status=label(overlay,u("正在启动……"),15);startup_status->set_name("StartupLoadingStatus");startup_status->add_theme_font_override("font",font);startup_status->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
     startup_progress=memnew(ProgressBar);overlay->add_child(startup_progress);startup_progress->set_name("StartupLoadingProgress");startup_progress->set_max(100);startup_progress->set_show_percentage(false);startup_progress->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
     startup_status->add_theme_color_override("font_color",Color::html(lunar_palette::muted));
-    for(auto style:{"background","fill"}){Ref<StyleBoxFlat> box;box.instantiate();box->set_bg_color(Color::html(String(style)=="fill"?lunar_palette::fill:lunar_palette::edge_soft));box->set_corner_radius_all(0);startup_progress->add_theme_stylebox_override(style,box);}
+    for(auto style:{"background","fill"}){Ref<StyleBoxFlat> box;box.instantiate();box->set_bg_color(Color::html(String(style)=="fill"?lunar_palette::fill:lunar_palette::edge_soft));box->set_corner_radius_all(3);startup_progress->add_theme_stylebox_override(style,box);}
     progress(*this,0,u("正在启动……"));set_process(true);
 }
 void MoonFlightApp::process_startup_loading(){
     const auto size=get_size();const float width=std::min(480.f,std::max(240.f,size.x-80));
-    if(auto* overline=Object::cast_to<Control>(startup_overlay->find_child("StartupSystemId",false,false)))place(overline,{(size.x-width)/2,size.y*.54f-87},{width,24});
-    if(auto* title=Object::cast_to<Control>(startup_overlay->find_child("StartupLoadingTitle",false,false)))place(title,{(size.x-width)/2,size.y*.54f-58},{width,52});
-    place(startup_status,{(size.x-width)/2,size.y*.54f+8},{width,34});place(startup_progress,{(size.x-width)/2,size.y*.54f+57},{width,8});
+    if(auto* overline=Object::cast_to<Control>(startup_overlay->find_child("StartupSystemId",false,false)))place(overline,{(size.x-width)/2,size.y*.44f-87},{width,24});
+    if(auto* title=Object::cast_to<Control>(startup_overlay->find_child("StartupLoadingTitle",false,false)))place(title,{(size.x-width)/2,size.y*.44f-58},{width,52});
+    place(startup_status,{(size.x-width)/2,size.y*.44f+8},{width,34});place(startup_progress,{(size.x-width)/2,size.y*.44f+57},{width,8});
     try{
         if(startup_stage==0){if(++startup_presented_frames<2)return;progress(*this,5,u("正在读取零件、材料与舰船数据"));startup_stage=1;return;}
         if(startup_stage==1){

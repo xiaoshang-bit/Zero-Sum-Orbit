@@ -1,4 +1,3 @@
-#include "atomic_print.hpp"
 #include "lunar_palette.hpp"
 #include "core/blueprint_design.hpp"
 #include "core/view_zoom.hpp"
@@ -19,12 +18,12 @@ namespace godot {
 namespace {
 String u(const std::string& s){return String::utf8(s.c_str());}
 std::string raw(const String& s){return s.utf8().get_data();}
-Ref<StyleBoxFlat> menu_surface(Color fill,Color border,int radius,int width=1){Ref<StyleBoxFlat> s;s.instantiate();s->set_bg_color(fill);s->set_border_color(border);s->set_border_width_all(width);s->set_corner_radius_all(std::min(radius,2));s->set_content_margin_all(6);s->set_content_margin(SIDE_LEFT,16);s->set_content_margin(SIDE_RIGHT,16);return s;}
+Ref<StyleBoxFlat> surface(Color fill,Color border,int radius,int width=1){Ref<StyleBoxFlat> s;s.instantiate();s->set_bg_color(fill);s->set_border_color(border);s->set_border_width_all(width);s->set_corner_radius_all(radius);s->set_content_margin_all(6);s->set_content_margin(SIDE_LEFT,16);s->set_content_margin(SIDE_RIGHT,16);return s;}
 void style_button(Button* b,Color fill,Color border,int radius=8){
-    b->add_theme_stylebox_override("normal",menu_surface(fill,border,radius));
-    b->add_theme_stylebox_override("hover",menu_surface(fill.lightened(.09),Color::html(lunar_palette::edge_hover),radius));
-    b->add_theme_stylebox_override("pressed",menu_surface(fill.darkened(.12),Color::html(lunar_palette::cream),radius));
-    b->add_theme_stylebox_override("focus",menu_surface(Color(0,0,0,0),Color::html(lunar_palette::cream),radius,2));
+    b->add_theme_stylebox_override("normal",surface(fill,border,radius));
+    b->add_theme_stylebox_override("hover",surface(fill.lightened(.09),Color::html(lunar_palette::edge_hover),radius));
+    b->add_theme_stylebox_override("pressed",surface(fill.darkened(.12),Color::html(lunar_palette::cream),radius));
+    b->add_theme_stylebox_override("focus",surface(Color(0,0,0,0),Color::html(lunar_palette::cream),radius,2));
     b->set_focus_mode(Control::FOCUS_ALL);
 }
 int fit_menu_text(const Ref<Font>& font,const String& text,int size,float available){
@@ -36,190 +35,78 @@ int fit_menu_text(const Ref<Font>& font,const String& text,int size,float availa
 }
 Control* card(MoonFlightApp* app,Vector2 pos,Vector2 size){
     auto* sky=app->make_canvas(app->screen,"menu");
+    sky->set_self_modulate(Color(.50,.50,.50));
     sky->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
     sky->set_focus_mode(Control::FOCUS_NONE);
     auto* p=app->panel(app->screen,pos,size);
-    auto frame=menu_surface(Color::html(lunar_palette::panel_glass),Color::html(lunar_palette::edge),14);
+    auto frame=surface(Color::html("#1b1b1aee"),Color::html(lunar_palette::edge),14);
     frame->set_shadow_size(9);frame->set_shadow_color(Color(0,0,0,.30));
     p->add_theme_stylebox_override("panel",frame);
-    atomic_print::mark(p);
     return p;
 }
-Label* text(MoonFlightApp* app,Control* parent,const String& caption,Vector2 pos,Vector2 size,int font=14){
-    auto* l=app->label(parent,caption,font);
-    if(font>=20&&app->menu_title_font.is_valid())l->add_theme_font_override("font",app->menu_title_font);
-    // Set wrapping before size so the unwrapped sentence cannot enlarge its card.
-    l->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
-    l->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-    app->place(l,pos,size);
-    return l;
-}
-void mission_emblem(Button* b,String command){
-    using namespace lunar_palette;
-    const Vector2 p(b->get_size().x-35,31);
-    const Color line=color(cream);
-    if(command=="mode_create"||command=="new_blueprint"){
-        atomic_print::insignia(b,p,17,line,color(paper));
-    }else if(command=="mode_career"||command=="savegames"){
-        const Color accent=b->is_disabled()?color(subdued):line;
-        b->draw_arc(p,12,0,6.28319f,48,accent,2,true);
-        b->draw_line(p-Vector2(17,-6),p+Vector2(17,-6),accent,2,true);
-        b->draw_circle(p+Vector2(13,-13),2.2f,accent,true,-1,true);
-    }else{
-        b->draw_line(p+Vector2(-8,14),p+Vector2(-8,-14),line,2,true);
-        PackedVector2Array pennant;
-        for(auto offset:{Vector2(-8,-14),Vector2(13,-7),Vector2(-8,0)})pennant.push_back(p+offset);
-        b->draw_colored_polygon(pennant,line);
-        b->draw_arc(p+Vector2(0,26),16,-2.46f,-.68f,20,line,2,true);
-    }
-}
-
+Label* text(MoonFlightApp* app,Control* parent,const String& caption,Vector2 pos,Vector2 size,int font=14){auto* l=app->label(parent,caption,font);app->place(l,pos,size);l->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);l->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);return l;}
 Button* choice(MoonFlightApp* app,Control* parent,const String& title,const String& detail,const String& command,Vector2 pos,Vector2 size,bool primary=false){
     auto* b=app->button(parent,"",command,size);b->set_name("Choice_"+command);app->place(b,pos,size);
     style_button(b,Color::html(primary?lunar_palette::selected:lunar_palette::surface),Color::html(primary?lunar_palette::edge_hover:lunar_palette::edge));
-    b->connect("draw",callable_mp_static(&mission_emblem).bind(b,command));
-    auto* heading=text(app,b,title,{20,14},{size.x-85,34},22);
-    heading->add_theme_font_size_override("font_size",fit_menu_text(heading->get_theme_font("font"),heading->get_text(),22,size.x-85));
-    heading->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-    auto* description=text(app,b,detail,{20,53},{size.x-40,size.y-58},app->language=="zh-CN"?14:13);
-    // Balance translated two-line descriptions within the narrow mode columns.
-    const auto copy=description->get_text();
-    const auto face=description->get_theme_font("font");
-    const int px=description->get_theme_font_size("font_size");
-    auto measure=[&](String str){return face->get_string_size(str,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x;};
-    if(measure(copy)>size.x-40){
-        float shortest=measure(copy);
-        int split=-1;
-        for(int i=1;i<copy.length()-1;++i){
-            if(copy[i]!=' ')continue;
-            const float widest=std::max(measure(copy.substr(0,i)),measure(copy.substr(i+1)));
-            if(widest<shortest){shortest=widest;split=i;}
-        }
-        if(split>=0)description->set_text(copy.substr(0,split)+"\n"+copy.substr(split+1));
-    }
-    description->set_clip_text(true);
-    description->set_size({size.x-40,size.y-58});
-    description->set_max_lines_visible(size.y<150?2:3);
-    description->set_text_overrun_behavior(TextServer::OVERRUN_TRIM_ELLIPSIS);
-    b->set_tooltip_text(copy);
+    text(app,b,title,{20,14},{size.x-40,32},22);
+    auto* description=text(app,b,detail,{20,55},{size.x-40,size.y-60},14);
     description->add_theme_color_override("font_color",Color::html(lunar_palette::muted));
     return b;
 }
 }
 
-namespace {
-// Engraved command symbols use the button's actual height and never consume input.
-void command_symbol(Button* b, String command, bool primary){
-    const auto size=b->get_size();
-    const float h=size.y, r=std::clamp(h*.175f,7.f,17.f),weight=std::max(1.6f,r*.18f);
-    const auto ink=Color::html(primary?lunar_palette::text_bright:lunar_palette::cobalt);
-    const Vector2 p(h*.52f,h*.5f);
-    auto stroke=[&](float x,float y,float ex,float ey){
-        b->draw_line(p+Vector2(x,y)*r,p+Vector2(ex,ey)*r,ink,weight,true);
-    };
-    if(command=="start"||command=="resume"){
-        PackedVector2Array points;
-        for(auto v:{Vector2(-.56,-.84),Vector2(.86,0),Vector2(-.56,.84)})points.push_back(p+v*r);
-        b->draw_colored_polygon(points,ink);
-        if(command=="resume")stroke(-.95,-.82,-.95,.82);
-    }else if(command=="designer"){
-        b->draw_arc(p,r*.88f,.2f,2.94f,28,ink,weight,true);
-        b->draw_circle(p-Vector2(0,.65f*r),r*.25f,ink,false,weight,true);
-        stroke(-.12f,-.4f,-.82f,1);stroke(.12f,-.4f,.82f,1);
-    }else if(command=="settings"){
-        for(int i=-1;i<=1;i++){
-            const float x=i==0?.36f:-.36f, y=i*.68f;
-            stroke(-1,y,x-.21f,y);stroke(x+.21f,y,1,y);
-            b->draw_circle(p+Vector2(x,y)*r,r*.2f,ink,false,weight,true);
-        }
-    }else if(command=="diagnostics"){
-        stroke(-.9,-.82,.9,-.82);stroke(-.9,-.86,-.9,.62);
-        stroke(.9,-.86,.9,.62);stroke(.98,.56,-.14,.56);
-        stroke(-.08,.52,-.6,1);stroke(-.58,.99,-.58,.56);stroke(-.58,.56,-.98,.56);
-        stroke(0,-.56,0,0);b->draw_circle(p+Vector2(0,.26f*r),weight*.58f,ink,true,-1,true);
-    }else{
-        b->draw_arc(p+Vector2(0,r*.08f),r*.86f,-.94f,4.08f,40,ink,weight,true);
-        stroke(0,-1,0,.06f);
-    }
-    const Vector2 arrow(size.x-h*.48f,h*.5f);
-    if(primary)b->draw_line(arrow-Vector2(1.1f*r,0),arrow+Vector2(.5f*r,0),ink,weight,true);
-    for(float k:{-1.f,1.f})
-        b->draw_line(arrow+Vector2(-.12f,k*.54f)*r,arrow+Vector2(.45f,0)*r,ink,weight,true);
-}
-}
-
 void MoonFlightApp::build_menu(){
-    using namespace lunar_palette;
-    canvas=make_canvas(screen,"menu");
-    canvas->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);canvas->set_focus_mode(Control::FOCUS_NONE);
+    canvas=make_canvas(screen,"menu");canvas->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);canvas->set_focus_mode(Control::FOCUS_NONE);
     const auto size=get_size();
-    const bool can_resume=started&&sim->player()&&!sim->player()->crashed;
-    const float paper_w=atomic_print::paper_width(size),footer=atomic_print::footer_height(size);
-    const float h=size.y-footer, left=std::round(paper_w*.115f),width=paper_w-left*2;
-    auto print=[&](String copy,float x,float y,float w,float height,int px,const char* tone,bool bold=false){
-        auto* l=label(screen,copy,px);
-        Ref<Font> font=bold&&menu_title_font.is_valid()?menu_title_font:l->get_theme_font("font");
-        l->add_theme_font_override("font",font);
-        l->add_theme_font_size_override("font_size",fit_menu_text(font,l->get_text(),px,w));
-        l->add_theme_color_override("font_color",Color::html(tone));
-        l->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-        l->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-        place(l,{x,std::round(y-height*.5f)},{w,height});
-        return l;
-    };
-    const float mark=std::round(std::min(h*.032f,paper_w*.055f));
-    print("Z S O    /    2 0 3 0",left+mark*2.65f,h*.097f,width*.55f,h*.06f,
-          std::clamp(int(h*.018f),11,22),ink,true);
-    auto* title=print(u(APP_NAME),left-2,h*.233f,width+4,h*.174f,int(std::min(h*.126f,width*.25f)),ink,true);
-    title->set_name("OrbitTitle");
-    const char* sub=language=="zh-CN"?"Z E R O - S U M   O R B I T":"O R B I T A L   C O M M A N D";
-    print(sub,left+2,h*.34f,width,h*.06f,int(std::max(13.f,h*.026f)),vermilion,true);
+    const bool compact=size.y<=650,can_resume=started&&sim->player()&&!sim->player()->crashed;
+    const float left=std::clamp(size.x*.06f,28.f,132.f),top=compact?20.f:std::clamp(size.y*.09f,42.f,110.f);
+    const float title_size=compact?60.f:std::clamp(size.y*.09f,66.f,116.f);
+    auto* heading=text(this,screen,"ZERO-SUM ORBIT   /   FLIGHT SYSTEMS",{left+3,top},{360,19},12);
+    heading->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
+    auto* title=label(screen,u(APP_NAME),int(title_size));
+    // Keep the title in the clear space to the left of the Earth illustration.
+    const float available=std::max(1.f,size.x*.53f-left);
+    Ref<Font> title_font=menu_title_font.is_valid()?menu_title_font:title->get_theme_font("font");
+    if(ui_font.is_valid()&&title_font->get_string_size(title->get_text(),HORIZONTAL_ALIGNMENT_LEFT,-1,int(title_size)).x>available)
+        title_font=ui_font;
+    title->add_theme_font_override("font",title_font);
+    title->add_theme_font_size_override("font_size",fit_menu_text(title_font,title->get_text(),int(title_size),available));
+    place(title,{left,top+17},{available,title_size*1.38f});
+    title->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+    title->add_theme_color_override("font_color",Color::html(lunar_palette::text));title->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+    const float credits_y=top+18+title_size*1.38f;
+    auto* credits=text(this,screen,u("作者：小尚　搭建：GPT6.1"),{left+3,credits_y},{size.x-2*left,24},compact?12:14);
+    credits->add_theme_color_override("font_color",Color::html(lunar_palette::muted));
 
     const int rows=can_resume?6:5;
-    const float y=std::round(h*.424f),height=std::floor(h*.39f/rows),gap=std::round(h*.018f);
-    auto* dock=memnew(Control);screen->add_child(dock);
-    place(dock,{left,y},{width,rows*height+gap});
+    const float y=credits_y+(compact?37.f:52.f),pad=compact?8.f:12.f,gap=compact?4.f:6.f;
+    const float width=std::clamp(size.x*.245f,265.f,400.f);
+    const float height=std::min(compact?43.f:56.f,(size.y-y-38.f-2*pad-(rows-1)*gap)/rows);
+    auto* dock=panel(screen,{left,y},{width,2*pad+rows*height+(rows-1)*gap});
     dock->set_name("MenuFlightDeck");dock->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+    dock->add_theme_stylebox_override("panel",surface(Color::html("#20201fd9"),Color::html("#8c89829c"),12));
+    apply_lunar_glass(dock);
     Button* first=nullptr;int index=0;
     auto add=[&](String caption,String command){
         const bool primary=index==0;
-        const Vector2 bounds(width,height);
+        const Vector2 bounds(width-2*pad,height);
         auto* b=button(dock,caption,command,bounds);b->set_name("Menu_"+command);
-        place(b,{0,index*height+(primary?0:gap)},bounds);
-        b->set_focus_mode(Control::FOCUS_ALL);
+        place(b,{pad,pad+index*(height+gap)},bounds);
+        style_button(b,Color::html(primary?"#44433ff0":"#262625bf"),Color::html(primary?lunar_palette::edge_hover:"#77746d75"),6);
+        b->add_theme_font_size_override("font_size",fit_menu_text(b->get_theme_font("font"),b->get_text(),compact?16:19,bounds.x-66));
         b->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
-        b->set_clip_text(true);
-        auto face=[&](const char* fill){
-            auto box=menu_surface(Color::html(fill),Color::html("#9d9b89"),0,0);
-            box->set_content_margin_all(0);
-            box->set_content_margin(SIDE_LEFT,std::round(height*1.04f));
-            box->set_content_margin(SIDE_RIGHT,std::round(height*.86f));
-            if(!primary)box->set_border_width(SIDE_BOTTOM,1);
-            return box;
-        };
-        b->add_theme_stylebox_override("normal",face(primary?vermilion:paper));
-        b->add_theme_stylebox_override("hover",face(primary?"#d04223":"#e6d6b2"));
-        b->add_theme_stylebox_override("pressed",face(primary?"#a62e19":"#d4c49e"));
-        auto focus=menu_surface(Color(0,0,0,0),Color::html(primary?"#8e2a1c":cobalt),0,2);
-        focus->set_draw_center(false);b->add_theme_stylebox_override("focus",focus);
-        for(auto key:{"font_color","font_hover_color","font_pressed_color","font_focus_color"})
-            b->add_theme_color_override(key,Color::html(primary?text_bright:ink));
-        if(menu_title_font.is_valid())b->add_theme_font_override("font",menu_title_font);
-        b->add_theme_font_size_override("font_size",fit_menu_text(b->get_theme_font("font"),b->get_text(),
-            std::clamp(int(height*.365f),14,32),width-height*1.93f));
-        b->connect("draw",callable_mp_static(&command_symbol).bind(b,command,primary));
+        auto* serial=text(this,b,String::num_int64(++index).pad_zeros(2),{bounds.x-49,0},{32,height},12);
+        serial->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);serial->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+        serial->add_theme_color_override("font_color",Color::html(primary?lunar_palette::cream:lunar_palette::subdued));
         if(primary)first=b;
-        ++index;
     };
     if(can_resume)add(u("继续飞行"),"resume");
     add(u("开始游戏"),"start");add(u("开发者工具"),"designer");add(u("设置"),"settings");add(u("报错反馈"),"diagnostics");add(u("退出游戏"),"quit");
-    print(u("作者：小尚　搭建：GPT6.1"),left,h*.934f,width,h*.06f,std::clamp(int(h*.018f),12,20),"#46493f");
-    const float version_width=std::min(540.f,size.x*.45f);
-    auto* version=print(u(APP_VERSION),size.x-version_width-22,h+footer*.5f,version_width,footer,
-                        std::clamp(int(footer*.38f),11,16),bone);
-    version->set_name("ApplicationVersion");version->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
-    version->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-    version->set_tooltip_text(tr_text("当前运行构建：")+u(APP_VERSION));
+    auto* version=label(screen,u(APP_VERSION),14);version->set_name("ApplicationVersion");
+    float version_width=std::min(550.f,size.x-48);place(version,{size.x-version_width-24,size.y-44},{version_width,24});
+    version->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);version->set_tooltip_text(tr_text("当前运行构建：")+u(APP_VERSION));
+    version->add_theme_color_override("font_color",Color::html(lunar_palette::text));
+    version->add_theme_color_override("font_shadow_color",Color(0,0,0,.9));version->add_theme_constant_override("shadow_offset_y",1);
     if(first&&first->is_inside_tree())first->grab_focus();
 }
 
@@ -256,7 +143,7 @@ void MoonFlightApp::build_start(){
                 return;
             }
             auto* detail=panel(content,{pad,135},{width-2*pad,144});
-            detail->add_theme_stylebox_override("panel",menu_surface(Color::html(lunar_palette::surface),Color::html(lunar_palette::edge),9));
+            detail->add_theme_stylebox_override("panel",surface(Color::html(lunar_palette::surface),Color::html(lunar_palette::edge),9));
             text(this,detail,campaign?"01   /   CAMPAIGN":"03   /   CAREER",{22,20},{width-2*pad-44,24},14)->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
             text(this,detail,u("此模式尚未开放。可返回模式选择，进入创造模式开始飞行。"),{22,60},{width-2*pad-44,64},17);
             if(back->is_inside_tree())back->grab_focus();return;
@@ -265,7 +152,7 @@ void MoonFlightApp::build_start(){
         const float gap=12,tile=(width-pad*2-gap*2)/3;
         const float y=132,h=155;
         auto* campaign=choice(this,content,u("战役模式"),u("自定义编队交战 · 剧情战役筹备中"),"mode_campaign",{pad,y},{tile,h});
-        auto* creative=choice(this,content,u("创造模式"),u("组装飞船、规划航行或继续存档。"),"mode_create",{pad+tile+gap,y},{tile,h},true);
+        auto* creative=choice(this,content,u("创造模式"),u("自由组装飞船，规划航行或继续已有进度。"),"mode_create",{pad+tile+gap,y},{tile,h},true);
         auto* career=choice(this,content,u("生涯模式"),u("飞行生涯 · 尚未开放"),"mode_career",{pad+2*(tile+gap),y},{tile,h});
         for(auto item:{std::make_pair(campaign,"01  /  CAMPAIGN"),std::make_pair(creative,"02  /  SANDBOX"),std::make_pair(career,"03  /  CAREER")})
             text(this,item.first,item.second,{20,h-36},{tile-40,22},11)->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
@@ -281,7 +168,7 @@ void MoonFlightApp::build_start(){
     auto* load=choice(this,content,u("加载存档"),u("恢复所选槽位中的飞船与地月世界。"),"savegames",{pad+tile+gap,160},{tile,112});
     load->set_disabled(save_paths.empty());
     if(load->is_disabled()){
-        load->add_theme_stylebox_override("disabled",menu_surface(Color::html(lunar_palette::disabled),Color::html(lunar_palette::edge_soft),8));
+        load->add_theme_stylebox_override("disabled",surface(Color::html(lunar_palette::disabled),Color::html(lunar_palette::edge_soft),8));
         for(int i=0;i<load->get_child_count();++i)if(auto* caption=Object::cast_to<Label>(load->get_child(i)))caption->add_theme_color_override("font_color",Color::html(lunar_palette::subdued));
     }
     text(this,content,save_paths.empty()?u("尚无已保存的航行。飞行时可在设置中保存到命名槽位。"):tr_text("已找到 {n} 个飞行存档。").replace("{n}",String::num_int64(save_paths.size())),{pad,307},{width-2*pad-156,38},14);
@@ -358,7 +245,7 @@ void MoonFlightApp::build_blueprints(){
     auto* apply=action_button(u("载入到编辑器"),"apply_blueprint_preset",{pad,height-125},{column,43});apply->set_disabled(!valid);
     const Vector2 frame_size(width-preview_x-pad,height-170);
     auto* frame=panel(content,{preview_x,86},frame_size);
-    frame->add_theme_stylebox_override("panel",menu_surface(Color::html(lunar_palette::field),Color::html(lunar_palette::edge),9));
+    frame->add_theme_stylebox_override("panel",surface(Color::html(lunar_palette::field),Color::html(lunar_palette::edge),9));
     text(this,frame,"FIG. 01    /    VEHICLE PLAN",{15,10},{frame_size.x-30,19},11)->add_theme_color_override("font_color",Color::html(lunar_palette::muted));
     auto* viewport=memnew(Control);frame->add_child(viewport);place(viewport,{8,38},{frame_size.x-16,frame_size.y-48});
     viewport->set_clip_contents(true);viewport->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);

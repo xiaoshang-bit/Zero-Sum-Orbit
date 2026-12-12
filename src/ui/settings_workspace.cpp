@@ -1,4 +1,3 @@
-#include "atomic_print.hpp"
 #include "lunar_palette.hpp"
 #include "godot/app.hpp"
 #include "lunar_slots.hpp"
@@ -78,14 +77,14 @@ void write_draft(MoonFlightApp* app,const Json& draft) { app->set_meta(draft_key
 Ref<StyleBoxFlat> box(const char* fill,const char* border,int radius=6,int width=1,int padding=12) {
     Ref<StyleBoxFlat> value;value.instantiate();value->set_bg_color(Color::html(fill));
     value->set_border_color(Color::html(border));value->set_border_width_all(width);
-    value->set_corner_radius_all(std::min(radius,2));value->set_content_margin_all(padding);return value;
+    value->set_corner_radius_all(radius);value->set_content_margin_all(padding);return value;
 }
 void style_button(Button* button,bool primary=false) {
     button->set_focus_mode(Control::FOCUS_ALL);
     button->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
     button->add_theme_font_size_override("font_size",14);
     button->add_theme_color_override("font_color",Color::html(lunar_palette::text));
-    button->add_theme_stylebox_override("normal",box(primary?lunar_palette::vermilion:lunar_palette::surface,primary?lunar_palette::cream:lunar_palette::edge,7,1,6));
+    button->add_theme_stylebox_override("normal",box(primary?lunar_palette::edge_soft:lunar_palette::surface,primary?lunar_palette::cream:lunar_palette::edge,7,1,6));
     button->add_theme_stylebox_override("hover",box(lunar_palette::selected,lunar_palette::edge_hover,7,1,6));
     button->add_theme_stylebox_override("pressed",box(lunar_palette::surface,lunar_palette::muted,7,1,6));
     button->add_theme_stylebox_override("focus",box("#00000000",lunar_palette::cream,7,2,6));
@@ -103,14 +102,13 @@ void gap(Control* parent,int pixels) {
     auto* spacer=memnew(Control);spacer->set_custom_minimum_size({0,float(pixels)});parent->add_child(spacer);
 }
 Label* heading(MoonFlightApp* app,Control* parent,const std::string& value) {
-    auto* item=paragraph(app,parent,value,20,lunar_palette::text);if(app->menu_title_font.is_valid())item->add_theme_font_override("font",app->menu_title_font);item->set_custom_minimum_size({0,28});return item;
+    auto* item=paragraph(app,parent,value,20,lunar_palette::text);item->set_custom_minimum_size({0,28});return item;
 }
 VBoxContainer* card(Control* parent,bool graphics=false) {
     auto* surface=memnew(PanelContainer);parent->add_child(surface);
     surface->set_h_size_flags(Control::SIZE_EXPAND_FILL);if(graphics)surface->set_custom_minimum_size({0,423});
     surface->set_v_size_flags(Control::SIZE_FILL);
-    surface->add_theme_stylebox_override("panel",box(lunar_palette::panel,lunar_palette::edge,10,1,graphics?16:24));
-    atomic_print::mark(surface);
+    surface->add_theme_stylebox_override("panel",box("#1b1b1af8",lunar_palette::edge,10,1,graphics?16:24));
     auto* content=memnew(VBoxContainer);surface->add_child(content);content->add_theme_constant_override("separation",12);
     content->set_h_size_flags(Control::SIZE_EXPAND_FILL);return content;
 }
@@ -164,7 +162,7 @@ OptionButton* select(MoonFlightApp* app,Control* parent,const Json& draft,const 
 }
 Ref<ImageTexture> check_icon(bool selected,bool disabled){
     auto image=Image::create_empty(22,22,false,Image::FORMAT_RGBA8);image->fill(Color(0,0,0,0));
-    for(int y=2;y<20;++y)for(int x=2;x<20;++x){bool border=x<4||x>=18||y<4||y>=18;Color fill=selected?(disabled?Color(.36,.36,.34):Color::html(lunar_palette::cobalt)):Color::html(lunar_palette::field);image->set_pixel(x,y,border?(disabled?Color(.60,.59,.56):Color::html(lunar_palette::sky)):fill);}
+    for(int y=2;y<20;++y)for(int x=2;x<20;++x){bool border=x<4||x>=18||y<4||y>=18;Color fill=selected?(disabled?Color(.36,.36,.34):Color(.61,.59,.54)):Color(.08,.08,.075);image->set_pixel(x,y,border?(disabled?Color(.60,.59,.56):Color(.90,.88,.83)):fill);}
     if(selected)for(int y=5;y<=16;++y)for(int x=5;x<=17;++x)if((x<=10&&std::abs(y-(x+3))<=1)||(x>=9&&std::abs(y-(23-x))<=1))image->set_pixel(x,y,disabled?Color(.78,.77,.74):Color(.99,.98,.95));
     return ImageTexture::create_from_image(image);
 }
@@ -207,13 +205,9 @@ void MoonFlightApp::build_settings() {
     const float header_h=compact?60.f:72.f,tabs_h=compact?60.f:80.f,footer_h=65;
     const float pad=std::clamp(size.x*.03f,20.f,74.f);
     auto* background=panel(screen,{0,0},size);background->add_theme_stylebox_override("panel",box(lunar_palette::background,lunar_palette::background,0,0,0));background->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-    auto* head=panel(screen,{0,0},{size.x,header_h});head->add_theme_stylebox_override("panel",box(lunar_palette::paper,lunar_palette::edge_soft,0,0,0));
-    auto* title=label(head,s("设置"),compact?24:28);const float title_width=language=="ru"?190.f:language=="zh-CN"?92.f:144.f;
-    place(title,{pad,0},{title_width,header_h});
-    title->add_theme_color_override("font_color",Color::html(lunar_palette::ink));
-    if(menu_title_font.is_valid())title->add_theme_font_override("font",menu_title_font);
-    title->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-    auto* code=label(head,"SYSTEM   /   CONFIGURATION",11);place(code,{pad+title_width,0},{size.x-pad-380,header_h});code->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);code->add_theme_color_override("font_color",Color::html(lunar_palette::cobalt));
+    auto* head=panel(screen,{0,0},{size.x,header_h});head->add_theme_stylebox_override("panel",box(lunar_palette::panel,lunar_palette::edge_soft,0,0,0));
+    auto* title=label(head,s("设置"),compact?24:28);place(title,{pad,0},{110,header_h});title->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+    auto* code=label(head,"SYSTEM   /   CONFIGURATION",11);place(code,{pad+118,0},{size.x-pad-300,header_h});code->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);code->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
     const float back_h=compact?40.f:48.f,back_y=compact?10.f:12.f;
     auto* back=command(this,head,"返回","settings_back",{110,back_h});place(back,{size.x-135,back_y},{110,back_h});
     back->add_theme_font_size_override("font_size",compact?15:17);
@@ -223,7 +217,7 @@ void MoonFlightApp::build_settings() {
         auto* tab=command(this,screen,tabs[i].second,("settings_tab:"+std::string(tabs[i].first)).c_str());
         tab->set_name("SettingsTab_"+String(tabs[i].first));place(tab,{size.x*float(i)/tabs.size(),header_h},{size.x/tabs.size(),tabs_h});
         tab->add_theme_font_size_override("font_size",int(std::clamp(size.x*.013f,15.f,20.f)));
-        auto normal=box(active==tabs[i].first?lunar_palette::selected:lunar_palette::panel,lunar_palette::edge,0,0,0);
+        auto normal=box(active==tabs[i].first?lunar_palette::surface:lunar_palette::panel,lunar_palette::edge,0,0,0);
         normal->set_border_width(SIDE_BOTTOM,1);
         if(active==tabs[i].first){normal->set_border_width(SIDE_BOTTOM,3);normal->set_border_color(Color::html(lunar_palette::cream));}
         tab->add_theme_stylebox_override("normal",normal);tab->set_toggle_mode(true);tab->set_pressed_no_signal(active==tabs[i].first);

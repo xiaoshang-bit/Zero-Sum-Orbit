@@ -372,7 +372,7 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         Vector2 origin=center+Vector2(float(-(left+right)*.5*scale),float((low+high)*.5*scale));draw_ship(view,parts,origin,scale,0,false);return;
     }
     if(context=="navball"){if(sim->player()){view->draw_circle(center,54,Color(.12,.13,.15));view->draw_arc(center,54,0,float(2*PI),64,Color(.6,.6,.6),1.5,true);view->draw_line(center-Vector2(48,0),center+Vector2(48,0),Color(.35,.35,.35),1);view->draw_line(center-Vector2(0,48),center+Vector2(0,48),Color(.35,.35,.35),1);double a=controlled_vehicle_state(this).theta;view->draw_line(center,center+Vector2(float(std::cos(a)*44),float(-std::sin(a)*44)),Color(.9,.9,.9),3,true);view->draw_string(ui_font,{10,139},str("姿态球"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(.7,.7,.7));}return;}
-    view->draw_rect(Rect2({0,0},size),context=="assembly"?Color::html("#0d2035"):Color(.015,.018,.025));
+    view->draw_rect(Rect2({0,0},size),context=="assembly"?Color::html("#191919"):Color(.015,.018,.025));
     if(context=="menu"||context=="flight"){
         draw_background_stars(view,size);
     }
@@ -382,14 +382,9 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         for(int grow=0;grow<32&&step<8;++grow)step*=2;step=std::max(step,8.f);
         const float start_x=std::fmod(origin.x,step),start_y=std::fmod(origin.y,step);
         const int columns=std::clamp(int(std::ceil((size.x-start_x)/step)),0,2048),rows=std::clamp(int(std::ceil((size.y-start_y)/step)),0,2048);
-        // The major lines stay registered to the origin when the drawing is panned.
-        const Color minor(.098,.19,.276),major(.133,.251,.359),axis(.35,.55,.71);
-        auto division=[&](float coord,float zero){
-            return std::abs(std::remainder(coord-zero,step*5))<step*.25f?major:minor;
-        };
-        for(int i=0;i<columns;++i){float x=start_x+i*step;view->draw_line({x,0},{x,size.y},division(x,origin.x),1);}
-        for(int i=0;i<rows;++i){float y=start_y+i*step;view->draw_line({0,y},{size.x,y},division(y,origin.y),1);}
-        view->draw_line({0,origin.y},{size.x,origin.y},axis,1);view->draw_line({origin.x,0},{origin.x,size.y},axis,1);
+        for(int i=0;i<columns;++i){float x=start_x+i*step;view->draw_line({x,0},{x,size.y},Color(.12,.13,.14),1);}
+        for(int i=0;i<rows;++i){float y=start_y+i*step;view->draw_line({0,y},{size.x,y},Color(.12,.13,.14),1);}
+        view->draw_line({0,origin.y},{size.x,origin.y},Color(.23,.26,.28),1);view->draw_line({origin.x,0},{origin.x,size.y},Color(.23,.26,.28),1);
         if(context=="assembly"){
             struct AssemblyDrawTimer{MoonFlightApp* app;uint64_t begin;~AssemblyDrawTimer(){double ms=(Time::get_singleton()->get_ticks_usec()-begin)/1000.;app->set_meta("assembly_last_draw_preparation_ms",ms);if(!app->has_meta("assembly_first_draw_preparation_ms"))app->set_meta("assembly_first_draw_preparation_ms",ms);}} assembly_timer{this,Time::get_singleton()->get_ticks_usec()};
             const bool profile_prepare=has_meta("blueprint_performance");auto prepare_tick=[&]{return profile_prepare?Time::get_singleton()->get_ticks_usec():uint64_t(0);};auto definitions_started=prepare_tick();

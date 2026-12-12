@@ -15,7 +15,7 @@ ss2d/version="3.3.2"
 [application]
 
 config/name="零和轨道"
-config/version="0.65-CXX-atomic-ui-dev82"
+config/version="0.65-CXX-zero-sum-orbit-dev81"
 run/main_scene="res://scenes/main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="MoonFlightCPP"

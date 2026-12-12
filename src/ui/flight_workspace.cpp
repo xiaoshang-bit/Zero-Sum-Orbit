@@ -1,4 +1,3 @@
-#include "atomic_print.hpp"
 #include "lunar_palette.hpp"
 #include "core/time_warp.hpp"
 #include "kkv_control.hpp"
@@ -54,42 +53,19 @@ String memory_caption(){
 }
 void value_row(MoonFlightApp* app,Control* col,const String& title,const String& key){
     auto* r=row(col);
-    const int font=app->get_size().y>=800?12:11;
-    auto* name=label(app,r,title,font);
-    auto* value=label(app,r,"",font,key);
+    auto* name=label(app,r,title,11);
+    auto* value=label(app,r,"",11,key);
     name->add_theme_color_override("font_color",secondary);
     value->add_theme_color_override("font_color",silver);
-    if(key=="flight_speed"||key=="flight_altitude"||key=="flight_delta_v")
-        value->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
+    for(auto* item:{name,value}){
+        item->add_theme_color_override("font_shadow_color",Color(.01,.01,.01,.94));
+        item->add_theme_constant_override("shadow_offset_y",1);
+        item->add_theme_constant_override("shadow_offset_x",0);
+        item->add_theme_constant_override("shadow_outline_size",2);
+    }
     value->set_h_size_flags(Control::SIZE_EXPAND_FILL);
     value->set_clip_text(true);
     value->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
-}
-void divisions(ProgressBar* bar){
-    const auto size=bar->get_size();
-    for(int i=1;i<10;i++){
-        float x=std::round(size.x*i/10.f);
-        bar->draw_rect({x,0,1.f,size.y},lunar_palette::color(lunar_palette::field));
-    }
-}
-void throttle_scale(HSlider* throttle){
-    const auto size=throttle->get_size();
-    for(int i=0;i<=20;++i){
-        float x=std::round(7+(size.x-14)*i/20.f);
-        throttle->draw_rect({x,size.y-6,1.f,i%5?3.f:6.f},lunar_palette::color(i%5?lunar_palette::edge:lunar_palette::bone));
-    }
-}
-void telemetry_backing(Control* c){
-    const auto size=c->get_size();
-    c->draw_rect({{},size},lunar_palette::color("#0c1928db"));
-    c->draw_rect({0,0,size.x,30},lunar_palette::color("#1b528aca"));
-    atomic_print::equipment_edge(c,lunar_palette::color(lunar_palette::orange));
-}
-void keycap(Button* key, const char* fill){
-    auto normal=style(Color::html(fill),Color::html(lunar_palette::bone),2);
-    normal->set_border_width(SIDE_BOTTOM,3);
-    key->add_theme_stylebox_override("normal",normal);
-    key->add_theme_stylebox_override("hover",style(Color::html(fill).lightened(.14),gold,2));
 }
 void meter(MoonFlightApp* app,Control* col,const String& key,Color color){
     auto* bar=memnew(ProgressBar);
@@ -99,10 +75,9 @@ void meter(MoonFlightApp* app,Control* col,const String& key,Color color){
     bar->set_min(0);
     bar->set_max(1);
     auto background=style(Color::html(lunar_palette::field),Color::html(lunar_palette::edge),4);
-    background->set_content_margin_all(0);background->set_corner_radius_all(0);
+    background->set_content_margin_all(0);
     auto fill=style(color,color.lightened(.20),4);
-    fill->set_content_margin_all(0);fill->set_corner_radius_all(0);
-    bar->connect("draw",callable_mp_static(&divisions).bind(bar));
+    fill->set_content_margin_all(0);
     bar->add_theme_stylebox_override("background",background);
     bar->add_theme_stylebox_override("fill",fill);
     app->set_meta(key,bar);
@@ -144,7 +119,8 @@ Control* flight_ui::panel(MoonFlightApp* app,Control* parent,Vector2 position,Ve
     parent->add_child(plate);
     app->place(plate,position,size);
     auto face=style(fill,rim,radius);
-    atomic_print::mark(plate,Color::html(lunar_palette::sky));
+    face->set_corner_radius(CORNER_TOP_RIGHT,std::max(4,radius/2));
+    face->set_corner_radius(CORNER_BOTTOM_LEFT,std::max(4,radius/2));
     face->set_shadow_color(Color(.01,.01,.01,.36));
     face->set_shadow_size(5);
     face->set_shadow_offset({0,2});
@@ -165,7 +141,7 @@ void vertex() { plate_px = VERTEX; }
 void fragment() {
     float bevel = 1.0 - smoothstep(0.0, 90.0, plate_px.y);
     float light = bevel * (1.0 - 0.7 * UV.x);
-    COLOR.rgb += vec3(0.018, 0.032, 0.05) * light;
+    COLOR.rgb += vec3(0.035, 0.034, 0.032) * light;
 }
 )");
         finish.instantiate();
@@ -183,11 +159,11 @@ void MoonFlightApp::build_flight(){
     const float control_width=compact?246.f:282.f,nav_height=size.y<650?159.f:183.f;
     set_meta("flight_left_width",control_width);set_meta("flight_nav_height",nav_height);
     auto* top_left=memnew(HBoxContainer);screen->add_child(top_left);place(top_left,{left,top},{570,48});top_left->add_theme_constant_override("separation",10);
-    for(auto item:std::vector<std::pair<String,String>>{{s("菜单"),"settings"},{map_view?s("飞船"):s("地图"),"toggle_map"},{s("存档"),"flight_save_window"}}){auto* b=flight_ui::action(this,top_left,item.first,item.second,{88,48},15);button_style(b,15,2);if(item.second=="toggle_map")keycap(b,lunar_palette::cobalt);}
+    for(auto item:std::vector<std::pair<String,String>>{{s("菜单"),"settings"},{map_view?s("飞船"):s("地图"),"toggle_map"},{s("存档"),"flight_save_window"}}){auto* b=flight_ui::action(this,top_left,item.first,item.second,{88,48},15);button_style(b,15,13);}
     auto* top_right=memnew(HBoxContainer);screen->add_child(top_right);place(top_right,{size.x-172,top},{154,44});top_right->add_theme_constant_override("separation",10);
-    auto* pause=flight_ui::action(this,top_right,sim->paused?s("▶"):s("Ⅱ"),"pause",{42,42},21);keycap(pause,lunar_palette::vermilion);
+    auto* pause=flight_ui::action(this,top_right,sim->paused?s("▶"):s("Ⅱ"),"pause",{42,42},21);button_style(pause,21,24);
     auto* warp=flight_ui::option(this,top_right,"warp");set_meta("flight_warp_option",warp);warp->set_custom_minimum_size({100,42});for(double value:TIME_WARP_VALUES)warp->add_item(num(value,value<1.?1:0)+s("×"));warp->select(std::max(0,time_warp_index(sim->warp)));
-    runtime_label=flight_ui::label(this,screen,"",10);place(runtime_label,{size.x-220,62},{202,18});runtime_label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
+    runtime_label=flight_ui::label(this,screen,"",9);place(runtime_label,{size.x-170,62},{152,15});runtime_label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
 
     auto* utilities=memnew(HBoxContainer);screen->add_child(utilities);place(utilities,{left,76},{std::max(300.f,size.x-270),31});utilities->add_theme_constant_override("separation",7);
     auto* ship_picker=flight_ui::option(this,utilities,"flight_ship");ship_picker->set_custom_minimum_size({145,29});ship_picker->set_h_size_flags(Control::SIZE_SHRINK_BEGIN);set_meta("flight_vehicle_picker",ship_picker);populate_flight_vehicles(*this,ship_picker);
@@ -215,28 +191,22 @@ void MoonFlightApp::build_flight(){
     place(flight_ui::label(this,nav,"",10,"flight_attitude_status"),{10,nav_height-20},{control_width-20,16});
 
     const float engine_x=left+control_width+22,engine_width=compact?252.f:305.f;
-    const float translation_height=translation_mode?32.f:0.f;
-    auto* engine=flight_ui::panel(this,screen,{engine_x-7,size.y-158-translation_height},{engine_width+14,136+translation_height});
-    engine->set_name("FlightPropulsion");
-    engine->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-    auto* engine_col=column(this,engine,{7,8},{engine_width,120+translation_height},4);
-    auto* throttle_row=row(engine_col);flight_ui::label(this,throttle_row,s("节流阀"),12)->add_theme_color_override("font_color",gold);
-    auto* throttle_value=flight_ui::label(this,throttle_row,"",11,"flight_throttle_caption");
-    throttle_value->set_h_size_flags(Control::SIZE_EXPAND_FILL);throttle_value->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
-    auto* slider=memnew(HSlider);engine_col->add_child(slider);slider->set_custom_minimum_size({0,26});slider->connect("draw",callable_mp_static(&throttle_scale).bind(slider));slider->set_min(0);slider->set_max(1);slider->set_step(.01);slider->set_value(own&&friendly_ai_proxy_enabled(*own)?number(own->runtime,"commandThrottle"):sim->throttle);slider->set_editable(!own||!friendly_ai_proxy_enabled(*own));slider->connect("value_changed",callable_mp(this,&MoonFlightApp::numeric_changed).bind("throttle"));set_meta("flight_throttle_slider",slider);
-    auto* engine_row=row(engine_col,7);auto* burn=flight_ui::action(this,engine_row,s("发动机"),"engine",{compact?100.f:145.f,44},15);keycap(burn,lunar_palette::vermilion);burn->set_toggle_mode(true);burn->set_disabled(own&&friendly_ai_proxy_enabled(*own));burn->set_pressed_no_signal(sim->engine_latched);burn->set_h_size_flags(Control::SIZE_EXPAND_FILL);set_meta("flight_engine_button",burn);
+    auto* engine=memnew(Control);screen->add_child(engine);place(engine,{engine_x,size.y-158},{engine_width,131});
+    auto* engine_col=column(this,engine,{0,0},{engine_width,131},6);
+    auto* throttle_row=row(engine_col);flight_ui::label(this,throttle_row,s("节流阀"),12);flight_ui::label(this,throttle_row,"",11,"flight_throttle_caption")->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+    auto* slider=memnew(HSlider);engine_col->add_child(slider);slider->set_custom_minimum_size({0,26});slider->set_min(0);slider->set_max(1);slider->set_step(.01);slider->set_value(own&&friendly_ai_proxy_enabled(*own)?number(own->runtime,"commandThrottle"):sim->throttle);slider->set_editable(!own||!friendly_ai_proxy_enabled(*own));slider->connect("value_changed",callable_mp(this,&MoonFlightApp::numeric_changed).bind("throttle"));set_meta("flight_throttle_slider",slider);
+    auto* engine_row=row(engine_col,7);auto* burn=flight_ui::action(this,engine_row,s("发动机"),"engine",{145,44},15);burn->set_toggle_mode(true);burn->set_disabled(own&&friendly_ai_proxy_enabled(*own));burn->set_pressed_no_signal(sim->engine_latched);burn->set_h_size_flags(Control::SIZE_EXPAND_FILL);set_meta("flight_engine_button",burn);
     held_button(this,engine_row,s("〈"),translation_mode?KEY_J:KEY_A,{43,44});held_button(this,engine_row,"S",KEY_S,{43,44});held_button(this,engine_row,s("〉"),translation_mode?KEY_L:KEY_D,{43,44});
     if(translation_mode){auto* translations=row(engine_col);held_button(this,translations,s("前 I"),KEY_I,{72,26});held_button(this,translations,s("后 K"),KEY_K,{72,26});flight_ui::label(this,translations,s("侧向 J / L"),10);}
-    flight_ui::label(this,engine_col,"",11,"flight_engine_caption");
+    flight_ui::label(this,engine_col,"",10,"flight_engine_caption");
 
     const float radar_width=compact?242.f:288.f,ir_width=compact?190.f:245.f;const bool ir_visible=size.x-radar_width-18-ir_width-12>control_width+(compact?310.f:365.f);
     const float strip_x=engine_x+engine_width+14,available_width=size.x-strip_x-radar_width-30-(ir_visible?ir_width+12:0);
     const bool planning_beside=available_width>=340;
-    const float planning_x=planning_beside?strip_x:engine_x-7;
-    const float planning_width=std::min(460.f,available_width+strip_x-planning_x);
-    auto* strip=flight_ui::panel(this,screen,{planning_x,size.y-(planning_beside?158.f:302.f+translation_height)},{planning_width,136},hull,12);strip->set_name("FlightAutoPlanning");set_meta("flight_planning_strip",strip);set_meta("flight_planning_base_y",double(strip->get_position().y));
+    const float planning_x=planning_beside?strip_x:engine_x,planning_width=planning_beside?std::min(460.f,available_width):std::max(320.f,size.x-radar_width-30-engine_x);
+    auto* strip=flight_ui::panel(this,screen,{planning_x,size.y-(planning_beside?158.f:302.f)},{planning_width,136},hull,12);strip->set_name("FlightAutoPlanning");set_meta("flight_planning_strip",strip);set_meta("flight_planning_base_y",double(strip->get_position().y));
     auto* planning=column(this,strip,{10,8},{planning_width-20,120},3);set_meta("flight_planning_column",planning);
-    auto* target_hint=flight_ui::label(this,planning,"",11,"flight_maneuver_summary");target_hint->set_autowrap_mode(TextServer::AUTOWRAP_OFF);target_hint->set_clip_text(true);target_hint->add_theme_color_override("font_color",gold);
+    auto* target_hint=flight_ui::label(this,planning,"",10,"flight_maneuver_summary");target_hint->set_autowrap_mode(TextServer::AUTOWRAP_OFF);target_hint->set_clip_text(true);
     flight_ui::label(this,planning,"",11,"flight_node_summary");
     flight_ui::label(this,planning,"",11,"flight_dv_summary");
     auto* execute_row=row(planning,4);flight_ui::action(this,execute_row,s("手动对准"),"flight_node_align",{76,26},10);flight_ui::action(this,execute_row,s("删除节点"),"flight_node_delete",{76,26},10);flight_ui::action(this,execute_row,s("中止 AI 机动"),"flight_abort",{90,26},10);
@@ -246,18 +216,12 @@ void MoonFlightApp::build_flight(){
 
 
 
-    const float summary_width=compact?188.f:208.f,summary_height=size.y<565?203.f:std::min(350.f,size.y*.34f+28.f);
+    const float summary_width=compact?188.f:208.f,summary_height=std::min(412.f,size.y*.34f);
     auto* summary=memnew(Control);screen->add_child(summary);place(summary,{size.x-summary_width-18,96},{summary_width,summary_height});summary->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);summary->set_name("FlightTelemetry");summary->set_visible(!bool(get_meta("cinematic_clear_screen",false))&&flag(preferences,"showTelemetry",true));
-    summary->connect("draw",callable_mp_static(&telemetry_backing).bind(summary));
     auto* summary_col=scrolling(this,summary,{12,10},{summary_width-24,std::max(120.f,summary_height-20)});
-    summary_col->add_theme_constant_override("separation",size.y<800?2:4);
-    auto* status=row(summary_col);
-    auto* state=flight_ui::label(this,status,"",11,"flight_status_caption");
-    state->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-    if(menu_title_font.is_valid())state->add_theme_font_override("font",menu_title_font);
-    flight_ui::label(this,status,"",11,"flight_view_caption");
+    auto* status=row(summary_col);flight_ui::label(this,status,"",10,"flight_status_caption")->set_h_size_flags(Control::SIZE_EXPAND_FILL);flight_ui::label(this,status,"",10,"flight_view_caption");
     for(auto item:std::vector<std::pair<String,String>>{{s("时间"),"flight_clock"},{s("速度"),"flight_speed"},{s("高度"),"flight_altitude"},{s("Δv"),"flight_delta_v"},{s("总燃料"),"flight_fuel"}})value_row(this,summary_col,item.first,item.second);
-    meter(this,summary_col,"flight_fuel_bar",Color::html(lunar_palette::sky));value_row(this,summary_col,"RCS","flight_rcs");meter(this,summary_col,"flight_rcs_bar",Color::html(lunar_palette::fill));value_row(this,summary_col,s("发电量"),"flight_generation");meter(this,summary_col,"flight_generation_bar",Color(.48,.78,.64));value_row(this,summary_col,s("电池余量"),"flight_energy");meter(this,summary_col,"flight_energy_bar",ice);value_row(this,summary_col,s("人员"),"flight_crew");flight_ui::label(this,summary_col,"",9,"flight_crew_precision");auto* leak=flight_ui::label(this,summary_col,"",10,"flight_leak_force");leak->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+    meter(this,summary_col,"flight_fuel_bar",ice);value_row(this,summary_col,"RCS","flight_rcs");meter(this,summary_col,"flight_rcs_bar",Color::html(lunar_palette::fill));value_row(this,summary_col,s("发电量"),"flight_generation");meter(this,summary_col,"flight_generation_bar",Color(.48,.78,.64));value_row(this,summary_col,s("电池余量"),"flight_energy");meter(this,summary_col,"flight_energy_bar",gold);value_row(this,summary_col,s("人员"),"flight_crew");flight_ui::label(this,summary_col,"",9,"flight_crew_precision");auto* leak=flight_ui::label(this,summary_col,"",10,"flight_leak_force");leak->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
 
     build_flight_sensor_windows();
 
@@ -294,12 +258,7 @@ void MoonFlightApp::build_flight_sensor_windows(){
     auto* radar=flight_ui::panel(this,screen,{radar_x,radar_y},{radar_width,radar_height},hull,15);
     radar->set_name("FlightRadarPanel");
     auto* header=column(this,radar,{10,8},{radar_width-20,27},0);
-    auto* heading=row(header);
-    auto* radar_title=flight_ui::label(this,heading,s("雷达"),14);
-    radar_title->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-    if(menu_title_font.is_valid())radar_title->add_theme_font_override("font",menu_title_font);
-    flight_ui::label(this,heading,"RADAR",10)->add_theme_color_override("font_color",gold);
-    auto* power=flight_ui::action(this,heading,s("关闭"),"flight_sensor_power",{42,25},10);power->set_tooltip_text(s("同时关闭或开启雷达与通讯"));set_meta("flight_radar_toggle_button",power);
+    auto* heading=row(header);flight_ui::label(this,heading,s("雷达"),14)->set_h_size_flags(Control::SIZE_EXPAND_FILL);auto* power=flight_ui::action(this,heading,s("关闭"),"flight_sensor_power",{42,25},10);power->set_tooltip_text(s("同时关闭或开启雷达与通讯"));set_meta("flight_radar_toggle_button",power);
     // Keep the PPI and its pointer coordinates fixed while warnings, orbital
     // solutions and the roster grow or scroll in their own region below it.
     const float scope_height=std::min(short_window?125.f:radar_width-18,radar_height-102.f);
@@ -310,11 +269,7 @@ void MoonFlightApp::build_flight_sensor_windows(){
     flight_ui::label(this,col,"",10,"flight_radar_warning");flight_ui::label(this,col,"",10,"flight_radar_status");
     auto* contact_list=memnew(VBoxContainer);col->add_child(contact_list);contact_list->set_h_size_flags(Control::SIZE_EXPAND_FILL);set_meta("flight_radar_contact_list",contact_list);flight_ui::label(this,col,"",10,"flight_communications_status");flight_ui::label(this,col,s("灰：中立　红：敌方　绿：友军"),9);
     const float ir_width=compact?190.f:245.f,ir_height=short_window?std::min(315.f,size.y-370):360.f,ir_x=radar_x-ir_width-12;
-    if(ir_x>float(get_meta("flight_left_width",282.f))+(compact?310.f:365.f)){auto* ir=flight_ui::panel(this,screen,{ir_x,size.y-ir_height-22},{ir_width,ir_height},hull,15);ir->set_name("FlightInfraredPanel");auto* ir_col=column(this,ir,{10,8},{ir_width-20,ir_height-16},5);auto* irhead=row(ir_col);auto* ir_title=flight_ui::label(this,irhead,s("红外镜头"),14);
-        ir_title->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-        if(menu_title_font.is_valid())ir_title->add_theme_font_override("font",menu_title_font);
-        flight_ui::label(this,irhead,"MONO IR",10)->add_theme_color_override("font_color",gold);
-        auto* host=memnew(Control);ir_col->add_child(host);host->set_custom_minimum_size({ir_width-20,ir_height-52});auto* irscope=make_canvas(host,"infrared_scope");irscope->set_clip_contents(true);set_meta("sensor_infrared_canvas",irscope);set_meta("flight_ir_fixed_canvas",irscope);}
+    if(ir_x>float(get_meta("flight_left_width",282.f))+(compact?310.f:365.f)){auto* ir=flight_ui::panel(this,screen,{ir_x,size.y-ir_height-22},{ir_width,ir_height},hull,15);ir->set_name("FlightInfraredPanel");auto* ir_col=column(this,ir,{10,8},{ir_width-20,ir_height-16},5);auto* irhead=row(ir_col);flight_ui::label(this,irhead,s("红外镜头"),14)->set_h_size_flags(Control::SIZE_EXPAND_FILL);flight_ui::label(this,irhead,"MONO IR",10);auto* host=memnew(Control);ir_col->add_child(host);host->set_custom_minimum_size({ir_width-20,ir_height-52});auto* irscope=make_canvas(host,"infrared_scope");irscope->set_clip_contents(true);set_meta("sensor_infrared_canvas",irscope);set_meta("flight_ir_fixed_canvas",irscope);}
 }
 
 void MoonFlightApp::update_flight_hud(){

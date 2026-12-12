@@ -144,7 +144,7 @@ static String gs(const std::string& s){return String::utf8(s.c_str());}
 static Json load_resource_json(const String& path){auto f=FileAccess::open(path,FileAccess::READ);if(f.is_null())throw std::runtime_error("Cannot read "+utf8(path));return Json::parse(utf8(f->get_as_text()));}
 static void save_resource_json(const String& path,const Json& j,bool compact=false){auto f=FileAccess::open(path,FileAccess::WRITE);if(f.is_null())throw std::runtime_error("Cannot save "+utf8(path));f->store_string(gs((compact||path=="user://developer_draft.json")?j.dump():j.dump(2)));}
 static String fixed(double x,int digits=2){return gs(compact_number(x,digits));}
-static Ref<StyleBoxFlat> box(Color background,Color edge=Color(.29f,.29f,.29f),int radius=8){Ref<StyleBoxFlat> b;b.instantiate();b->set_bg_color(background);b->set_border_color(edge);b->set_border_width_all(1);b->set_corner_radius_all(std::min(radius,2));b->set_content_margin_all(10);return b;}
+static Ref<StyleBoxFlat> box(Color background,Color edge=Color(.29f,.29f,.29f),int radius=8){Ref<StyleBoxFlat> b;b.instantiate();b->set_bg_color(background);b->set_border_color(edge);b->set_border_width_all(1);b->set_corner_radius_all(radius);b->set_content_margin_all(10);return b;}
 static uint64_t flight_visual_stamp(MoonFlightApp& app){
     uint64_t h=1469598103934665603ULL;auto mix=[&](int64_t value){h^=uint64_t(value);h*=1099511628211ULL;};auto quant=[&](double value,double scale){mix(int64_t(std::llround(value*scale)));};
     quant(app.ship_scale,1000);quant(app.camera.x,1000);quant(app.camera.y,1000);auto* player=app.sim->player();if(!player)return h;const auto observed=controlled_vehicle_state(&app);mix(std::hash<std::string>{}(app.sim->controlled_kkv_id));quant(observed.theta,1000000);
@@ -195,7 +195,7 @@ Label* MoonFlightApp::label(Control* parent,String text,int size){auto* l=memnew
 Button* MoonFlightApp::button(Control* parent,String text,String command,Vector2 minimum){auto* b=memnew(Button);b->set_text(tr_text(utf8(text)));b->set_custom_minimum_size(minimum);b->set_focus_mode(Control::FOCUS_NONE);parent->add_child(b);b->connect("pressed",callable_mp(this,&MoonFlightApp::action).bind(command));return b;}
 OptionButton* MoonFlightApp::option(Control* parent,String field){auto* o=memnew(OptionButton);o->set_custom_minimum_size({120,36});parent->add_child(o);o->connect("item_selected",callable_mp(this,&MoonFlightApp::option_changed).bind(field));return o;}
 SpinBox* MoonFlightApp::spin(Control* parent,String caption,String field,double v,double lo,double hi,double step){auto source=utf8(caption);auto split=source.rfind(" / ");set_meta("input_units_"+field.sha256_text(),String());if(split!=std::string::npos){auto base=source.substr(split+3),unit=chosen_unit(base);if(unit!=base){set_meta("input_units_"+field.sha256_text(),gs(Json::array({base,unit}).dump()));caption=gs(source.substr(0,split+3)+unit);v=convert_unit(v,base,unit);lo=convert_unit(lo,base,unit);hi=convert_unit(hi,base,unit);step=convert_unit(step,base,unit)-convert_unit(0,base,unit);}}label(parent,caption,13);auto* s=memnew(SpinBox);s->set_min(lo);s->set_max(hi);for(int i=0;i<8&&step>1e-9&&std::abs(lo/step-std::round(lo/step))>1e-6;++i)step/=10;s->set_step(step);s->set_value(v);s->set_custom_minimum_size({110,34});parent->add_child(s);wire_live_spin(s,callable_mp(this,&MoonFlightApp::numeric_changed).bind(field),callable_mp_static(&begin_live_model_edit).bind(this),callable_mp_static(&end_live_model_edit).bind(this));return s;}
-Control* MoonFlightApp::panel(Control* parent,Vector2 p,Vector2 s){auto* item=memnew(Panel);item->add_theme_stylebox_override("panel",box(Color::html(lunar_palette::panel_glass),Color::html(lunar_palette::edge),2));parent->add_child(item);place(item,p,s);return item;}
+Control* MoonFlightApp::panel(Control* parent,Vector2 p,Vector2 s){auto* item=memnew(Panel);item->add_theme_stylebox_override("panel",box(Color::html("#1b1b1aed"),Color::html(lunar_palette::edge),9));parent->add_child(item);place(item,p,s);return item;}
 MoonFlightCanvas* MoonFlightApp::make_canvas(Control* parent,String context){
     auto* view=memnew(MoonFlightCanvas);view->app=this;view->context=context;parent->add_child(view);view->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);view->set_mouse_filter(Control::MOUSE_FILTER_STOP);view->set_focus_mode(Control::FOCUS_ALL);
     if(context=="flight")view->connect("mouse_exited",callable_mp_static(&clear_celestial_hover).bind(this));
@@ -231,9 +231,7 @@ void MoonFlightApp::initialize_runtime(){
         ui_font=ResourceLoader::get_singleton()->load("res://assets/fonts/NotoSansSC.ttf");
         probe_event("resource_end",{{"resource","ui_font"},{"loaded",ui_font.is_valid()}});
         Ref<FontFile> font_file=ui_font;if(font_file.is_valid()){font_file->set_font_weight(400);Dictionary axes;axes[int64_t(0x77676874)]=450;font_file->set_variation_coordinates(0,axes);}
-        Ref<FontVariation> title_font;title_font.instantiate();title_font->set_base_font(ui_font);
-        Dictionary title_axes;title_axes[int64_t(0x77676874)]=800;
-        title_font->set_variation_opentype(title_axes);menu_title_font=title_font;
+        Ref<SystemFont> serif;serif.instantiate();PackedStringArray names;for(auto name:{"SimSun","Noto Serif CJK SC","Songti SC","STSong"})names.append(name);serif->set_font_names(names);TypedArray<Ref<Font>> fallbacks;fallbacks.push_back(ui_font);serif->set_fallbacks(fallbacks);Ref<FontVariation> title_font;title_font.instantiate();title_font->set_base_font(serif);title_font->set_variation_embolden(.3);menu_title_font=title_font;
         Ref<Theme> theme;theme.instantiate();theme->set_default_font(ui_font);theme->set_default_font_size(15);
         install_lunar_ui(this,theme);
         set_theme(theme);

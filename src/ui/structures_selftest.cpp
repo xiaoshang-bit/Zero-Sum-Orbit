@@ -17,20 +17,7 @@ Json structures_self_test(MoonFlightApp* app){
     try{
         app->editor=std::make_unique<BlueprintEditor>(app->catalog.get());Json resolutions=Json::array();
         for(auto size:{Vector2(960,540),Vector2(1280,720),Vector2(1920,1080)}){
-            app->set_size(size);app->page="menu";app->rebuild();
-            auto* title=Object::cast_to<Label>(app->screen->find_child("OrbitTitle",true,false));
-            auto* deck=Object::cast_to<Control>(app->screen->find_child("MenuFlightDeck",true,false));
-            require(title&&deck&&title->get_text()==app->tr_text(APP_NAME),"localized title and menu index exist");
-            require(title->get_minimum_size().x<=title->get_size().x+.1&&
-                    title->get_rect().get_end().y<deck->get_position().y,"title fits above commands");
-            float bottom=0;
-            for(int i=0;i<deck->get_child_count();++i){
-                auto* b=Object::cast_to<Button>(deck->get_child(i));
-                require(b&&b->get_position().y>=bottom&&b->get_rect().get_end().x<=deck->get_size().x+.1&&
-                        b->get_rect().get_end().y<=deck->get_size().y+.1,"menu actions fit in separate rows");
-                bottom=b->get_rect().get_end().y;
-            }
-            auto* version=Object::cast_to<Label>(app->screen->find_child("ApplicationVersion",true,false));require(version&&version->get_text()==u(APP_VERSION),"main-menu footer uses the generated running build version");auto box=version->get_rect();require(box.position.x>=0&&box.position.y>=0&&box.position.x+box.size.x<=size.x+.1&&box.position.y+box.size.y<=size.y+.1,"version footer stays inside the right-bottom window bounds");require(version->get_minimum_size().x<=version->get_size().x+.1,"the entire version label fits its allotted width");require(version->get_tooltip_text().contains(u(APP_VERSION)),"version tooltip reports the same complete version");resolutions.push_back({{"width",size.x},{"height",size.y}});
+            app->set_size(size);app->page="menu";app->rebuild();auto* version=Object::cast_to<Label>(app->screen->find_child("ApplicationVersion",true,false));require(version&&version->get_text()==u(APP_VERSION),"main-menu footer uses the generated running build version");auto box=version->get_rect();require(box.position.x>=0&&box.position.y>=0&&box.position.x+box.size.x<=size.x+.1&&box.position.y+box.size.y<=size.y+.1,"version footer stays inside the right-bottom window bounds");require(version->get_minimum_size().x<=version->get_size().x+.1,"the entire version label fits its allotted width");require(version->get_tooltip_text().contains(u(APP_VERSION)),"version tooltip reports the same complete version");resolutions.push_back({{"width",size.x},{"height",size.y}});
         }
         const auto workflow=run_blueprint_frame_ui_selftest(app);require(flag(workflow,"passed"),"new direct blueprint/frame workflow passes");checks+=int(number(workflow,"assertions"));
         const auto surface_snap=surface_snap_ui_self_test(app);require(flag(surface_snap,"passed"),"native armor follow and independent centreline workflow passes");checks+=int(number(surface_snap,"assertions"));
