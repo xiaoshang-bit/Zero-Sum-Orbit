@@ -1,0 +1,47 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[addons]
+
+ss2d/version="3.3.2"
+
+[application]
+
+config/name="零和轨道"
+config/version="0.65-CXX-zero-sum-orbit-dev81"
+run/main_scene="res://scenes/main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="MoonFlightCPP"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[debug]
+
+file_logging/enable_file_logging=true
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/vsync/vsync_mode=0
+window/size/min_width=960
+window/size/min_height=540
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/phantom_camera/plugin.cfg", "res://addons/gut/plugin.cfg", "res://addons/godot_state_charts/plugin.cfg")
+
+[rendering]
+
+gl_compatibility/driver.windows="opengl3_angle"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)

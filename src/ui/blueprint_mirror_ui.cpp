@@ -1,0 +1,34 @@
+#include "blueprint_mirror_ui.hpp"
+#include "core/assembly_placement.hpp"
+#include <godot_cpp/classes/check_box.hpp>
+#include <stdexcept>
+using namespace moonflight;
+namespace godot {
+namespace {
+Button* palette_tile(Node* root,const String& type){
+    if(auto* preview=Object::cast_to<MoonFlightCanvas>(root))if(preview->context=="assembly_thumbnail"&&String(preview->get_meta("assembly_preview_type",String()))==type)for(auto* parent=preview->get_parent();parent;parent=parent->get_parent())if(auto* result=Object::cast_to<Button>(parent))return result;
+    for(int i=0;i<root->get_child_count();++i)if(auto* found=palette_tile(root->get_child(i),type))return found;return nullptr;
+}
+}
+Json blueprint_mirror_ui_self_test(MoonFlightApp* app){
+    int assertions=0;auto require=[&](bool value,const char* why){++assertions;if(!value)throw std::runtime_error(std::string("Blueprint mirror UI: ")+why);};
+    auto original=std::move(app->editor);const auto page=app->page;const auto pan=app->design_pan;const auto size=app->get_size();const double scale=app->design_scale;Dictionary metadata;for(auto key:app->get_meta_list())if(app->get_meta(key).get_type()!=Variant::OBJECT)metadata[key]=app->get_meta(key);
+    auto restore=[&]{app->editor=std::move(original);app->page=page;app->set_size(size);app->design_pan=pan;app->design_scale=scale;for(auto key:app->get_meta_list())app->remove_meta(key);for(auto key:metadata.keys())app->set_meta(key,metadata[key]);app->rebuild();};
+    try{
+        app->editor=std::make_unique<BlueprintEditor>(app->catalog.get());app->editor->add_part("tank-small",0,0);const auto tank=app->editor->selection.front().get<std::string>();app->editor->add_part("battery-5kwh",4,1.4);app->set_size({1600,900});app->page="assembly";app->set_meta("assembly_surface_snap",true);app->set_meta("assembly_grid_lock",true);app->set_meta("assembly_grid_step",.25);app->rebuild();
+        auto named=[&](const char* name){return app->screen->find_child(name,true,false);};
+        auto mirror=[&](){return Object::cast_to<CheckBox>(named("AssemblyMirror"));};auto* surface=Object::cast_to<CheckBox>(named("AssemblySurfaceSnap"));
+        require(mirror()&&surface&&mirror()->get_parent()==surface->get_parent()&&mirror()->get_index()<surface->get_index(),"actual mirror checkbox precedes edge snapping in the same horizontal toolbar");require(!mirror()->is_pressed(),"a new editor starts with the real mirror mode unchecked");
+        mirror()->set_pressed(true);require(app->editor->mirror_enabled()&&text(app->editor->summary(),"mirrorAxis")=="x","real checkbox signal selects X-axis symmetry");require(app->editor->blueprint["parts"].size()==3,"checkbox activation creates the actual selected part counterpart");
+        const auto paired=app->editor->blueprint;mirror()->set_pressed(false);require(!app->editor->mirror_enabled()&&app->editor->blueprint==paired,"disabling symmetry preserves the already placed design");app->editor->undo();app->rebuild();require(mirror()->is_pressed()&&app->editor->mirror_enabled(),"undo restores the actual checkbox and mirror state");app->editor->redo();app->rebuild();require(!mirror()->is_pressed()&&!app->editor->mirror_enabled(),"redo restores the unchecked mode");mirror()->set_pressed(true);
+        app->set_meta("assembly_category",String("power"));app->rebuild();app->design_scale=20;app->design_pan={};app->canvas->set_size({800,500});
+        auto drop=[&](double x,double y){auto* tile=palette_tile(app->screen,"battery-5kwh");require(tile!=nullptr,"battery palette signal source exists");const auto target=app->canvas->get_global_rect().position+app->canvas->get_size()*.5+Vector2(float(x*app->design_scale),float(-y*app->design_scale));const auto start=tile->get_global_position()+Vector2(6,6);Ref<InputEventMouseButton> event;event.instantiate();event->set_button_index(MOUSE_BUTTON_LEFT);event->set_pressed(true);event->set_position({6,6});event->set_global_position(start);tile->emit_signal("gui_input",event);event->set_pressed(false);event->set_position(target-tile->get_global_position());event->set_global_position(target);tile->emit_signal("gui_input",event);};
+        const auto before=app->editor->blueprint["parts"].size();drop(10,.13);require(app->editor->blueprint["parts"].size()==before+1,"real palette drop on the centre attraction band adds one part without a stranded counterpart");Json placed;for(const auto& p:app->editor->blueprint["parts"])if(p["id"]==app->editor->selection.front())placed=p;require(!placed.is_null()&&std::abs(assembly_part_center(*app->catalog,placed).y)<1e-8,"actual palette signal route snaps the physical centre onto X");
+        app->design_scale=20;app->design_pan={};app->canvas->set_size({800,500});const auto before_pair=app->editor->blueprint["parts"].size();drop(12,2);require(app->editor->blueprint["parts"].size()==before_pair+2,"real off-axis palette drop adds a synchronized upper/lower pair");
+        auto* hint=Object::cast_to<Control>(named("AssemblyOperationHint"));require(hint&&std::abs(hint->get_global_rect().get_end().y-app->get_size().y)<1,"operation hint is placed against the blueprint bottom edge");const auto status_position=Vector2(app->get_meta("assembly_status_position")),status_size=Vector2(app->get_meta("assembly_status_size"));require(status_position.y+status_size.y<=hint->get_global_position().y,"red ship-status row does not overlap the operation hint");
+        app->editor->select(tank);app->rebuild();require(!named("AssemblyChoice_tankModel"),"the tank-model dropdown has been removed from the inspector");Json tank_part;for(const auto& p:app->editor->blueprint["parts"])if(text(p,"id")==tank)tank_part=p;require(number(tank_part,"fuelKg")==number(app->catalog->definition(tank_part),"capacityKg"),"a newly placed tank is full at its actual selected-fluid capacity");
+        const auto choices=Json::parse(String(app->get_meta("assembly_values_fuelId",String("[]"))).utf8().get_data());int methane=-1;for(size_t i=0;i<choices.size();++i)if(choices[i]=="liquid-methane")methane=int(i);auto* fuel=Object::cast_to<OptionButton>(named("AssemblyChoice_fuelId"));require(fuel&&methane>=0,"actual fluid selector includes liquid methane");fuel->select(methane);fuel->emit_signal("item_selected",int64_t(methane));for(const auto& p:app->editor->blueprint["parts"])if(text(p,"id")==tank)tank_part=p;require(text(tank_part,"fuelId")=="liquid-methane"&&number(tank_part,"fuelKg")==number(app->catalog->definition(tank_part),"capacityKg"),"changing the real fluid dropdown initializes a full tank of the selected fluid");
+        restore();return {{"passed",true},{"assertions",assertions},{"scope","actual mirror checkbox/order/toggle/undo/redo, real palette drops at the axis and off-axis, footer geometry, removed tank model and full selected-fluid tanks"}};
+    }catch(...){restore();throw;}
+}
+}
