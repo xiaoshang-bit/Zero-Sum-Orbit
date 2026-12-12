@@ -1,0 +1,639 @@
+{
+  "format": "moonflight-celestial-catalog",
+  "version": 1,
+  "defaultSystem": "earth",
+  "description": "二维共面开普勒天体与轮廓属性；数值是游戏近似，不是真实航天星历。材质接口预留。",
+  "bodies": [
+    {
+      "id": "sun",
+      "name": "太阳",
+      "parent": "",
+      "radiusKm": 696340,
+      "muKm3S2": 132712440018.0,
+      "rotationPeriodS": 2192832,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": false,
+      "campaignEnabled": false,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": ""
+    },
+    {
+      "id": "mercury",
+      "name": "水星",
+      "parent": "sun",
+      "radiusKm": 2439.7,
+      "muKm3S2": 22032,
+      "rotationPeriodS": 5067600,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 57909000,
+        "eccentricity": 0.20563,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 0.4,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "venus",
+      "name": "金星",
+      "parent": "sun",
+      "radiusKm": 6051.8,
+      "muKm3S2": 324859,
+      "rotationPeriodS": -20997000,
+      "atmosphereHeightKm": 90,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 108209000,
+        "eccentricity": 0.00677,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 2.1,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "earth",
+      "name": "地球",
+      "parent": "sun",
+      "radiusKm": 6371,
+      "muKm3S2": 398600.435507,
+      "rotationPeriodS": 86164.2,
+      "atmosphereHeightKm": 100,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 149598000,
+        "eccentricity": 0.01671,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 0,
+        "epochS": 0,
+        "direction": 1
+      },
+      "minimumOrbitAltitudeKm": 120,
+      "defaultOrbitAltitudeKm": 400
+    },
+    {
+      "id": "mars",
+      "name": "火星",
+      "parent": "sun",
+      "radiusKm": 3389.5,
+      "muKm3S2": 42828.37,
+      "rotationPeriodS": 88642.7,
+      "atmosphereHeightKm": 80,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 227923000,
+        "eccentricity": 0.0934,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 3.4,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "jupiter",
+      "name": "木星",
+      "parent": "sun",
+      "radiusKm": 69911,
+      "muKm3S2": 126686534,
+      "rotationPeriodS": 35730,
+      "atmosphereHeightKm": 500,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 778570000,
+        "eccentricity": 0.0489,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 4.6,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "saturn",
+      "name": "土星",
+      "parent": "sun",
+      "radiusKm": 58232,
+      "muKm3S2": 37931187,
+      "rotationPeriodS": 38010,
+      "atmosphereHeightKm": 500,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 1433530000,
+        "eccentricity": 0.0565,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 5.2,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "uranus",
+      "name": "天王星",
+      "parent": "sun",
+      "radiusKm": 25362,
+      "muKm3S2": 5793939,
+      "rotationPeriodS": -62064,
+      "atmosphereHeightKm": 500,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 2872460000,
+        "eccentricity": 0.0457,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 5.8,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "neptune",
+      "name": "海王星",
+      "parent": "sun",
+      "radiusKm": 24622,
+      "muKm3S2": 6836529,
+      "rotationPeriodS": 57972,
+      "atmosphereHeightKm": 500,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 4495060000,
+        "eccentricity": 0.0113,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 0.9,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "moon",
+      "name": "月球",
+      "parent": "earth",
+      "radiusKm": 1737.4,
+      "muKm3S2": 4902.800118,
+      "rotationPeriodS": 2360592,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 384400,
+        "eccentricity": 0.0549,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 2.1,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "phobos",
+      "name": "火卫一",
+      "parent": "mars",
+      "radiusKm": 11.27,
+      "muKm3S2": 0.000708,
+      "rotationPeriodS": 27554,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 9376,
+        "eccentricity": 0.0151,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 1,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "deimos",
+      "name": "火卫二",
+      "parent": "mars",
+      "radiusKm": 6.2,
+      "muKm3S2": 9.6e-05,
+      "rotationPeriodS": 109075,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 23463,
+        "eccentricity": 0.00033,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 2.4,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "io",
+      "name": "木卫一",
+      "parent": "jupiter",
+      "radiusKm": 1821.6,
+      "muKm3S2": 5959.9,
+      "rotationPeriodS": 152853,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 421700,
+        "eccentricity": 0.0041,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 0.2,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "europa",
+      "name": "木卫二",
+      "parent": "jupiter",
+      "radiusKm": 1560.8,
+      "muKm3S2": 3202.7,
+      "rotationPeriodS": 306822,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 671034,
+        "eccentricity": 0.009,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 1.9,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "ganymede",
+      "name": "木卫三",
+      "parent": "jupiter",
+      "radiusKm": 2634.1,
+      "muKm3S2": 9887.8,
+      "rotationPeriodS": 618153,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 1070412,
+        "eccentricity": 0.0013,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 3.1,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "callisto",
+      "name": "木卫四",
+      "parent": "jupiter",
+      "radiusKm": 2410.3,
+      "muKm3S2": 7179.3,
+      "rotationPeriodS": 1441931,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 1882709,
+        "eccentricity": 0.0074,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 4.3,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "titan",
+      "name": "土卫六",
+      "parent": "saturn",
+      "radiusKm": 2574.7,
+      "muKm3S2": 8978.1,
+      "rotationPeriodS": 1377648,
+      "atmosphereHeightKm": 600,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 1221870,
+        "eccentricity": 0.0288,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 2.7,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "enceladus",
+      "name": "土卫二",
+      "parent": "saturn",
+      "radiusKm": 252.1,
+      "muKm3S2": 7.2,
+      "rotationPeriodS": 118387,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 237948,
+        "eccentricity": 0.0047,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 5,
+        "epochS": 0,
+        "direction": 1
+      }
+    },
+    {
+      "id": "triton",
+      "name": "海卫一",
+      "parent": "neptune",
+      "radiusKm": 1353.4,
+      "muKm3S2": 1428,
+      "rotationPeriodS": 507770,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.76,
+        0.76,
+        0.74
+      ],
+      "materialId": "",
+      "orbit": {
+        "semiMajorAxisKm": 354759,
+        "eccentricity": 1.6e-05,
+        "argumentPeriapsisRad": 0,
+        "meanAnomalyRad": 1.4,
+        "epochS": 0,
+        "direction": -1
+      }
+    },
+    {
+      "id": "ceres",
+      "name": "谷神星",
+      "parent": "sun",
+      "radiusKm": 469.73,
+      "muKm3S2": 62.6284,
+      "rotationPeriodS": 32616,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.7,
+        0.7,
+        0.68
+      ],
+      "materialId": "celestial.ceres",
+      "orbit": {
+        "semiMajorAxisKm": 413700000,
+        "eccentricity": 0.0758,
+        "argumentPeriapsisRad": 1.15,
+        "meanAnomalyRad": 0.6,
+        "epochS": 0,
+        "direction": 1
+      },
+      "minimumOrbitAltitudeKm": 1,
+      "defaultOrbitAltitudeKm": 20
+    },
+    {
+      "id": "pluto",
+      "name": "冥王星",
+      "parent": "sun",
+      "radiusKm": 1188.3,
+      "muKm3S2": 871.0,
+      "rotationPeriodS": 551856,
+      "atmosphereHeightKm": 30,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.73,
+        0.71,
+        0.68
+      ],
+      "materialId": "celestial.pluto",
+      "orbit": {
+        "semiMajorAxisKm": 5906380000,
+        "eccentricity": 0.2488,
+        "argumentPeriapsisRad": 3.19,
+        "meanAnomalyRad": 2.0,
+        "epochS": 0,
+        "direction": 1
+      },
+      "minimumOrbitAltitudeKm": 40,
+      "defaultOrbitAltitudeKm": 200
+    },
+    {
+      "id": "charon",
+      "name": "卡戎",
+      "parent": "pluto",
+      "radiusKm": 606.0,
+      "muKm3S2": 105.9,
+      "rotationPeriodS": 551856,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.64,
+        0.64,
+        0.62
+      ],
+      "materialId": "celestial.charon",
+      "orbit": {
+        "semiMajorAxisKm": 19596,
+        "eccentricity": 0.0002,
+        "argumentPeriapsisRad": 0.15,
+        "meanAnomalyRad": 1.4,
+        "epochS": 0,
+        "direction": 1
+      },
+      "minimumOrbitAltitudeKm": 15,
+      "defaultOrbitAltitudeKm": 80
+    },
+    {
+      "id": "eris",
+      "name": "阋神星",
+      "parent": "sun",
+      "radiusKm": 1163,
+      "muKm3S2": 1108,
+      "rotationPeriodS": 90000,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.7,
+        0.71,
+        0.72
+      ],
+      "materialId": "celestial.eris",
+      "orbit": {
+        "semiMajorAxisKm": 10125000000,
+        "eccentricity": 0.4407,
+        "argumentPeriapsisRad": 4.0,
+        "meanAnomalyRad": 4.8,
+        "epochS": 0,
+        "direction": 1
+      },
+      "minimumOrbitAltitudeKm": 40,
+      "defaultOrbitAltitudeKm": 200
+    },
+    {
+      "id": "haumea",
+      "name": "妊神星",
+      "parent": "sun",
+      "radiusKm": 816,
+      "muKm3S2": 267.0,
+      "rotationPeriodS": 14160,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.73,
+        0.73,
+        0.71
+      ],
+      "materialId": "celestial.haumea",
+      "orbit": {
+        "semiMajorAxisKm": 6480000000,
+        "eccentricity": 0.1913,
+        "argumentPeriapsisRad": 5.35,
+        "meanAnomalyRad": 0.8,
+        "epochS": 0,
+        "direction": 1
+      },
+      "minimumOrbitAltitudeKm": 30,
+      "defaultOrbitAltitudeKm": 150
+    },
+    {
+      "id": "makemake",
+      "name": "鸟神星",
+      "parent": "sun",
+      "radiusKm": 715,
+      "muKm3S2": 200.0,
+      "rotationPeriodS": 11088,
+      "atmosphereHeightKm": 0,
+      "mapSelectable": true,
+      "campaignEnabled": true,
+      "outlineColor": [
+        0.71,
+        0.68,
+        0.64
+      ],
+      "materialId": "celestial.makemake",
+      "orbit": {
+        "semiMajorAxisKm": 6850000000,
+        "eccentricity": 0.159,
+        "argumentPeriapsisRad": 2.1,
+        "meanAnomalyRad": 3.6,
+        "epochS": 0,
+        "direction": 1
+      },
+      "minimumOrbitAltitudeKm": 25,
+      "defaultOrbitAltitudeKm": 120
+    }
+  ]
+}

@@ -1,0 +1,2294 @@
+{
+  "schema": "moonflight.reference-exhaust.v1",
+  "profileCount": 15,
+  "normalization": "Evaluate the complete unmodified editor plume program. Only replace the connection anchor rigid transform and apply one fixed uniform scale from the authored root width to the live nozzle diameter. Preserve source aspect, layers, particles, keyframes, flow, noise, time and RGBA.",
+  "aliases": {
+    "chemicalLiquidHydrogen": "No dedicated chemical hydrogen reference was supplied; the authored hydrogen exhaust is shared."
+  },
+  "profiles": {
+    "ntr-hydrogen": {
+      "sourceRelativeName": "发动机尾焰/NTR/氢NTR尾焰.json",
+      "sourceSHA256": "69362357816b245ef755f9b9ca7652d20e97dbd150a1945fea1530167088313f",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#ff219e",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#ff5a5a",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#2c0000",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 18.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "ntr-methane": {
+      "sourceRelativeName": "发动机尾焰/NTR/甲烷NTR尾焰.json",
+      "sourceSHA256": "c0d890a40ef797417d8a25dc57a9155fc353624c0ab7e6976d0989278b5f9fca",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#92abff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#6e5aff",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#00032c",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 18.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "ntr-water": {
+      "sourceRelativeName": "发动机尾焰/NTR/水蒸气NTR尾焰.json",
+      "sourceSHA256": "c7b91ff5509ea94d8ad51bdfa7472ba7df2ed41caacd125bb065627f5c7d27b5",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#ffffff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#ffffff",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#ffffff",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 24.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "ntr-nitrogen": {
+      "sourceRelativeName": "发动机尾焰/NTR/液氮NTR尾焰.json",
+      "sourceSHA256": "4fd62760db589dc28a005dbad3840227609d024b0a988887670f956284693cce",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#ffffff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#ffffff",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#ffffff",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 18.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 0.14,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "ntr-decane": {
+      "sourceRelativeName": "发动机尾焰/NTR/癸烷NTR尾焰.json",
+      "sourceSHA256": "0bce5715daadfe07947ffcd618e9851c66b86ecb2c85448bf7e0054b74c8a8f6",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#ffc821",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#ffb35a",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#2c1800",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 18.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "chemical-methalox": {
+      "sourceRelativeName": "发动机尾焰/化学火箭/液氧甲烷尾焰.json",
+      "sourceSHA256": "0ab3758a29dea2c2faf31ce4998e944995f5623253af752c7ad60e909baa7219",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#92abff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#a95aff",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#0028ff",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 0.68,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "chemical-kerolox": {
+      "sourceRelativeName": "发动机尾焰/化学火箭/液氧煤油尾焰.json",
+      "sourceSHA256": "d7c7cf41ec8d75d0c368ae9692697e6cd45ae414921ffaae71bb1a62ee806de2",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#ffffff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#7a30ff",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#330fff",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 0.63,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 24.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "chemical-mmh-nto": {
+      "sourceRelativeName": "发动机尾焰/化学火箭/大推力MMH-NTO尾焰.json",
+      "sourceSHA256": "799e8e47ec911adafd85778116eb98801ed70feaf3c4eccfeffe52fd7dbf49f8",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#06c5ff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#18a097",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#467da1",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#3e3e3e",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": -0.3500000000000001,
+            "curvature": 0.75,
+            "densityFalloff": 0.0,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 3,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 20.0,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "rcs-hydrazine": {
+      "sourceRelativeName": "RCS尾焰/肼工质尾焰.json",
+      "sourceSHA256": "f5d1ae078fef2a2df2798bfd9e4eda4ad1068ff26387a3ce0b7bd7a1db8d3c94",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0.0,
+            "curvature": 1.2,
+            "densityFalloff": 0.5,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 3,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 20.0,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "rcs-hall-xenon": {
+      "sourceRelativeName": "RCS尾焰/霍尔推进尾焰.json",
+      "sourceSHA256": "a8e7422a6642741a497545bb95f7fdf5a0c5d2ef2c9bd66a1ab02b328e3e32fa",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#0cf9ff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#2ebaf8",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#004df0",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#005dd6",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0.5,
+            "curvature": 1.0,
+            "densityFalloff": 1.0,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 1.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 0.6,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 1.0,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.2
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "rcs-cold-nitrogen": {
+      "sourceRelativeName": "RCS尾焰/液氮工质尾焰.json",
+      "sourceSHA256": "9290a32c6fceba0eeb2e1247f3eff006e2ad3907fa787d6c48405d50cf4639c7",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0.0,
+            "curvature": 1.2,
+            "densityFalloff": 0.5,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 3,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 9.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 20.0,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "rcs-af-m315e": {
+      "sourceRelativeName": "RCS尾焰/AF-M315E-ASCENT工质尾焰.json",
+      "sourceSHA256": "bc0732f73991b24ba4c1c24e7d97a39cf1a6278c9b45b085f768251b84e0bfdc",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#1f944d",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#45bdd0",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#363e47",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#234f88",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0.0,
+            "curvature": 1.2,
+            "densityFalloff": 0.5,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 3,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 20.0,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "rcs-mmh-nto": {
+      "sourceRelativeName": "RCS尾焰/MMH-NTO工质尾焰.json",
+      "sourceSHA256": "df2e4c3d9f4b6e3da784623574a45ddfc02fbf50baeed9688340400dfe17f708",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#06c5ff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#18a097",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#467da1",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#3e3e3e",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0.0,
+            "curvature": 1.2,
+            "densityFalloff": 0.5,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 3,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 20.0,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "rcs-electrothermal-hydrogen": {
+      "sourceRelativeName": "RCS尾焰/电热氢尾焰.json",
+      "sourceSHA256": "c09cd79e6b0ad62103c0f527ebd3103a8cdcdb77908b183dfca09770f94645ac",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#ff0681",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#8218a0",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#9846a1",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#3e3e3e",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0.0,
+            "curvature": 0.7,
+            "densityFalloff": 1.0,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 5.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 0.4,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 20.0,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    },
+    "rcs-methalox": {
+      "sourceRelativeName": "RCS尾焰/液氧甲烷尾焰.json",
+      "sourceSHA256": "c64407caf91e8bfa8da7e4706093bd8e2ee03008deba8ca4afe7740ab2335757",
+      "plume": {
+        "emitters": [
+          {
+            "angle": 180,
+            "id": "emitter-main",
+            "name": "Main exhaust",
+            "scale": 1,
+            "x": 0.0,
+            "y": 0
+          }
+        ],
+        "enabled": true,
+        "keyframes": [
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 0.5,
+            "width": 1
+          },
+          {
+            "brightness": 1,
+            "length": 1,
+            "phase": 1,
+            "width": 1
+          }
+        ],
+        "layers": [
+          {
+            "colorCore": "#92abff",
+            "colorMid": "#6e5aff",
+            "colorStops": [
+              {
+                "color": "#92abff",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#6e5aff",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#00032c",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#00032c",
+            "contraction": 0.0,
+            "curvature": 0.8,
+            "densityFalloff": 0.4,
+            "edgeSoftness": 1.0,
+            "enabled": true,
+            "flowCycles": 1.0,
+            "glow": 1.0,
+            "gradientCycles": 1,
+            "gradientMotion": 0.0,
+            "id": "plume-gas",
+            "lengthM": 4.0,
+            "name": "gas",
+            "noiseLayers": [
+              {
+                "coverage": 0.5,
+                "detail": 4.0,
+                "enabled": true,
+                "flowCycles": 1.0,
+                "id": "noise-density",
+                "lengthM": 3.0,
+                "model": "density",
+                "name": "Flow density",
+                "seed": 33.0,
+                "sizeM": 0.4,
+                "softness": 0.8,
+                "strength": 0.62,
+                "warp": 1.9
+              }
+            ],
+            "noiseScale": 1.0,
+            "opacity": 1.0,
+            "particleCount": 0.0,
+            "particleSizeM": 1.0,
+            "spread": 27.1,
+            "turbulence": 0.0,
+            "type": "gas",
+            "widthM": 0.1
+          },
+          {
+            "colorCore": "#eceff5",
+            "colorMid": "#c1ccdc",
+            "colorStops": [
+              {
+                "color": "#eceff5",
+                "opacity": 1,
+                "position": 0
+              },
+              {
+                "color": "#c1ccdc",
+                "opacity": 1,
+                "position": 0.25
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0.65,
+                "position": 0.7
+              },
+              {
+                "color": "#78889a",
+                "opacity": 0,
+                "position": 1
+              }
+            ],
+            "colorTip": "#78889a",
+            "contraction": 0,
+            "curvature": 0.8,
+            "densityFalloff": 0.3,
+            "edgeSoftness": 0.8,
+            "enabled": false,
+            "flowCycles": 1,
+            "glow": 0.25,
+            "gradientCycles": 1,
+            "gradientMotion": 0.08,
+            "id": "plume-particles",
+            "lengthM": 3,
+            "name": "particles",
+            "noiseLayers": [],
+            "noiseScale": 4,
+            "opacity": 0.72,
+            "particleCount": 70,
+            "particleSizeM": 0.025,
+            "spread": 4,
+            "turbulence": 0.15,
+            "type": "particles",
+            "widthM": 0.25
+          }
+        ],
+        "loopSeconds": 0.30000000000000004,
+        "seed": 17
+      }
+    }
+  },
+  "routes": {
+    "main": {
+      "ntr-hydrogen": "ntr-hydrogen",
+      "lox-hydrogen": "ntr-hydrogen",
+      "lox-hydrogen-hm7b": "ntr-hydrogen",
+      "lox-hydrogen-rl10b2": "ntr-hydrogen",
+      "ntr-methane": "ntr-methane",
+      "ntr-water": "ntr-water",
+      "ntr-nitrogen": "ntr-nitrogen",
+      "ntr-decane": "ntr-decane",
+      "lox-methane": "chemical-methalox",
+      "lox-rp1": "chemical-kerolox",
+      "lox-rp1-f1": "chemical-kerolox",
+      "lox-rp1-merlin-1d": "chemical-kerolox",
+      "lox-rp1-rd180": "chemical-kerolox",
+      "mmh-nto": "chemical-mmh-nto",
+      "kkv-main": "chemical-mmh-nto"
+    },
+    "rcs": {
+      "rcs-hydrazine": "rcs-hydrazine",
+      "rcs-xenon": "rcs-hall-xenon",
+      "rcs-cold-nitrogen": "rcs-cold-nitrogen",
+      "rcs-af-m315e": "rcs-af-m315e",
+      "mmh-nto": "rcs-mmh-nto",
+      "kkv-rcs": "rcs-mmh-nto",
+      "rcs-electrothermal-hydrogen": "rcs-electrothermal-hydrogen",
+      "lox-methane": "rcs-methalox"
+    }
+  }
+}

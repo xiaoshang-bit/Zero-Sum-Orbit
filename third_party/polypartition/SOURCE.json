@@ -1,0 +1,18 @@
+{
+  "officialGodotCommit": "ed1daf0bf001b61586d9930840f2f1394092c079",
+  "upstreamCommit": "7bdffb428b2b19ad1c43aa44c714dcc104177e84",
+  "license": "MIT",
+  "adaptation": "Exact upstream commit pinned by Godot thirdparty/README.md; retain standard C++ containers/TPPLPoint instead of Godot internal List/RBSet/Vector2 type patch. No polygon algorithm patch.",
+  "files": {
+    "polypartition.h": {
+      "url": "https://raw.githubusercontent.com/ivanfratric/polypartition/7bdffb428b2b19ad1c43aa44c714dcc104177e84/src/polypartition.h",
+      "sha256": "ceef840d24a235f8d778e6548af9611ce6dc04ce219f21db3b01c8784d68459f",
+      "bytes": 14230
+    },
+    "polypartition.cpp": {
+      "url": "https://raw.githubusercontent.com/ivanfratric/polypartition/7bdffb428b2b19ad1c43aa44c714dcc104177e84/src/polypartition.cpp",
+      "sha256": "c88dcbf92f9ae200f5df5121a819a030c5bd6338a1498b008b6ee6e820700b9b",
+      "bytes": 49639
+    }
+  }
+}

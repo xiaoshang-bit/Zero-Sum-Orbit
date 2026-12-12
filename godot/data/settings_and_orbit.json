@@ -1,0 +1,45 @@
+{
+  "displayOptions": {
+    "currency": [
+      "CNY",
+      "USD",
+      "EUR",
+      "RUB"
+    ],
+    "lengthUnit": [
+      "auto",
+      "m",
+      "cm",
+      "mm",
+      "km"
+    ],
+    "speedUnit": [
+      "auto",
+      "m/s",
+      "km/s",
+      "km/h"
+    ],
+    "temperatureUnit": [
+      "K",
+      "°C",
+      "°F"
+    ]
+  },
+  "defaultConfiguration": {
+    "fuelId": "lox-rp1-merlin-1d",
+    "engineId": "chemical-merlin-1d",
+    "dryMassKg": 5000,
+    "fuelMassKg": 2000
+  },
+  "physics": {
+    "muE": 398600.435507,
+    "muM": 4902.800118,
+    "rE": 6371,
+    "rM": 1737.4,
+    "hBurn": 100,
+    "d": 384400,
+    "rcs": 0.20943951023931953,
+    "rcsThrustN": 1200
+  },
+  "notice": "Internal orbital units are km and s; geometry and subsystem values use their original field units. Game assumptions are not engineering validation."
+}

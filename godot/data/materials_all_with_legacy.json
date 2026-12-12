@@ -1,0 +1,4669 @@
+[
+  {
+    "id": "M-01",
+    "name": "纯铝 · 1060-H14",
+    "family": "aluminum",
+    "densityKgM3": 2700,
+    "tensileMPa": 98,
+    "yieldMPa": 83,
+    "thermal": "约 660°C（资料精度 ±50°C）",
+    "source": "al1060",
+    "status": "reference",
+    "ble": true,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "指定 H14 状态；不把纯铝或不同热处理状态混为一组性能。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-02",
+    "name": "7075-T6铝合金",
+    "family": "aluminum",
+    "densityKgM3": 2800,
+    "tensileMPa": 572,
+    "yieldMPa": 503,
+    "thermal": "熔融区间 532–635°C",
+    "source": "audit-3",
+    "status": "partial",
+    "ble": true,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：T6/T651，0.500in试样典型强度；Kaiser资料。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 3,
+      "state": "T6/T651，0.500in试样典型强度；Kaiser资料",
+      "densityRange": [
+        2.8,
+        2.8
+      ],
+      "tensileRange": [
+        572,
+        572
+      ],
+      "yieldRange": [
+        503,
+        503
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        532,
+        635
+      ],
+      "thermalNote": null,
+      "status": "温度修正",
+      "extra": null,
+      "originalPriceText": "4–7",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Kaiser7075薄板物性，第2页；棒材第1页0.500in试样T6/T651典型强度",
+      "urls": [
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1017/Kaiser_Aluminum_7075_Sheet_Coil_and_Plate.pdf",
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1028/Kaiser_Aluminum_7075_Rod_and_Bar.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "M-03",
+    "name": "铝锂合金 · 2195-T8",
+    "family": "aluminum",
+    "densityKgM3": 2700,
+    "tensileMPa": 575,
+    "yieldMPa": 500,
+    "thermal": "约 650°C · 待校准",
+    "source": "al2195",
+    "status": "provisional",
+    "ble": false,
+    "color": "#b5d5c9",
+    "gameFailureStrain": 0.02,
+    "note": "NASA 资料确认用途，当前密度/机械/热参数为用户表与游戏选值，未作为已验证板材性能。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-04",
+    "name": "镁合金 · AZ31B",
+    "family": "magnesium",
+    "densityKgM3": 1770,
+    "tensileMPa": 260,
+    "yieldMPa": 150,
+    "thermal": "熔化区间 605–630°C",
+    "source": "az31",
+    "status": "partial",
+    "ble": false,
+    "color": "#d9dbc2",
+    "gameFailureStrain": 0.02,
+    "note": "密度选资料范围下端。抗拉/屈服为游戏选值，随状态变化；原表 300°C 不是熔点。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-05",
+    "name": "Ti-6Al-4V (TC4/Gr5)",
+    "family": "titanium",
+    "densityKgM3": 4420,
+    "tensileMPa": 895,
+    "yieldMPa": 828,
+    "thermal": "液相线 1650–1660°C",
+    "source": "audit-5",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：退火板/带，ASTM B265，0.025–1.000in；历史最低值。空白表示未核实该字段，不等于零 TIMET列液相线1650–1660°C（另注明±14°C），不是固相线—液相线区间  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 44,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 5,
+      "state": "退火板/带，ASTM B265，0.025–1.000in；历史最低值",
+      "densityRange": [
+        4.42,
+        4.42
+      ],
+      "tensileRange": [
+        895,
+        895
+      ],
+      "yieldRange": [
+        828,
+        828
+      ],
+      "thermalKind": "液相线",
+      "temperatureRangeC": [
+        1650,
+        1660
+      ],
+      "thermalNote": "TIMET列液相线1650–1660°C（另注明±14°C），不是固相线—液相线区间",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "22–66（航空级棒材）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "TIMET 6-4 / ELI数据表，2000，第1–2页，表3和ELI最低性能表",
+      "urls": [
+        "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "M-06",
+    "name": "不锈钢 · 304L",
+    "family": "steel",
+    "densityKgM3": 7900,
+    "tensileMPa": 515,
+    "yieldMPa": 205,
+    "thermal": "1398–1420°C · 用户表，待校准",
+    "source": "steel",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "厂家棒材密度和最低强度；加工状态及板材动态断裂性能未求解。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-07",
+    "name": "镍基合金 · Inconel 625（退火）",
+    "family": "nickel",
+    "densityKgM3": 8440,
+    "tensileMPa": 880,
+    "yieldMPa": 460,
+    "thermal": "熔化区间 1290–1350°C",
+    "source": "inconel",
+    "status": "reference",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "采用退火代表值，不直接把 GH3625 全部状态视为同一数据。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-08",
+    "name": "镍基合金 · K465（待校准）",
+    "family": "nickel",
+    "densityKgM3": 8330,
+    "tensileMPa": 980,
+    "yieldMPa": null,
+    "thermal": "1320–1380°C · 用户表，未验证",
+    "source": null,
+    "status": "provisional",
+    "ble": false,
+    "color": "#8e9ca7",
+    "gameFailureStrain": 0.01,
+    "note": "仅保留用户材料候选项。铸态/增材/热处理与断裂数据未明确，不能称为真实防护计算。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-09",
+    "name": "C-103铌合金",
+    "family": "niobium",
+    "densityKgM3": 8850,
+    "tensileMPa": 386,
+    "yieldMPa": 276,
+    "thermal": "熔点估值 2350°C",
+    "source": "audit-19",
+    "status": "partial",
+    "ble": false,
+    "color": "#b3aecb",
+    "gameFailureStrain": 0.02,
+    "note": "状态：C103完全再结晶态；室温最低值，Materion2025。空白表示未核实该字段，不等于零 厂家列2350±50°C；不是已测固相线—液相线区间  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 600,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 19,
+      "state": "C103完全再结晶态；室温最低值，Materion2025",
+      "densityRange": [
+        8.85,
+        8.85
+      ],
+      "tensileRange": [
+        386,
+        386
+      ],
+      "yieldRange": [
+        276,
+        276
+      ],
+      "thermalKind": "熔点估值",
+      "temperatureRangeC": [
+        2350,
+        2350
+      ],
+      "thermalNote": "厂家列2350±50°C；不是已测固相线—液相线区间",
+      "status": "强度修正",
+      "extra": null,
+      "originalPriceText": "400–800",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Materion C103 for Space Exploration，2025，第2页物性、第3页完全再结晶状态最低强度",
+      "urls": [
+        "https://hkvxni.files.cmp.optimizely.com/download/db28b69aa04211eea6ffd2cdb262657f"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "M-10",
+    "name": "CFRP · AS4/8552 平纹层合板",
+    "family": "composite",
+    "densityKgM3": 1570,
+    "tensileMPa": 793,
+    "yieldMPa": null,
+    "thermal": "工作环境至 121°C；树脂 Tg 干/湿约 200/154°C",
+    "source": "cfrp",
+    "status": "reference",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "0°/90°抗拉 828/793 MPa，采用较低方向值；不是纤维丝的 3000–4000 MPa。树脂 Tg 不是熔点。未解层间脱层。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-11",
+    "name": "碳/碳 · SIGRABOND Mechanical",
+    "family": "composite",
+    "densityKgM3": 1500,
+    "tensileMPa": 65,
+    "yieldMPa": null,
+    "thermal": "高温性能取决于气氛；不把耐温当熔点",
+    "source": "cc",
+    "status": "reference",
+    "ble": false,
+    "color": "#4e555d",
+    "gameFailureStrain": 0.003,
+    "note": "选用明确厂家牌号，不能代表全部 C/C。原表的高强牌号尚未确定；氧化/升华未求解。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-12",
+    "name": "铜合金 · C18700（硬态）",
+    "family": "copper",
+    "densityKgM3": 8940,
+    "tensileMPa": 365,
+    "yieldMPa": 338,
+    "thermal": "固相线/液相线约 953/1080°C",
+    "source": "copper",
+    "status": "reference",
+    "ble": false,
+    "color": "#d09671",
+    "gameFailureStrain": 0.02,
+    "note": "采用 H04 棒材 53/49 ksi 代表值；690 MPa 不能作为通用值，953°C 只是固相线。",
+    "legacy": true,
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算"
+  },
+  {
+    "id": "M-13",
+    "name": "铍 (Be)",
+    "family": "composite",
+    "densityKgM3": 1850,
+    "tensileMPa": 324,
+    "yieldMPa": 241,
+    "thermal": "固相线 1287°C",
+    "source": "audit-35",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充对照：Materion S-200-F真空热压铍；室温最低性能。空白表示未核实该字段，不等于零 厂家典型值；不同粉末冶金牌号的强度与密度要求不同  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 1522.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 35,
+      "state": "补充对照：Materion S-200-F真空热压铍；室温最低性能",
+      "densityRange": [
+        1.85,
+        1.85
+      ],
+      "tensileRange": [
+        324,
+        324
+      ],
+      "yieldRange": [
+        241,
+        241
+      ],
+      "thermalKind": "固相线",
+      "temperatureRangeC": [
+        1287,
+        1287
+      ],
+      "thermalNote": "厂家典型值；不同粉末冶金牌号的强度与密度要求不同",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "745–2,300",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Materion S-200-F/FC/FH，2024，第1–2页；S-200-F最低性能与典型物性",
+      "urls": [
+        "https://hkvxni.files.cmp.optimizely.com/download/c2eca2d0f75e11ee9aa0f6c265376dea"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "M-14",
+    "name": "6061-T6铝合金",
+    "family": "aluminum",
+    "densityKgM3": 2700,
+    "tensileMPa": 310,
+    "yieldMPa": 276,
+    "thermal": "熔融区间 582–652°C",
+    "source": "audit-4",
+    "status": "partial",
+    "ble": true,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：T6/T651典型值；Kaiser数据表。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 3.85,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 4,
+      "state": "T6/T651典型值；Kaiser数据表",
+      "densityRange": [
+        2.7,
+        2.7
+      ],
+      "tensileRange": [
+        310,
+        310
+      ],
+      "yieldRange": [
+        276,
+        276
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        582,
+        652
+      ],
+      "thermalNote": null,
+      "status": "物性核对",
+      "extra": null,
+      "originalPriceText": "3.2–4.5",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Kaiser 6061技术数据，2006，第1–2页",
+      "urls": [
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1015/Kaiser_Aluminum_6061_Sheet_Coil_and_Plate.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-001",
+    "name": "2219铝合金",
+    "family": "aluminum",
+    "densityKgM3": 2840,
+    "tensileMPa": 476,
+    "yieldMPa": 393,
+    "thermal": "熔融区间 543–643°C",
+    "source": "audit-1",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：补充对照：2219-T87母材纵向典型值；原焊接态待核。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 4.75,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 1,
+      "state": "补充对照：2219-T87母材纵向典型值；原焊接态待核",
+      "densityRange": [
+        2.84,
+        2.84
+      ],
+      "tensileRange": [
+        476,
+        476
+      ],
+      "yieldRange": [
+        393,
+        393
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        543,
+        643
+      ],
+      "thermalNote": null,
+      "status": "状态待核",
+      "extra": null,
+      "originalPriceText": "3.5–6（航空级板材/锻件）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Kaiser 2219技术数据，2006，第1–2页；仅母材典型值",
+      "urls": [
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1014/Kaiser_Aluminum_2219_Sheet_Coil_and_Plate.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-002",
+    "name": "2024-T3铝合金",
+    "family": "aluminum",
+    "densityKgM3": 2770,
+    "tensileMPa": 434.4,
+    "yieldMPa": 289.6,
+    "thermal": "熔融区间 502–638°C",
+    "source": "audit-2",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：2024-T3裸薄板，0.010–0.128in；规格最低值。空白表示未核实该字段，不等于零  1ksi=6.894757MPa；不将最低值当统计区间 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 4.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 2,
+      "state": "2024-T3裸薄板，0.010–0.128in；规格最低值",
+      "densityRange": [
+        2.77,
+        2.77
+      ],
+      "tensileRange": [
+        434.4,
+        434.4
+      ],
+      "yieldRange": [
+        289.6,
+        289.6
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        502,
+        638
+      ],
+      "thermalNote": null,
+      "status": "范围修正",
+      "extra": "1ksi=6.894757MPa；不将最低值当统计区间",
+      "originalPriceText": "3.5–5.5",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Kaiser 2024物性，第2页；Sheet & Plate规格，第15页；强度为指定厚度最低值",
+      "urls": [
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1012/Kaiser_Aluminum_2024_Sheet_Coil_and_Plate.pdf",
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1010/Kaiser_Aluminum_Sheet___Plate.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-006",
+    "name": "Ti-6Al-4V ELI",
+    "family": "titanium",
+    "densityKgM3": 4420,
+    "tensileMPa": 860,
+    "yieldMPa": 795,
+    "thermal": "液相线 1650–1660°C",
+    "source": "audit-6",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：ELI退火棒，ASTM F136，直径<1.75in；历史最低值。空白表示未核实该字段，不等于零 TIMET列液相线1650–1660°C（另注明±14°C），不是固相线—液相线区间  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 55,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 6,
+      "state": "ELI退火棒，ASTM F136，直径<1.75in；历史最低值",
+      "densityRange": [
+        4.42,
+        4.42
+      ],
+      "tensileRange": [
+        860,
+        860
+      ],
+      "yieldRange": [
+        795,
+        795
+      ],
+      "thermalKind": "液相线",
+      "temperatureRangeC": [
+        1650,
+        1660
+      ],
+      "thermalNote": "TIMET列液相线1650–1660°C（另注明±14°C），不是固相线—液相线区间",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "30–80（医疗/低温认证级）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "TIMET 6-4 / ELI数据表，2000，第1–2页，表3和ELI最低性能表",
+      "urls": [
+        "https://www.timet.com/documents/datasheets/alpha-and-beta-alloys/timetal-6-4.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-007",
+    "name": "Ti-6Al-2Sn-4Zr-2Mo",
+    "family": "titanium",
+    "densityKgM3": 4540,
+    "tensileMPa": 1004,
+    "yieldMPa": 895,
+    "thermal": "液相线 1705°C",
+    "source": "audit-7",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：6242：38mm棒，970°C/1h空冷+595°C/8h；20°C典型。空白表示未核实该字段，不等于零 TIMET近似值~1705°C；固相线未给，不能当服役温度  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 65,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 7,
+      "state": "6242：38mm棒，970°C/1h空冷+595°C/8h；20°C典型",
+      "densityRange": [
+        4.54,
+        4.54
+      ],
+      "tensileRange": [
+        1004,
+        1004
+      ],
+      "yieldRange": [
+        895,
+        895
+      ],
+      "thermalKind": "液相线",
+      "temperatureRangeC": [
+        1705,
+        1705
+      ],
+      "thermalNote": "TIMET近似值~1705°C；固相线未给，不能当服役温度",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "40–90",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "TIMET 6242数据表，2000，表2、表6",
+      "urls": [
+        "https://www.timet.com/documents/datasheets/near-alpha-alloys/timetal-6242.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-008",
+    "name": "Ti-10V-2Fe-3Al",
+    "family": "titanium",
+    "densityKgM3": 4650,
+    "tensileMPa": 1214,
+    "yieldMPa": 1145,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-8",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：固溶+510°C/8h时效；24°C典型。空白表示未核实该字段，不等于零 800°C为β转变温度，非熔点  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 75,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 8,
+      "state": "固溶+510°C/8h时效；24°C典型",
+      "densityRange": [
+        4.65,
+        4.65
+      ],
+      "tensileRange": [
+        1214,
+        1214
+      ],
+      "yieldRange": [
+        1145,
+        1145
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "800°C为β转变温度，非熔点",
+      "status": "强度修正",
+      "extra": null,
+      "originalPriceText": "50–100",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "TIMET 10-2-3数据表，2000，第2页表6",
+      "urls": [
+        "https://www.timet.com/documents/datasheets/metastable-beta-alloys/timetal-10-2-3.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-009",
+    "name": "Inconel 718",
+    "family": "nickel",
+    "densityKgM3": 8189.999999999999,
+    "tensileMPa": 786,
+    "yieldMPa": 347.5,
+    "thermal": "熔融区间 1260–1336°C",
+    "source": "audit-9",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：2.5in热轧圆棒，1950°F/1h空冷，纵向；未时效。空白表示未核实该字段，不等于零  时效后须另建材料状态，通常强度明显提高 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 50,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 9,
+      "state": "2.5in热轧圆棒，1950°F/1h空冷，纵向；未时效",
+      "densityRange": [
+        8.19,
+        8.19
+      ],
+      "tensileRange": [
+        786,
+        786
+      ],
+      "yieldRange": [
+        347.5,
+        347.5
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        1260,
+        1336
+      ],
+      "thermalNote": null,
+      "status": "状态修正",
+      "extra": "时效后须另建材料状态，通常强度明显提高",
+      "originalPriceText": "25–75",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Special Metals 718，2007，第1页表2、第5页表7；本表选1950°F退火圆棒",
+      "urls": [
+        "https://www.specialmetals.com/documents/technical-bulletins/inconel/inconel-alloy-718.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-010",
+    "name": "Inconel X-750",
+    "family": "nickel",
+    "densityKgM3": 8280,
+    "tensileMPa": 1268.7,
+    "yieldMPa": 868.8,
+    "thermal": "熔融区间 1393–1427°C",
+    "source": "audit-10",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：3/4in热轧棒，1625°F/24h+1300°F/20h；室温。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 45,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 10,
+      "state": "3/4in热轧棒，1625°F/24h+1300°F/20h；室温",
+      "densityRange": [
+        8.28,
+        8.28
+      ],
+      "tensileRange": [
+        1268.7,
+        1268.7
+      ],
+      "yieldRange": [
+        868.8,
+        868.8
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        1393,
+        1427
+      ],
+      "thermalNote": null,
+      "status": "强度修正",
+      "extra": null,
+      "originalPriceText": "30–60",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Special Metals X-750，表2、表8，3/4英寸均匀化及时效热轧棒",
+      "urls": [
+        "https://www.specialmetals.com/documents/technical-bulletins/inconel/inconel-alloy-x-750.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-011",
+    "name": "Waspaloy",
+    "family": "nickel",
+    "densityKgM3": 8200,
+    "tensileMPa": 1309,
+    "yieldMPa": 892,
+    "thermal": "熔融区间 1330–1360°C",
+    "source": "audit-11",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：固溶后三级时效；室温典型（无长期曝热）。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 70,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 11,
+      "state": "固溶后三级时效；室温典型（无长期曝热）",
+      "densityRange": [
+        8.2,
+        8.2
+      ],
+      "tensileRange": [
+        1309,
+        1309
+      ],
+      "yieldRange": [
+        892,
+        892
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        1330,
+        1360
+      ],
+      "thermalNote": null,
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "50–90",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Haynes Waspaloy，2020，第2页时效及热稳定性、第4页物性",
+      "urls": [
+        "https://haynesintl.com/wp-content/uploads/2023/09/waspaloy.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-012",
+    "name": "Hastelloy X",
+    "family": "nickel",
+    "densityKgM3": 8220,
+    "tensileMPa": 760,
+    "yieldMPa": 340,
+    "thermal": "熔融区间 1260–1355°C",
+    "source": "audit-12",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：板材；21°C典型。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 52.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 12,
+      "state": "板材；21°C典型",
+      "densityRange": [
+        8.22,
+        8.22
+      ],
+      "tensileRange": [
+        760,
+        760
+      ],
+      "yieldRange": [
+        340,
+        340
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        1260,
+        1355
+      ],
+      "thermalNote": null,
+      "status": "屈服修正",
+      "extra": null,
+      "originalPriceText": "35–70",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Haynes HASTELLOY X，物性及21°C板材拉伸表",
+      "urls": [
+        "https://haynesintl.com/en/alloys/alloy-portfolio/high-temperature-alloys/hastelloy-x/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-013",
+    "name": "Incoloy 909",
+    "family": "nickel",
+    "densityKgM3": 8189.999999999999,
+    "tensileMPa": 1276,
+    "yieldMPa": 1034,
+    "thermal": "熔融区间 1395–1430°C",
+    "source": "audit-13",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：标准固溶+时效；20°C典型。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 60,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 13,
+      "state": "标准固溶+时效；20°C典型",
+      "densityRange": [
+        8.19,
+        8.19
+      ],
+      "tensileRange": [
+        1276,
+        1276
+      ],
+      "yieldRange": [
+        1034,
+        1034
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        1395,
+        1430
+      ],
+      "thermalNote": null,
+      "status": "强度修正",
+      "extra": null,
+      "originalPriceText": "40–80",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Special Metals 909，第1页表2、第3页表5",
+      "urls": [
+        "https://www.specialmetals.com/documents/technical-bulletins/incoloy/incoloy-alloy-909.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-014",
+    "name": "CMSX-4（单晶）",
+    "family": "nickel",
+    "densityKgM3": 8700,
+    "tensileMPa": 1090,
+    "yieldMPa": null,
+    "thermal": "固相线/液相线 1320–1380°C",
+    "source": "audit-14",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：单晶；需晶向、热处理及测试温度。空白表示未核实该字段，不等于零  原价指叶片成品，不能与合金料直接比较 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 350,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 14,
+      "state": "单晶；需晶向、热处理及测试温度",
+      "densityRange": [
+        8.7,
+        8.7
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "固相线/液相线",
+      "temperatureRangeC": [
+        1320,
+        1380
+      ],
+      "thermalNote": null,
+      "status": "部分核实",
+      "extra": "原价指叶片成品，不能与合金料直接比较",
+      "originalPriceText": "200–500+（单晶叶片成品）",
+      "priceStatus": "未核实且口径不同：叶片成品价格不能作合金料USD/kg",
+      "source": "Cannon-Muskegon Vacuum Melt Alloy表，CMSX-4物性；未用该来源背书强度",
+      "urls": [
+        "https://www.cannonmuskegon.com/products/vacuum-melt-alloy/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-015",
+    "name": "钨 (W)",
+    "family": "composite",
+    "densityKgM3": 19250,
+    "tensileMPa": 550,
+    "yieldMPa": null,
+    "thermal": "熔点 3420°C",
+    "source": "audit-15",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：纯钨；强度需纯度、产品、冷作及再结晶状态。空白表示未核实该字段，不等于零 Plansee近似值  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 47.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 15,
+      "state": "纯钨；强度需纯度、产品、冷作及再结晶状态",
+      "densityRange": [
+        19.25,
+        19.25
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        3420,
+        3420
+      ],
+      "thermalNote": "Plansee近似值",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "35–60（APRT折算）",
+      "priceStatus": "APRT应核对是否为APT；中间化合物折算不能作纯钨制品成本",
+      "source": "Plansee钨，物性；强度须产品规格",
+      "urls": [
+        "https://plansee-group.com/en/company/tungsten"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-016",
+    "name": "钼 (Mo)",
+    "family": "composite",
+    "densityKgM3": 10200,
+    "tensileMPa": 500,
+    "yieldMPa": null,
+    "thermal": "熔点 2622°C",
+    "source": "audit-16",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：纯钼；强度状态未指定。空白表示未核实该字段，不等于零 RSC参考值  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 87.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 16,
+      "state": "纯钼；强度状态未指定",
+      "densityRange": [
+        10.2,
+        10.2
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        2622,
+        2622
+      ],
+      "thermalNote": "RSC参考值",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "80–95（钼棒）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "RSC钼元素资料；物性，未提供材料状态强度",
+      "urls": [
+        "https://periodic-table.rsc.org/element/42/Molybdenum"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-017",
+    "name": "钽 (Ta)",
+    "family": "composite",
+    "densityKgM3": 16400,
+    "tensileMPa": 300,
+    "yieldMPa": null,
+    "thermal": "熔点 3017°C",
+    "source": "audit-17",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：纯钽；强度状态未指定。空白表示未核实该字段，不等于零 RSC参考值  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 710,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 17,
+      "state": "纯钽；强度状态未指定",
+      "densityRange": [
+        16.4,
+        16.4
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        3017,
+        3017
+      ],
+      "thermalNote": "RSC参考值",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "560–860（金属钽）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "RSC钽元素资料；不同资料的密度/熔点略有差异",
+      "urls": [
+        "https://periodic-table.rsc.org/element/73/Tantalum"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-018",
+    "name": "铌 (Nb)",
+    "family": "niobium",
+    "densityKgM3": 8570,
+    "tensileMPa": 275,
+    "yieldMPa": null,
+    "thermal": "熔点 2477°C",
+    "source": "audit-18",
+    "status": "partial",
+    "ble": false,
+    "color": "#b3aecb",
+    "gameFailureStrain": 0.02,
+    "note": "状态：纯铌；强度状态未指定。空白表示未核实该字段，不等于零 RSC参考值  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 690,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 18,
+      "state": "纯铌；强度状态未指定",
+      "densityRange": [
+        8.57,
+        8.57
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        2477,
+        2477
+      ],
+      "thermalNote": "RSC参考值",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "180–1,200（金属铌）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "RSC铌元素资料；物性，未提供材料状态强度",
+      "urls": [
+        "https://periodic-table.rsc.org/element/41/niobium"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-020",
+    "name": "TZM钼合金",
+    "family": "composite",
+    "densityKgM3": 10220,
+    "tensileMPa": 700,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-20",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：TZM：需棒/板/直径、退火或加工态。空白表示未核实该字段，不等于零 原2617不是屈服强度；合金熔融值待核  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 160,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 20,
+      "state": "TZM：需棒/板/直径、退火或加工态",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原2617不是屈服强度；合金熔融值待核",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "120–200",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Plansee工艺产品说明；强度与尺寸/热加工有关，未提供通用值",
+      "urls": [
+        "https://my.plansee.com/Catalogue-overview/c/ROOT_PLANSEE_ESHOP/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-021",
+    "name": "Ta-10W钽合金",
+    "family": "composite",
+    "densityKgM3": 16600,
+    "tensileMPa": 764,
+    "yieldMPa": 750,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-21",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充实测：电子束熔融Ta10W，垂直构建方向。空白表示未核实该字段，不等于零 2996为旧纯钽熔点，不能当Ta10W屈服或合金熔点  游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 950,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 21,
+      "state": "补充实测：电子束熔融Ta10W，垂直构建方向",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        760,
+        768
+      ],
+      "yieldRange": [
+        745,
+        755
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "2996为旧纯钽熔点，不能当Ta10W屈服或合金熔点",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "700–1,200",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Ta10W电子束熔融实测研究，2024，摘要；不能推广到其他工艺",
+      "urls": [
+        "https://www.sciencedirect.com/science/article/pii/S0925838824017341"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-022",
+    "name": "17-4PH",
+    "family": "steel",
+    "densityKgM3": 7810,
+    "tensileMPa": 1340,
+    "yieldMPa": 1240,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-22",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "状态：H900；ATI典型值（另：最低1310/1170）。空白表示未核实该字段，不等于零 原1400–1440本次未独立确认  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 4.25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 22,
+      "state": "H900；ATI典型值（另：最低1310/1170）",
+      "densityRange": [
+        7.81,
+        7.81
+      ],
+      "tensileRange": [
+        1340,
+        1340
+      ],
+      "yieldRange": [
+        1240,
+        1240
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原1400–1440本次未独立确认",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "3–5.5（棒材/板材）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "ATI 17-4，2014，第3–5页；H900典型及AMS5604最低值分开",
+      "urls": [
+        "https://www.atimaterials.com/Products/Documents/datasheets/stainless-specialty-steel/precipitationhardening/ati_17-4_tds_en_v1.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-023",
+    "name": "15-5PH",
+    "family": "steel",
+    "densityKgM3": 7800,
+    "tensileMPa": 1310,
+    "yieldMPa": 1172,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-23",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "状态：H900；Lincoln手册标称性能。空白表示未核实该字段，不等于零 原1400–1440本次未独立确认  游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5.5,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 23,
+      "state": "H900；Lincoln手册标称性能",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        1310,
+        1310
+      ],
+      "yieldRange": [
+        1172,
+        1172
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原1400–1440本次未独立确认",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "4–7",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Lincoln Electric Stainless Steels，第14页表IX；H900标称性能，非采购保证值",
+      "urls": [
+        "https://ch-delivery.lincolnelectric.com/api/public/content/468b884c48d34770b842ed4d20610306?v=edd177d4"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-024",
+    "name": "A286",
+    "family": "steel",
+    "densityKgM3": 7940,
+    "tensileMPa": 896,
+    "yieldMPa": 586,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-24",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "状态：固溶+时效，H1350；手册标称性能。空白表示未核实该字段，不等于零 原1370–1430本次未独立确认  游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 22.5,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 24,
+      "state": "固溶+时效，H1350；手册标称性能",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        896,
+        896
+      ],
+      "yieldRange": [
+        586,
+        586
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原1370–1430本次未独立确认",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "15–30",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Lincoln Electric Stainless Steels，第14页表IX；H900标称性能，非采购保证值\nATI A286产品页：固溶态与时效态区分；原表密度/熔融区间本次未确认",
+      "urls": [
+        "https://ch-delivery.lincolnelectric.com/api/public/content/468b884c48d34770b842ed4d20610306?v=edd177d4",
+        "https://www.atimaterials.com/Products/Pages/ati-a286.aspx"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-025",
+    "name": "300M",
+    "family": "steel",
+    "densityKgM3": 7850,
+    "tensileMPa": 1965,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-25",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "状态：300M VAC-ARC，结构用途热处理态范围。空白表示未核实该字段，不等于零   游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 30,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 25,
+      "state": "300M VAC-ARC，结构用途热处理态范围",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        1862,
+        2068
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": null,
+      "status": "状态不足",
+      "extra": null,
+      "originalPriceText": "20–40",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Carpenter 300M产品页，结构用途抗拉范围；未提供该范围对应屈服值",
+      "urls": [
+        "https://www.carpentertechnology.com/alloy-finder/300m"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-026",
+    "name": "4340",
+    "family": "steel",
+    "densityKgM3": 7850,
+    "tensileMPa": 1100,
+    "yieldMPa": 950,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-26",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "状态：NC40MW / 4340；Aubert & Duval选定产品状态。空白表示未核实该字段，不等于零 原1420–1460本次未独立确认  游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 4.5,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 26,
+      "state": "NC40MW / 4340；Aubert & Duval选定产品状态",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        1100,
+        1100
+      ],
+      "yieldRange": [
+        950,
+        950
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原1420–1460本次未独立确认",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "3–6",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Aubert & Duval General Engineering Steels，NC40MW/4340产品行",
+      "urls": [
+        "https://www.aubertduval.com/wp-content/uploads/2024/10/Brochure_Produits-longs.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-027",
+    "name": "铍铜 (CuBe2/C17200)",
+    "family": "copper",
+    "densityKgM3": 8360,
+    "tensileMPa": 1260,
+    "yieldMPa": 1105,
+    "thermal": "固相线 870°C",
+    "source": "audit-27",
+    "status": "partial",
+    "ble": false,
+    "color": "#d09671",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Alloy25棒，AT/TF00，0.76–76mm，315–357°C/3h。空白表示未核实该字段，不等于零 本源未给液相线  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 35,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 27,
+      "state": "Alloy25棒，AT/TF00，0.76–76mm，315–357°C/3h",
+      "densityRange": [
+        8.36,
+        8.36
+      ],
+      "tensileRange": [
+        1140,
+        1380
+      ],
+      "yieldRange": [
+        1000,
+        1210
+      ],
+      "thermalKind": "固相线",
+      "temperatureRangeC": [
+        870,
+        870
+      ],
+      "thermalNote": "本源未给液相线",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "25–45",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Materion Alloy25棒材，2020，第1页，AT/TF00；制造商原始表由voestalpine托管",
+      "urls": [
+        "https://www.voestalpine.com/specialtymetals/nam/app/uploads/sites/255/2024/07/Alloy-25-C17200-Rod-and-Bar-Data-Sheet.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-028",
+    "name": "磷青铜",
+    "family": "copper",
+    "densityKgM3": 8800,
+    "tensileMPa": 550,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-28",
+    "status": "partial",
+    "ble": false,
+    "color": "#d09671",
+    "gameFailureStrain": 0.02,
+    "note": "状态：需指定Cu-Sn-P牌号及软/硬态。空白表示未核实该字段，不等于零 不能用全族一个熔融区间  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 14,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 28,
+      "state": "需指定Cu-Sn-P牌号及软/硬态",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "不能用全族一个熔融区间",
+      "status": "牌号不足",
+      "extra": null,
+      "originalPriceText": "10–18",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Copper Development Association C51000；原材料名未确定为此牌号，仅物性示例",
+      "urls": [
+        "https://alloys.copper.org/alloy/C51000"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-029",
+    "name": "白铜 (CuNi)",
+    "family": "copper",
+    "densityKgM3": 8900,
+    "tensileMPa": 380,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-29",
+    "status": "partial",
+    "ble": false,
+    "color": "#d09671",
+    "gameFailureStrain": 0.02,
+    "note": "状态：需Ni含量、UNS牌号及软/硬态。空白表示未核实该字段，不等于零 不同CuNi牌号的熔融区间不同  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 17,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 29,
+      "state": "需Ni含量、UNS牌号及软/硬态",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "不同CuNi牌号的熔融区间不同",
+      "status": "牌号不足",
+      "extra": null,
+      "originalPriceText": "12–22",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Copper Development Association C71500（30%Ni）；仅选定牌号示例",
+      "urls": [
+        "https://alloys.copper.org/alloy/C71500"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-030",
+    "name": "Monel 400",
+    "family": "nickel",
+    "densityKgM3": 8800,
+    "tensileMPa": 568.5,
+    "yieldMPa": 258.5,
+    "thermal": "熔融区间 1300–1350°C",
+    "source": "audit-30",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：退火棒材；厂家典型范围。空白表示未核实该字段，不等于零   游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 32.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 30,
+      "state": "退火棒材；厂家典型范围",
+      "densityRange": [
+        8.8,
+        8.8
+      ],
+      "tensileRange": [
+        517,
+        620
+      ],
+      "yieldRange": [
+        172,
+        345
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        1300,
+        1350
+      ],
+      "thermalNote": null,
+      "status": "状态修正",
+      "extra": null,
+      "originalPriceText": "25–40",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Special Metals MONEL400，2005，表2、表6；退火棒材",
+      "urls": [
+        "https://www.specialmetals.com/documents/technical-bulletins/monel-alloy-400.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-031",
+    "name": "Nitinol (NiTi)",
+    "family": "titanium",
+    "densityKgM3": 6450,
+    "tensileMPa": 861.8,
+    "yieldMPa": null,
+    "thermal": "熔点 1310°C",
+    "source": "audit-31",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：55-Nitinol；成分/相态/温度/线材处理需指定。空白表示未核实该字段，不等于零 NASA历史55-Nitinol试样  游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 275,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 31,
+      "state": "55-Nitinol；成分/相态/温度/线材处理需指定",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        861.8,
+        861.8
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        1310,
+        1310
+      ],
+      "thermalNote": "NASA历史55-Nitinol试样",
+      "status": "口径修正",
+      "extra": null,
+      "originalPriceText": "150–400（医用/航天级）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "NASA 55-Nitinol研究，1969，表III；温度及加工强烈影响屈服",
+      "urls": [
+        "https://ntrs.nasa.gov/api/citations/19690026989/downloads/19690026989.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-032",
+    "name": "AZ91镁合金",
+    "family": "magnesium",
+    "densityKgM3": 1810,
+    "tensileMPa": 230,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-32",
+    "status": "partial",
+    "ble": false,
+    "color": "#d9dbc2",
+    "gameFailureStrain": 0.02,
+    "note": "状态：AZ91：须区分A/B/C/D/E、铸造方法和热处理。空白表示未核实该字段，不等于零   游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 3.7,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 32,
+      "state": "AZ91：须区分A/B/C/D/E、铸造方法和热处理",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": null,
+      "status": "牌号不足",
+      "extra": null,
+      "originalPriceText": "2.7–4.7（锭/棒）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "MagReTech AZ91E制造商产品页；本页未注明T6，不用它确认T6",
+      "urls": [
+        "https://magretech.us/products/az91e/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-033",
+    "name": "AZ91E-T6",
+    "family": "magnesium",
+    "densityKgM3": 1810,
+    "tensileMPa": 275,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-33",
+    "status": "partial",
+    "ble": false,
+    "color": "#d9dbc2",
+    "gameFailureStrain": 0.02,
+    "note": "状态：AZ91E-T6铸件；需厂家状态证明。空白表示未核实该字段，不等于零 ≥421不是完整固相线—液相线资料  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 4,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 33,
+      "state": "AZ91E-T6铸件；需厂家状态证明",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "≥421不是完整固相线—液相线资料",
+      "status": "待核",
+      "extra": null,
+      "originalPriceText": "3–5",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "MagReTech AZ91E制造商产品页；本页未注明T6，不用它确认T6",
+      "urls": [
+        "https://magretech.us/products/az91e/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-034",
+    "name": "ZK60镁合金",
+    "family": "magnesium",
+    "densityKgM3": 1760,
+    "tensileMPa": 302,
+    "yieldMPa": 271,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-34",
+    "status": "partial",
+    "ble": false,
+    "color": "#d9dbc2",
+    "gameFailureStrain": 0.02,
+    "note": "状态：补充实测：2019年论文所用ZK60试样。空白表示未核实该字段，不等于零 原520–630未核实  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 11.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 34,
+      "state": "补充实测：2019年论文所用ZK60试样",
+      "densityRange": [
+        1.76,
+        1.76
+      ],
+      "tensileRange": [
+        302,
+        302
+      ],
+      "yieldRange": [
+        271,
+        271
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原520–630未核实",
+      "status": "状态补充",
+      "extra": null,
+      "originalPriceText": "8–15（挤压/锻造）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "ZK60试验研究，2019，材料及力学性能；与原表不同试样/工艺",
+      "urls": [
+        "https://www.mdpi.com/2075-4701/9/11/1237"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-036",
+    "name": "Ti₃Al",
+    "family": "titanium",
+    "densityKgM3": 4100,
+    "tensileMPa": 700,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-36",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：α₂-Ti₃Al基合金；需精确成分及组织。空白表示未核实该字段，不等于零 原1600应从屈服栏移到温度待核项  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 300,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 36,
+      "state": "α₂-Ti₃Al基合金；需精确成分及组织",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原1600应从屈服栏移到温度待核项",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "200–400（估算）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "TiAl电子束熔融拉伸性能综述，2021，表1；牌号/取向/后处理影响明显",
+      "urls": [
+        "https://doi.org/10.1007/S41230-021-1093-8"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-037",
+    "name": "TiAl",
+    "family": "titanium",
+    "densityKgM3": 3800,
+    "tensileMPa": 400,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-37",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：γ-TiAl基合金；需4822等牌号、取向及工艺。空白表示未核实该字段，不等于零 原1460应从屈服栏移到温度待核项  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 95,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 37,
+      "state": "γ-TiAl基合金；需4822等牌号、取向及工艺",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原1460应从屈服栏移到温度待核项",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "50–140（粉末/合金）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "TiAl电子束熔融拉伸性能综述，2021，表1；牌号/取向/后处理影响明显",
+      "urls": [
+        "https://doi.org/10.1007/S41230-021-1093-8"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-038",
+    "name": "TiAl₃",
+    "family": "titanium",
+    "densityKgM3": 3357,
+    "tensileMPa": 120,
+    "yieldMPa": null,
+    "thermal": "熔点 1350°C",
+    "source": "audit-38",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：TiAl₃相物性；制品强度需成分及工艺。空白表示未核实该字段，不等于零 论文引用的TiAl₃相物性；不是多相制品熔融区间  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 38,
+      "state": "TiAl₃相物性；制品强度需成分及工艺",
+      "densityRange": [
+        3.357,
+        3.357
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        1350,
+        1350
+      ],
+      "thermalNote": "论文引用的TiAl₃相物性；不是多相制品熔融区间",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "暂无公开数据",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "TiAl3基材料试验论文，2023；3.357g/cm³、1350°C为论文引用的相物性，非试样强度",
+      "urls": [
+        "https://www.sciencedirect.com/science/article/abs/pii/S0966979523001437"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-039",
+    "name": "SiC/Al (40% SiCp)",
+    "family": "aluminum",
+    "densityKgM3": 2870,
+    "tensileMPa": 560,
+    "yieldMPa": 490,
+    "thermal": "基体熔融区间 582–652°C",
+    "source": "audit-39",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：补充对照：6061/40%SiCp，SupremEX640XA，HIP坯T6冷水淬火。空白表示未核实该字段，不等于零 6061基体参考；不是实测复材固相线—液相线  游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 360,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 39,
+      "state": "补充对照：6061/40%SiCp，SupremEX640XA，HIP坯T6冷水淬火",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        560,
+        560
+      ],
+      "yieldRange": [
+        490,
+        490
+      ],
+      "thermalKind": "基体熔融区间",
+      "temperatureRangeC": [
+        582,
+        652
+      ],
+      "thermalNote": "6061基体参考；不是实测复材固相线—液相线",
+      "status": "口径补充",
+      "extra": null,
+      "originalPriceText": "170–550",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Materion SupremEX热处理Tech Brief，2022，表6（640XA）；40%颗粒6061基示例\nKaiser 6061技术数据，2006，第1–2页",
+      "urls": [
+        "https://hkvxni.files.cmp.optimizely.com/download/e14df878a04211ee90407276607b9ecb",
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1015/Kaiser_Aluminum_6061_Sheet_Coil_and_Plate.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-040",
+    "name": "SiC/Al (30% SiCp)",
+    "family": "aluminum",
+    "densityKgM3": 2780,
+    "tensileMPa": 470,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-40",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：30%SiCp/Al，基体、体积分数/质量分数未说明。空白表示未核实该字段，不等于零 先指定铝基体  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 225,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 40,
+      "state": "30%SiCp/Al，基体、体积分数/质量分数未说明",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "先指定铝基体",
+      "status": "信息不足",
+      "extra": null,
+      "originalPriceText": "150–300",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Materion SupremEX热处理Tech Brief，2022，表6（640XA）；40%颗粒6061基示例",
+      "urls": [
+        "https://hkvxni.files.cmp.optimizely.com/download/e14df878a04211ee90407276607b9ecb"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-041",
+    "name": "B/Al (硼纤维增强铝)",
+    "family": "aluminum",
+    "densityKgM3": 2565,
+    "tensileMPa": 1400,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-41",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：补充实测：60vol%单向B纤维/Al，沿纤维方向。空白表示未核实该字段，不等于零 受铝基体及界面反应限制  游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 13200,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 41,
+      "state": "补充实测：60vol%单向B纤维/Al，沿纤维方向",
+      "densityRange": [
+        2.565,
+        2.565
+      ],
+      "tensileRange": [
+        1400,
+        1400
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "受铝基体及界面反应限制",
+      "status": "口径补充",
+      "extra": null,
+      "originalPriceText": "8,800–17,600",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "斯洛伐克科学院材料研究所，60vol%单向B/Al实测示例",
+      "urls": [
+        "https://www.immm.sav.sk/6499-en/kompozit-s-hlinikovou-matricou-spevneny-borovymi-vlaknami/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-042",
+    "name": "SiC/Ti",
+    "family": "titanium",
+    "densityKgM3": 3600,
+    "tensileMPa": 1200,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-42",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：SiC纤维/Ti基；需基体、纤维体积分数及取向。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 受Ti基体及界面反应限制  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 10000,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 42,
+      "state": "SiC纤维/Ti基；需基体、纤维体积分数及取向",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "受Ti基体及界面反应限制",
+      "status": "信息不足",
+      "extra": null,
+      "originalPriceText": "5,000–15,000（估算）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Specialty Materials硼及SiC纤维资料；说明纤维与复合材料不同，不据此填复材强度",
+      "urls": [
+        "https://www.specmaterials.com/s/SMI-Brochure-Update-9-2021.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-043",
+    "name": "C/SiC",
+    "family": "composite",
+    "densityKgM3": 1800,
+    "tensileMPa": 350,
+    "yieldMPa": null,
+    "thermal": "服役温度 · 游戏热模型",
+    "source": "audit-43",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充对照：SGL SIGRASIC Standard。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 厂家：真空/惰性气1200°C；氧气450°C，非熔点 抗弯140MPa、层间剪切13MPa；金属式Rp0.2不通用 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 7500,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 43,
+      "state": "补充对照：SGL SIGRASIC Standard",
+      "densityRange": [
+        1.8,
+        1.8
+      ],
+      "tensileRange": [
+        350,
+        350
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "服役温度",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "厂家：真空/惰性气1200°C；氧气450°C，非熔点",
+      "status": "错列",
+      "extra": "抗弯140MPa、层间剪切13MPa；金属式Rp0.2不通用",
+      "originalPriceText": "5,000–10,000",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "SGL SIGRASIC Standard，2021；密度/拉伸及环境服役温度",
+      "urls": [
+        "https://www.sglcarbon.com/pdf/SGL-Datasheet-SIGRASIC-Standard-EN.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-044",
+    "name": "SiC/SiC",
+    "family": "composite",
+    "densityKgM3": 2300,
+    "tensileMPa": 140,
+    "yieldMPa": null,
+    "thermal": "分解/升华 · 游戏热模型",
+    "source": "audit-44",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：SiC/SiC；需纤维牌号、界面、孔隙与工艺。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 SiC组分参考约2700°C；不是整个复材服役温度  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 7500,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 44,
+      "state": "SiC/SiC；需纤维牌号、界面、孔隙与工艺",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "分解/升华",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "SiC组分参考约2700°C；不是整个复材服役温度",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "5,000–10,000",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "ESPI SiC产品SDS，分解；CoorsTek SiC物性说明仅给抗弯，不视为抗拉",
+      "urls": [
+        "https://www.espimetals.com/msds/708-Silicon%20Carbide",
+        "https://www.coorstek.com/media/4249/silicon-carbides.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-045",
+    "name": "C/C复合材料",
+    "family": "composite",
+    "densityKgM3": 1500,
+    "tensileMPa": 200,
+    "yieldMPa": null,
+    "thermal": "升华/氧化 · 游戏热模型",
+    "source": "audit-45",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：C/C；需2D/3D编织、致密化及取向。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 常压无普通金属式熔点；空气氧化先发生  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 1800,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 45,
+      "state": "C/C；需2D/3D编织、致密化及取向",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "升华/氧化",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "常压无普通金属式熔点；空气氧化先发生",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "1,400–2,200（成品件）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "SGL SIGRASIC Standard，2021；密度/拉伸及环境服役温度",
+      "urls": [
+        "https://www.sglcarbon.com/pdf/SGL-Datasheet-SIGRASIC-Standard-EN.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-046",
+    "name": "碳纤维 (T800级)",
+    "family": "composite",
+    "densityKgM3": 1600,
+    "tensileMPa": 900,
+    "yieldMPa": null,
+    "thermal": "升华/氧化 · 游戏热模型",
+    "source": "audit-46",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充对照：T800H纤维本体，批次平均。空白表示未核实该字段，不等于零 纤维/上浆/树脂热行为不能用一个碳升华数概括 纤维拉伸模量294GPa；复材数值不能与本体5490混用 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 56,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算（非宏观板材测试）",
+    "audit": {
+      "number": 46,
+      "state": "补充对照：T800H纤维本体，批次平均",
+      "densityRange": [
+        1.81,
+        1.81
+      ],
+      "tensileRange": [
+        5490,
+        5490
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "升华/氧化",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "纤维/上浆/树脂热行为不能用一个碳升华数概括",
+      "status": "错列",
+      "extra": "纤维拉伸模量294GPa；复材数值不能与本体5490混用",
+      "originalPriceText": "22–90（标准/高模量）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Toray T800H，2018，第1页纤维与复材性能表；T800S另需牌号",
+      "urls": [
+        "https://www.toraycma.com/wp-content/uploads/T800H-Data-Sheet.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-047",
+    "name": "碳/酚醛 (PAN基)",
+    "family": "composite",
+    "densityKgM3": 1339,
+    "tensileMPa": 294,
+    "yieldMPa": null,
+    "thermal": "热解/烧蚀 · 游戏热模型",
+    "source": "audit-47",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：2019年论文：含轻质填料PAN基碳/酚醛特定配方。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 无单一熔点；需热重及烧蚀试验条件 室温导热0.215W/(m·K)；剪切15.0MPa 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 140,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 47,
+      "state": "2019年论文：含轻质填料PAN基碳/酚醛特定配方",
+      "densityRange": [
+        1.339,
+        1.339
+      ],
+      "tensileRange": [
+        294,
+        294
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "热解/烧蚀",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "无单一熔点；需热重及烧蚀试验条件",
+      "status": "指标错列",
+      "extra": "室温导热0.215W/(m·K)；剪切15.0MPa",
+      "originalPriceText": "100–180（工业级）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "何森等，低密度碳/酚醛复合材料的制备研究，2019，摘要；指定轻质填料配方",
+      "urls": [
+        "https://gthjjs.spacejournal.cn/en/article/doi/10.7673/j.issn.1006-2793.2019.06.013"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-048",
+    "name": "碳/酚醛 (粘胶基)",
+    "family": "composite",
+    "densityKgM3": 1211,
+    "tensileMPa": 131,
+    "yieldMPa": null,
+    "thermal": "热解/烧蚀 · 游戏热模型",
+    "source": "audit-48",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：2019年论文：含轻质填料粘胶基碳/酚醛特定配方。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 无单一熔点；需热重及烧蚀试验条件 室温导热0.476W/(m·K)；剪切14.7MPa 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 140,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 48,
+      "state": "2019年论文：含轻质填料粘胶基碳/酚醛特定配方",
+      "densityRange": [
+        1.211,
+        1.211
+      ],
+      "tensileRange": [
+        131,
+        131
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "热解/烧蚀",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "无单一熔点；需热重及烧蚀试验条件",
+      "status": "指标错列",
+      "extra": "室温导热0.476W/(m·K)；剪切14.7MPa",
+      "originalPriceText": "100–180",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "何森等，低密度碳/酚醛复合材料的制备研究，2019，摘要；指定轻质填料配方",
+      "urls": [
+        "https://gthjjs.spacejournal.cn/en/article/doi/10.7673/j.issn.1006-2793.2019.06.013"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-049",
+    "name": "PICA",
+    "family": "composite",
+    "densityKgM3": 270,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "热解/烧蚀 · 游戏热模型",
+    "source": "audit-49",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：标准PICA；NASA2011文献特定版本。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 无单一整体熔点  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 3500,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 49,
+      "state": "标准PICA；NASA2011文献特定版本",
+      "densityRange": [
+        0.26,
+        0.28
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "热解/烧蚀",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "无单一整体熔点",
+      "status": "范围修正",
+      "extra": null,
+      "originalPriceText": "2,000–5,000（估算，定制）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "NASA PICA Variants with Improved Mechanical Properties，2011；标准PICA 0.26–0.28g/cm³",
+      "urls": [
+        "https://ntrs.nasa.gov/citations/20110014590"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-050",
+    "name": "Avcoat",
+    "family": "composite",
+    "densityKgM3": 529,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "热解/烧蚀 · 游戏热模型",
+    "source": "audit-50",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：Avcoat-5026 H/CG原始态；NASA数据库假定值。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 无单一整体熔点 数据库k=0.242W/(m·K)，来源标unknown 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 50,
+      "state": "Avcoat-5026 H/CG原始态；NASA数据库假定值",
+      "densityRange": [
+        0.529,
+        0.529
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "热解/烧蚀",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "无单一整体熔点",
+      "status": "口径补充",
+      "extra": "数据库k=0.242W/(m·K)，来源标unknown",
+      "originalPriceText": "暂无公开数据",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "NASA TPSX Avcoat-5026 H/CG原始态数据库；密度为assumed/assumed记录",
+      "urls": [
+        "https://tpsx.arc.nasa.gov/Material?id=37"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-051",
+    "name": "石墨 (各向同性)",
+    "family": "composite",
+    "densityKgM3": 1880,
+    "tensileMPa": 80,
+    "yieldMPa": null,
+    "thermal": "升华/氧化 · 游戏热模型",
+    "source": "audit-51",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充对照：SGL SIGRAFINE R7710，等静压石墨。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 原3652须压力与测量口径，不作服役限值 抗弯85MPa、抗压170MPa；均不是抗拉 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 15,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 51,
+      "state": "补充对照：SGL SIGRAFINE R7710，等静压石墨",
+      "densityRange": [
+        1.88,
+        1.88
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "升华/氧化",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原3652须压力与测量口径，不作服役限值",
+      "status": "指标待核",
+      "extra": "抗弯85MPa、抗压170MPa；均不是抗拉",
+      "originalPriceText": "10–20",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "SGL SIGRAFINE R7710制造商数据表；选定高强牌号示例",
+      "urls": [
+        "https://www.sglcarbon.com/pdf/SGL-Datasheet-SIGRAFINE-R7710-EN.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-052",
+    "name": "石墨 (高强级)",
+    "family": "composite",
+    "densityKgM3": 1900,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "升华/氧化 · 游戏热模型",
+    "source": "audit-52",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：高强石墨；“高强级/核级”不是唯一牌号。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 升华温度不是含氧气氛服役温度  游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 52,
+      "state": "高强石墨；“高强级/核级”不是唯一牌号",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "升华/氧化",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "升华温度不是含氧气氛服役温度",
+      "status": "牌号不足",
+      "extra": null,
+      "originalPriceText": "15–35（核级）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "SGL SIGRAFINE机械应用物性：列的是抗弯/抗压，不能直接改名为抗拉",
+      "urls": [
+        "https://www.sglcarbon.com/pdf/SGL-Datasheet-SIGRAFINE-Materials-for-mechanical-applications-US.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-053",
+    "name": "碳化硼 (B₄C)",
+    "family": "ceramic",
+    "densityKgM3": 2420,
+    "tensileMPa": 350,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-53",
+    "status": "partial",
+    "ble": false,
+    "color": "#d8d6c3",
+    "gameFailureStrain": 0.004,
+    "note": "状态：烧结B₄C；牌号/工艺未指定。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 原2450从屈服移出；熔点数值仍待核 补充抗弯参考250–450MPa，包含不同CoorsTek牌号 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 42,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 53,
+      "state": "烧结B₄C；牌号/工艺未指定",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原2450从屈服移出；熔点数值仍待核",
+      "status": "错列",
+      "extra": "补充抗弯参考250–450MPa，包含不同CoorsTek牌号",
+      "originalPriceText": "28–56（热压烧结）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "CoorsTek B4C材料数据；抗弯250–450MPa，并非抗拉值",
+      "urls": [
+        "https://www.coorstek.com/en/materials/boron-carbide/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-054",
+    "name": "碳化硅 (SiC)",
+    "family": "ceramic",
+    "densityKgM3": 3210,
+    "tensileMPa": 390,
+    "yieldMPa": null,
+    "thermal": "分解/升华 2700°C",
+    "source": "audit-54",
+    "status": "partial",
+    "ble": false,
+    "color": "#d8d6c3",
+    "gameFailureStrain": 0.004,
+    "note": "状态：SiC；需烧结、反应烧结或CVD牌号。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 ESPI产品SDS，常压参考 工业粉末0.7–1.0USD/kg不能作精密致密SiC零件价格 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 0.85,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 54,
+      "state": "SiC；需烧结、反应烧结或CVD牌号",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "分解/升华",
+      "temperatureRangeC": [
+        2700,
+        2700
+      ],
+      "thermalNote": "ESPI产品SDS，常压参考",
+      "status": "错列",
+      "extra": "工业粉末0.7–1.0USD/kg不能作精密致密SiC零件价格",
+      "originalPriceText": "0.7–1.0（工业级）",
+      "priceStatus": "未核实且口径不同：工业粉末与精密烧结/CVD零件不可混比",
+      "source": "ESPI SiC产品SDS，分解；CoorsTek SiC物性说明仅给抗弯，不视为抗拉",
+      "urls": [
+        "https://www.espimetals.com/msds/708-Silicon%20Carbide",
+        "https://www.coorstek.com/media/4249/silicon-carbides.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-055",
+    "name": "氮化硅 (Si₃N₄)",
+    "family": "ceramic",
+    "densityKgM3": 3210,
+    "tensileMPa": 700,
+    "yieldMPa": null,
+    "thermal": "服役温度 1400°C",
+    "source": "audit-55",
+    "status": "partial",
+    "ble": false,
+    "color": "#d8d6c3",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充对照：CoorsTek Cerbec SN101C。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 厂家最大使用温度；分解温度另核 抗弯1000MPa、抗压3800MPa；两者均不能代替抗拉 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 222.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 55,
+      "state": "补充对照：CoorsTek Cerbec SN101C",
+      "densityRange": [
+        3.21,
+        3.21
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "服役温度",
+      "temperatureRangeC": [
+        1400,
+        1400
+      ],
+      "thermalNote": "厂家最大使用温度；分解温度另核",
+      "status": "错列",
+      "extra": "抗弯1000MPa、抗压3800MPa；两者均不能代替抗拉",
+      "originalPriceText": "45–400（粉末/烧结）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "CoorsTek Cerbec SN101C数据表；典型密度、抗弯、抗压、最大使用温度",
+      "urls": [
+        "https://www2.coorstek.com/media/7030/02297-sn101c-silicon-nitride.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-056",
+    "name": "氧化铝 (Al₂O₃)",
+    "family": "aluminum",
+    "densityKgM3": 3910,
+    "tensileMPa": 300,
+    "yieldMPa": null,
+    "thermal": "熔点 2072°C",
+    "source": "audit-56",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：高纯Al₂O₃；强度须烧结纯度及测试方式。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 纯Al₂O₃参考，实际烧结料需组成  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 30,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 56,
+      "state": "高纯Al₂O₃；强度须烧结纯度及测试方式",
+      "densityRange": [
+        3.9,
+        3.92
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        2072,
+        2072
+      ],
+      "thermalNote": "纯Al₂O₃参考，实际烧结料需组成",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "5–55（高纯）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "CoorsTek氧化铝牌号表（密度及抗弯）；纯Al2O3熔点供应商数据表",
+      "urls": [
+        "https://www2.coorstek.com/en/materials/alumina/",
+        "https://solarmfg.com/wp-content/uploads/2021/09/15_critical-melting-point.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-057",
+    "name": "石英玻璃 (熔融)",
+    "family": "ceramic",
+    "densityKgM3": 2200,
+    "tensileMPa": 50,
+    "yieldMPa": null,
+    "thermal": "软化 · 游戏热模型",
+    "source": "audit-57",
+    "status": "partial",
+    "ble": false,
+    "color": "#d8d6c3",
+    "gameFailureStrain": 0.004,
+    "note": "状态：熔融石英玻璃；Heraeus选定产品示例。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 原1710依牌号/OH量与软化定义待核  游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 42.5,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 57,
+      "state": "熔融石英玻璃；Heraeus选定产品示例",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        50,
+        50
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "软化",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "原1710依牌号/OH量与软化定义待核",
+      "status": "错列",
+      "extra": null,
+      "originalPriceText": "20–65（半导体级）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "Heraeus Clear Fused Quartz，牌号物性；抗拉50MPa示例，软化点另需牌号",
+      "urls": [
+        "https://www.heraeus-covantics.com/brands/clear-fused-quartz"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-058",
+    "name": "聚酰亚胺 (Kapton)",
+    "family": "polymer",
+    "densityKgM3": 1420,
+    "tensileMPa": 231,
+    "yieldMPa": null,
+    "thermal": "无熔点 · 游戏热模型",
+    "source": "audit-58",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：DuPont Kapton HN膜；23°C典型。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 热固性聚酰亚胺；高温分解 膜厚、方向与测试方法ASTM D882需随数据保留 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 26,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 58,
+      "state": "DuPont Kapton HN膜；23°C典型",
+      "densityRange": [
+        1.42,
+        1.42
+      ],
+      "tensileRange": [
+        231,
+        231
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "无熔点",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "热固性聚酰亚胺；高温分解",
+      "status": "错列",
+      "extra": "膜厚、方向与测试方法ASTM D882需随数据保留",
+      "originalPriceText": "22–30（薄膜）",
+      "priceStatus": "未核实：缺报价日期、规格、批量及交易条件；需询价",
+      "source": "DuPont Kapton Summary of Properties；HN物性和无熔点说明",
+      "urls": [
+        "https://www.dupont.com/content/dam/dupont/amer/us/en/ei-transformation/public/documents/en/EI-10142_Kapton-Summary-of-Properties.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-059",
+    "name": "SiO₂气凝胶",
+    "family": "composite",
+    "densityKgM3": 157,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-59",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充实测：3wt%碳纤维增强硅基气凝胶，2025。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 需具体配方、气氛、暴露时间及收缩准则 压缩应力0.4MPa@20%应变；k=0.042W/(m·K) 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5.5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 59,
+      "state": "补充实测：3wt%碳纤维增强硅基气凝胶，2025",
+      "densityRange": [
+        0.157,
+        0.157
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "需具体配方、气氛、暴露时间及收缩准则",
+      "status": "口径修正",
+      "extra": "压缩应力0.4MPa@20%应变；k=0.042W/(m·K)",
+      "originalPriceText": "3–8（工业毡）；1,800（有机/碳气凝胶均价）",
+      "priceStatus": "未核实且口径混合：工业毡与有机/碳气凝胶不是同一商品",
+      "source": "碳纤维增强硅基气凝胶试验论文，2025，摘要；0.157g/cm³与20%压缩应变应力",
+      "urls": [
+        "https://www.sciencedirect.com/science/article/pii/S0272884225024691"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-060",
+    "name": "碳气凝胶",
+    "family": "composite",
+    "densityKgM3": 1600,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-60",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：碳气凝胶；需前驱体、增强相、孔隙及密度。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 惰性气热稳定不等于空气耐温 原价>1000/g若为USD/g，单位折算>1,000,000USD/kg；不是市场核实价 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 60,
+      "state": "碳气凝胶；需前驱体、增强相、孔隙及密度",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "惰性气热稳定不等于空气耐温",
+      "status": "信息不足",
+      "extra": "原价>1000/g若为USD/g，单位折算>1,000,000USD/kg；不是市场核实价",
+      "originalPriceText": "高纯石墨烯气凝胶 >1,000/g",
+      "priceStatus": "价格对象/货币待核；原每克报价不能直接填USD/kg",
+      "source": "用户原表；尚无可核实的具体配方资料",
+      "urls": [],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-061",
+    "name": "SiC气凝胶",
+    "family": "composite",
+    "densityKgM3": 12,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-61",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：补充实测：2024年SiC气凝胶试验材料。复材/脆性体无通用金属式Rp0.2；抗拉需指定方向和方法 不是按致密SiC熔点推定气凝胶使用温度 原7USD/kg为实验室估算，无法包含制品成型、干燥及良率 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 7,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 61,
+      "state": "补充实测：2024年SiC气凝胶试验材料",
+      "densityRange": [
+        0.012,
+        0.012
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "不是按致密SiC熔点推定气凝胶使用温度",
+      "status": "信息补充",
+      "extra": "原7USD/kg为实验室估算，无法包含制品成型、干燥及良率",
+      "originalPriceText": "约 7（实验室估算）",
+      "priceStatus": "实验室估算未核实；不能当可购买成品报价",
+      "source": "Rapid and inexpensive synthesis of liter-scale SiC aerogels，2024，实测材料及20–80%压缩曲线",
+      "urls": [
+        "https://www.nature.com/articles/s41467-024-51278-w"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-062",
+    "name": "铁（Fe，纯元素）",
+    "family": "steel",
+    "densityKgM3": 7870,
+    "tensileMPa": 500,
+    "yieldMPa": null,
+    "thermal": "熔点 1538°C",
+    "source": "audit-62",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "状态：纯铁元素物性；20°C密度，强度需产品状态。空白表示该字段未核实，不等于零   游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 62,
+      "state": "纯铁元素物性；20°C密度，强度需产品状态",
+      "densityRange": [
+        7.87,
+        7.87
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        1538,
+        1538
+      ],
+      "thermalNote": null,
+      "status": "新增·常用金属",
+      "extra": null,
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "RSC铁元素Fact box；仅室温密度及元素熔点",
+      "urls": [
+        "https://periodic-table.rsc.org/element/26/Iron"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-063",
+    "name": "铝（Al，纯元素）",
+    "family": "aluminum",
+    "densityKgM3": 2700,
+    "tensileMPa": 500,
+    "yieldMPa": null,
+    "thermal": "熔点 660.323°C",
+    "source": "audit-63",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：纯铝元素物性；20°C密度，强度需纯度和状态。空白表示该字段未核实，不等于零   游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 63,
+      "state": "纯铝元素物性；20°C密度，强度需纯度和状态",
+      "densityRange": [
+        2.7,
+        2.7
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        660.323,
+        660.323
+      ],
+      "thermalNote": null,
+      "status": "新增·常用金属",
+      "extra": null,
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "RSC铝元素Fact box；仅室温密度及元素熔点",
+      "urls": [
+        "https://periodic-table.rsc.org/element/13/aluminium"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-064",
+    "name": "1100-O工业纯铝",
+    "family": "aluminum",
+    "densityKgM3": 2710,
+    "tensileMPa": 90,
+    "yieldMPa": 35,
+    "thermal": "熔融区间 640–655°C",
+    "source": "audit-64",
+    "status": "partial",
+    "ble": false,
+    "color": "#ccdbe3",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Kaiser管材资料；O态典型值。空白表示该字段未核实，不等于零  O态导热222W/(m·K)，拉伸模量69GPa 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 64,
+      "state": "Kaiser管材资料；O态典型值",
+      "densityRange": [
+        2.71,
+        2.71
+      ],
+      "tensileRange": [
+        90,
+        90
+      ],
+      "yieldRange": [
+        35,
+        35
+      ],
+      "thermalKind": "熔融区间",
+      "temperatureRangeC": [
+        640,
+        655
+      ],
+      "thermalNote": null,
+      "status": "新增·常用金属",
+      "extra": "O态导热222W/(m·K)，拉伸模量69GPa",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Kaiser 1100 Tube & Pipe，2006，第1页O态典型力学，第2页物性",
+      "urls": [
+        "https://online.kaiseraluminum.com/depot/PublicProductInformation/Document/1035/Kaiser_Aluminum_1100_Tube_and_Pipe.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-065",
+    "name": "铜（Cu，纯元素）",
+    "family": "copper",
+    "densityKgM3": 8960,
+    "tensileMPa": 500,
+    "yieldMPa": null,
+    "thermal": "熔点 1084.62°C",
+    "source": "audit-65",
+    "status": "partial",
+    "ble": false,
+    "color": "#d09671",
+    "gameFailureStrain": 0.02,
+    "note": "状态：纯铜元素物性；20°C密度，强度需加工态。空白表示该字段未核实，不等于零   游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 65,
+      "state": "纯铜元素物性；20°C密度，强度需加工态",
+      "densityRange": [
+        8.96,
+        8.96
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        1084.62,
+        1084.62
+      ],
+      "thermalNote": null,
+      "status": "新增·常用金属",
+      "extra": null,
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "RSC铜元素Fact box；仅室温密度及元素熔点",
+      "urls": [
+        "https://periodic-table.rsc.org/element/29/Copper"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-066",
+    "name": "金（Au，纯元素）",
+    "family": "composite",
+    "densityKgM3": 19300,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "熔点 1064.18°C",
+    "source": "audit-66",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：纯金元素物性；20°C密度，强度需加工态。空白表示该字段未核实，不等于零   游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 66,
+      "state": "纯金元素物性；20°C密度，强度需加工态",
+      "densityRange": [
+        19.3,
+        19.3
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        1064.18,
+        1064.18
+      ],
+      "thermalNote": null,
+      "status": "新增·常用金属",
+      "extra": null,
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "RSC金元素Fact box；仅室温密度及元素熔点",
+      "urls": [
+        "https://periodic-table.rsc.org/element/79/Gold"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-067",
+    "name": "银（Ag，纯元素）",
+    "family": "composite",
+    "densityKgM3": 10500,
+    "tensileMPa": 150,
+    "yieldMPa": null,
+    "thermal": "熔点 961.78°C",
+    "source": "audit-67",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：纯银元素物性；20°C密度，强度需加工态。空白表示该字段未核实，不等于零   游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 67,
+      "state": "纯银元素物性；20°C密度，强度需加工态",
+      "densityRange": [
+        10.5,
+        10.5
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        961.78,
+        961.78
+      ],
+      "thermalNote": null,
+      "status": "新增·常用金属",
+      "extra": null,
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "RSC银元素Fact box；仅室温密度及元素熔点",
+      "urls": [
+        "https://periodic-table.rsc.org/element/47/Silver"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-068",
+    "name": "钛（Ti，纯元素）",
+    "family": "titanium",
+    "densityKgM3": 4506,
+    "tensileMPa": 500,
+    "yieldMPa": null,
+    "thermal": "熔点 1670°C",
+    "source": "audit-68",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：纯钛元素物性；20°C密度，强度需工业纯钛级别。空白表示该字段未核实，不等于零 RSC元素参考值；不同资料略有差异  游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 68,
+      "state": "纯钛元素物性；20°C密度，强度需工业纯钛级别",
+      "densityRange": [
+        4.506,
+        4.506
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        1670,
+        1670
+      ],
+      "thermalNote": "RSC元素参考值；不同资料略有差异",
+      "status": "新增·常用金属",
+      "extra": null,
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "RSC钛元素Fact box；仅室温密度及元素熔点",
+      "urls": [
+        "https://periodic-table.rsc.org/element/22/titanium-Titanium"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-069",
+    "name": "镍（Ni，纯元素）",
+    "family": "nickel",
+    "densityKgM3": 8900,
+    "tensileMPa": 500,
+    "yieldMPa": null,
+    "thermal": "熔点 1455°C",
+    "source": "audit-69",
+    "status": "partial",
+    "ble": false,
+    "color": "#aaadb7",
+    "gameFailureStrain": 0.02,
+    "note": "状态：纯镍元素物性；20°C密度，强度需加工态。空白表示该字段未核实，不等于零   游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 69,
+      "state": "纯镍元素物性；20°C密度，强度需加工态",
+      "densityRange": [
+        8.9,
+        8.9
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        1455,
+        1455
+      ],
+      "thermalNote": null,
+      "status": "新增·常用金属",
+      "extra": null,
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "RSC镍元素Fact box；仅室温密度及元素熔点",
+      "urls": [
+        "https://periodic-table.rsc.org/element/28/Nickel"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-070",
+    "name": "木材：东部白松",
+    "family": "wood",
+    "densityKgM3": 392,
+    "tensileMPa": 2.1,
+    "yieldMPa": null,
+    "thermal": "热解/燃烧 · 游戏热模型",
+    "source": "audit-70",
+    "status": "partial",
+    "ble": false,
+    "color": "#af8861",
+    "gameFailureStrain": 0.004,
+    "note": "状态：12%含水率，无疵直纹小试样；横纹抗拉。木材需注明纹理方向和含水率；屈服需具体试验定义 不具有可直接用于材料选型的单一熔点 同状态抗弯59MPa、顺纹抗压33.1MPa；另：绿材顺纹抗拉73.1MPa（表5-7） 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 2,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 70,
+      "state": "12%含水率，无疵直纹小试样；横纹抗拉",
+      "densityRange": [
+        0.392,
+        0.392
+      ],
+      "tensileRange": [
+        2.1,
+        2.1
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "热解/燃烧",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "不具有可直接用于材料选型的单一熔点",
+      "status": "新增·常用木材",
+      "extra": "同状态抗弯59MPa、顺纹抗压33.1MPa；另：绿材顺纹抗拉73.1MPa（表5-7）",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "USDA Forest Products Laboratory，Wood Handbook 2010，第5章表5-3a及脚注b；表5-7绿材顺纹抗拉",
+      "urls": [
+        "https://research.fs.usda.gov/download/treesearch/37427.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-071",
+    "name": "木材：白橡木",
+    "family": "wood",
+    "densityKgM3": 761.6000000000001,
+    "tensileMPa": 5.5,
+    "yieldMPa": null,
+    "thermal": "热解/燃烧 · 游戏热模型",
+    "source": "audit-71",
+    "status": "partial",
+    "ble": false,
+    "color": "#af8861",
+    "gameFailureStrain": 0.004,
+    "note": "状态：12%含水率，无疵直纹小试样；横纹抗拉。木材需注明纹理方向和含水率；屈服需具体试验定义 分解/燃烧依气氛及升温速率 同状态抗弯105MPa、顺纹抗压51.3MPa；不把抗弯当抗拉 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 2,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 71,
+      "state": "12%含水率，无疵直纹小试样；横纹抗拉",
+      "densityRange": [
+        0.7616000000000002,
+        0.7616000000000002
+      ],
+      "tensileRange": [
+        5.5,
+        5.5
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "热解/燃烧",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "分解/燃烧依气氛及升温速率",
+      "status": "新增·常用木材",
+      "extra": "同状态抗弯105MPa、顺纹抗压51.3MPa；不把抗弯当抗拉",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "USDA Forest Products Laboratory，Wood Handbook 2010，第5章表5-3a及脚注b；表5-7绿材顺纹抗拉",
+      "urls": [
+        "https://research.fs.usda.gov/download/treesearch/37427.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-072",
+    "name": "木材：轻木芯材",
+    "family": "wood",
+    "densityKgM3": 155,
+    "tensileMPa": 10,
+    "yieldMPa": null,
+    "thermal": "热解/燃烧 · 游戏热模型",
+    "source": "audit-72",
+    "status": "partial",
+    "ble": false,
+    "color": "#af8861",
+    "gameFailureStrain": 0.004,
+    "note": "状态：Gurit Balsaflex150端纹轻木芯材；厂家平均值。抗拉需厂家补数据；芯材抗压、剪切不是金属式屈服 不能用导热或耐温代替熔点 顺纹抗压13MPa、横纹抗压0.75MPa（ASTM C365）；剪切2.8MPa（C273） 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 2,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 72,
+      "state": "Gurit Balsaflex150端纹轻木芯材；厂家平均值",
+      "densityRange": [
+        0.155,
+        0.155
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "热解/燃烧",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "不能用导热或耐温代替熔点",
+      "status": "新增·常用木材",
+      "extra": "顺纹抗压13MPa、横纹抗压0.75MPa（ASTM C365）；剪切2.8MPa（C273）",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Gurit Balsaflex PDS-13-1225，第2页Balsaflex150平均性能；抗拉须询厂家",
+      "urls": [
+        "https://www.gurit.com/wp-content/uploads/2025/12/PDS-Balsaflex-13-1225.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-073",
+    "name": "高密度聚乙烯（HDPE）",
+    "family": "polymer",
+    "densityKgM3": 949,
+    "tensileMPa": 37.2,
+    "yieldMPa": 24.8,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-73",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：INEOS TUB121B天然色；压塑试样，ASTM D638。空白表示该字段未核实，不等于零 本数据表未给熔融温度 断裂伸长>600%；管材HDB11MPa不是试样极限抗拉强度 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 73,
+      "state": "INEOS TUB121B天然色；压塑试样，ASTM D638",
+      "densityRange": [
+        0.949,
+        0.949
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        24.8,
+        24.8
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "本数据表未给熔融温度",
+      "status": "新增·常用塑料",
+      "extra": "断裂伸长>600%；管材HDB11MPa不是试样极限抗拉强度",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "INEOS TUB121B，2025-11，第1页天然色密度和压塑试样屈服；典型值",
+      "urls": [
+        "https://www.ineos.com/show-document/?bu=INEOS+O+%26+P+USA&docLanguage=US-EN&documentType=Technical+Data+Sheet&grade=TUB121B&version=b08228d7e19a7c613b93ff540989d464"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-074",
+    "name": "聚丙烯（PP）",
+    "family": "polymer",
+    "densityKgM3": 900,
+    "tensileMPa": 51,
+    "yieldMPa": 34,
+    "thermal": "热变形温度 97°C",
+    "source": "audit-74",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Moplen HP500N均聚注塑料；官网ASTM典型值。空白表示该字段未核实，不等于零 载荷0.46N/mm²；HDT不是熔点 屈服伸长10%；弯曲模量1480MPa 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 74,
+      "state": "Moplen HP500N均聚注塑料；官网ASTM典型值",
+      "densityRange": [
+        0.9,
+        0.9
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        34,
+        34
+      ],
+      "thermalKind": "热变形温度",
+      "temperatureRangeC": [
+        97,
+        97
+      ],
+      "thermalNote": "载荷0.46N/mm²；HDT不是熔点",
+      "status": "新增·常用塑料",
+      "extra": "屈服伸长10%；弯曲模量1480MPa",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "LyondellBasell Moplen HP500N产品页；ASTM典型值栏",
+      "urls": [
+        "https://www.lyondellbasell.com/en/polymers/p/Moplen-HP500N/e8c2d3bb-d271-459f-a439-629a5d85a7da"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-075",
+    "name": "硬聚氯乙烯（PVC-U）",
+    "family": "polymer",
+    "densityKgM3": 1440,
+    "tensileMPa": 87,
+    "yieldMPa": 58,
+    "thermal": "维卡软化温度 74°C",
+    "source": "audit-75",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：SIMONA PVC-CAW；ISO527屈服、ISO1183密度。空白表示该字段未核实，不等于零 Vicat B，ISO306；非熔点 厂家服务温度0–60°C；拉伸模量3300MPa 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 75,
+      "state": "SIMONA PVC-CAW；ISO527屈服、ISO1183密度",
+      "densityRange": [
+        1.44,
+        1.44
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        58,
+        58
+      ],
+      "thermalKind": "维卡软化温度",
+      "temperatureRangeC": [
+        74,
+        74
+      ],
+      "thermalNote": "Vicat B，ISO306；非熔点",
+      "status": "新增·常用塑料",
+      "extra": "厂家服务温度0–60°C；拉伸模量3300MPa",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "SIMONA technical.Handbook，第32页Rigid PVC，PVC-CAW列",
+      "urls": [
+        "https://www.simona.de/fileadmin/user_upload/Medien/Mediacenter/Technische_Informationen/technical.Handbook_SIMONA_Plastics.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-076",
+    "name": "ABS塑料",
+    "family": "polymer",
+    "densityKgM3": 1040,
+    "tensileMPa": 32,
+    "yieldMPa": 32,
+    "thermal": "玻璃化转变 104°C",
+    "source": "audit-76",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Ensinger TECARAN ABS grey；ISO527-2，50mm/min。空白表示该字段未核实，不等于零 ISO11357；无定形塑料Tg，不是晶体熔点 拉伸模量1700MPa；长期服务温度75°C 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 76,
+      "state": "Ensinger TECARAN ABS grey；ISO527-2，50mm/min",
+      "densityRange": [
+        1.04,
+        1.04
+      ],
+      "tensileRange": [
+        32,
+        32
+      ],
+      "yieldRange": [
+        32,
+        32
+      ],
+      "thermalKind": "玻璃化转变",
+      "temperatureRangeC": [
+        104,
+        104
+      ],
+      "thermalNote": "ISO11357；无定形塑料Tg，不是晶体熔点",
+      "status": "新增·常用塑料",
+      "extra": "拉伸模量1700MPa；长期服务温度75°C",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Ensinger TECARAN ABS grey，密度及Technical details；ISO527-2",
+      "urls": [
+        "https://www.ensingerplastics.com/en-gb/shapes/tecaran-abs-grey"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-077",
+    "name": "聚碳酸酯（PC）",
+    "family": "polymer",
+    "densityKgM3": 1200,
+    "tensileMPa": 65,
+    "yieldMPa": 65,
+    "thermal": "玻璃化转变 144°C",
+    "source": "audit-77",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Covestro Makrolon2405；23°C/50%RH，ISO527。空白表示该字段未核实，不等于零 ISO11357，10°C/min；非熔点 Vicat145°C（50N、50°C/h）；HDT124°C（1.8MPa） 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 77,
+      "state": "Covestro Makrolon2405；23°C/50%RH，ISO527",
+      "densityRange": [
+        1.2,
+        1.2
+      ],
+      "tensileRange": [
+        65,
+        65
+      ],
+      "yieldRange": [
+        65,
+        65
+      ],
+      "thermalKind": "玻璃化转变",
+      "temperatureRangeC": [
+        144,
+        144
+      ],
+      "thermalNote": "ISO11357，10°C/min；非熔点",
+      "status": "新增·常用塑料",
+      "extra": "Vicat145°C（50N、50°C/h）；HDT124°C（1.8MPa）",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Covestro Makrolon2405，23°C/50%RH力学、物性、热性能表",
+      "urls": [
+        "https://solutions.covestro.com/en/products/makrolon/makrolon-2405_000000000000945088"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-078",
+    "name": "尼龙6（PA6，干态）",
+    "family": "polymer",
+    "densityKgM3": 1130,
+    "tensileMPa": 135,
+    "yieldMPa": 90,
+    "thermal": "DSC熔点 220°C",
+    "source": "audit-78",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：BASF Ultramid B3S R03；23°C干态典型值。空白表示该字段未核实，不等于零 ISO11357；加工熔体250–270°C不是熔点 干态拉伸模量3500MPa；断裂应变10% 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 78,
+      "state": "BASF Ultramid B3S R03；23°C干态典型值",
+      "densityRange": [
+        1.13,
+        1.13
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        90,
+        90
+      ],
+      "thermalKind": "DSC熔点",
+      "temperatureRangeC": [
+        220,
+        220
+      ],
+      "thermalNote": "ISO11357；加工熔体250–270°C不是熔点",
+      "status": "新增·常用塑料",
+      "extra": "干态拉伸模量3500MPa；断裂应变10%",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "BASF Ultramid B3S R03，第2页23°C典型值，dry/cond.两列",
+      "urls": [
+        "https://download.basf.com/p1/8a8082587fd4b608017fd66339d424db/en/ULTRAMID%3Csup%3E%C2%AE%3Csup%3E_B3S_R03_Product_Data_Sheet_Asia_PacificEurope_English.pdf?view="
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-079",
+    "name": "尼龙6（PA6，调湿态）",
+    "family": "polymer",
+    "densityKgM3": 1100,
+    "tensileMPa": 67.5,
+    "yieldMPa": 45,
+    "thermal": "DSC熔点 220°C",
+    "source": "audit-79",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：同牌号B3S R03；23°C cond.调湿态典型值。空白表示该字段未核实，不等于零 该牌号材料熔点；调湿试样含水量需记录 调湿拉伸模量1200MPa；断裂应变>50%；平衡吸湿2.6–3.4% 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 79,
+      "state": "同牌号B3S R03；23°C cond.调湿态典型值",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        45,
+        45
+      ],
+      "thermalKind": "DSC熔点",
+      "temperatureRangeC": [
+        220,
+        220
+      ],
+      "thermalNote": "该牌号材料熔点；调湿试样含水量需记录",
+      "status": "新增·常用塑料",
+      "extra": "调湿拉伸模量1200MPa；断裂应变>50%；平衡吸湿2.6–3.4%",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "BASF Ultramid B3S R03，第2页23°C典型值，dry/cond.两列",
+      "urls": [
+        "https://download.basf.com/p1/8a8082587fd4b608017fd66339d424db/en/ULTRAMID%3Csup%3E%C2%AE%3Csup%3E_B3S_R03_Product_Data_Sheet_Asia_PacificEurope_English.pdf?view="
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-080",
+    "name": "聚四氟乙烯（PTFE）",
+    "family": "polymer",
+    "densityKgM3": 2150,
+    "tensileMPa": 22,
+    "yieldMPa": null,
+    "thermal": "长期服务温度 260°C",
+    "source": "audit-80",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Ensinger TECAFLON PTFE natural；ASTM D4894。空白表示该字段未核实，不等于零 厂家长期使用温度，不是熔点 导热0.20W/(m·K)；拉伸蠕变需另行评估 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 80,
+      "state": "Ensinger TECAFLON PTFE natural；ASTM D4894",
+      "densityRange": [
+        2.15,
+        2.15
+      ],
+      "tensileRange": [
+        22,
+        22
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "长期服务温度",
+      "temperatureRangeC": [
+        260,
+        260
+      ],
+      "thermalNote": "厂家长期使用温度，不是熔点",
+      "status": "新增·常用塑料",
+      "extra": "导热0.20W/(m·K)；拉伸蠕变需另行评估",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Ensinger TECAFLON PTFE natural；密度、ASTM D4894抗拉、服役温度",
+      "urls": [
+        "https://www.ensingerplastics.com/en/shapes/tecaflon-ptfe-natural"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-081",
+    "name": "聚醚醚酮（PEEK）",
+    "family": "polymer",
+    "densityKgM3": 1300,
+    "tensileMPa": 147,
+    "yieldMPa": 98,
+    "thermal": "DSC熔点 343°C",
+    "source": "audit-81",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Victrex450G未增强料；室温ISO527典型值。空白表示该字段未核实，不等于零 ISO11357；与Tg及连续服役温度不同 Tg起始143°C/中点150°C；均不是343°C熔点 游戏估算：宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "游戏估算",
+    "audit": {
+      "number": 81,
+      "state": "Victrex450G未增强料；室温ISO527典型值",
+      "densityRange": [
+        1.3,
+        1.3
+      ],
+      "tensileRange": [
+        null,
+        null
+      ],
+      "yieldRange": [
+        98,
+        98
+      ],
+      "thermalKind": "DSC熔点",
+      "temperatureRangeC": [
+        343,
+        343
+      ],
+      "thermalNote": "ISO11357；与Tg及连续服役温度不同",
+      "status": "新增·常用塑料",
+      "extra": "Tg起始143°C/中点150°C；均不是343°C熔点",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Victrex PEEK450G数据表；ISO527屈服及ISO11357熔点",
+      "urls": [
+        "https://cdn.victrex.com/zh-hans/downloads/datasheets/victrex-peek-450g"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-082",
+    "name": "聚甲醛共聚物（POM-C）",
+    "family": "polymer",
+    "densityKgM3": 1410,
+    "tensileMPa": 67,
+    "yieldMPa": 67,
+    "thermal": "熔点 166°C",
+    "source": "audit-82",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Ensinger TECAFORM AH natural；ISO527-2，50mm/min。空白表示该字段未核实，不等于零 ISO11357；厂家参考值 拉伸模量2800MPa；长期服务温度100°C 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 82,
+      "state": "Ensinger TECAFORM AH natural；ISO527-2，50mm/min",
+      "densityRange": [
+        1.41,
+        1.41
+      ],
+      "tensileRange": [
+        67,
+        67
+      ],
+      "yieldRange": [
+        67,
+        67
+      ],
+      "thermalKind": "熔点",
+      "temperatureRangeC": [
+        166,
+        166
+      ],
+      "thermalNote": "ISO11357；厂家参考值",
+      "status": "新增·常用塑料",
+      "extra": "拉伸模量2800MPa；长期服务温度100°C",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Ensinger TECAFORM AH natural；ISO527-2拉伸、ISO11357熔点、密度",
+      "urls": [
+        "https://www.ensingerplastics.com/en-gb/shapes/acetal-tecaform-ah-natural"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-083",
+    "name": "有机玻璃（PMMA）",
+    "family": "polymer",
+    "densityKgM3": 1190,
+    "tensileMPa": 73,
+    "yieldMPa": null,
+    "thermal": "维卡软化温度 103°C",
+    "source": "audit-83",
+    "status": "partial",
+    "ble": false,
+    "color": "#b8c0c8",
+    "gameFailureStrain": 0.02,
+    "note": "状态：Röhm PLEXIGLAS7N；ISO527，5mm/min断裂。空白表示该字段未核实，不等于零 B/50，ISO306；无定形PMMA无单一晶体熔点 Tg110°C；拉伸模量3200MPa；断裂应变3.5% 游戏估算：动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 5,
+    "priceSource": "游戏估算",
+    "densitySource": "审核表",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 83,
+      "state": "Röhm PLEXIGLAS7N；ISO527，5mm/min断裂",
+      "densityRange": [
+        1.19,
+        1.19
+      ],
+      "tensileRange": [
+        73,
+        73
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "维卡软化温度",
+      "temperatureRangeC": [
+        103,
+        103
+      ],
+      "thermalNote": "B/50，ISO306；无定形PMMA无单一晶体熔点",
+      "status": "新增·常用塑料",
+      "extra": "Tg110°C；拉伸模量3200MPa；断裂应变3.5%",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Röhm PLEXIGLAS7N产品信息，第2页典型值；断裂应力和软化温度",
+      "urls": [
+        "https://www.plexiglas-polymers.com/en/plexiglas-7n?file=files%2Fassets%2F04-molding_compounds%2Fplexiglas-polymers%2Fdownloads%2Fen%2Fproduct-information%2FPLEXIGLAS%2F7N%2FPLEXIGLAS+7N_EN.pdf"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-084",
+    "name": "碳纳米管（MWCNT单管）",
+    "family": "composite",
+    "densityKgM3": 1600,
+    "tensileMPa": 1200,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-84",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：2000年研究：19个单独多壁管最外层拉伸断裂。研究试样断裂指标；无通用金属式屈服，体积密度取决于厚度/孔隙/组装形态 不能把石墨升华温度作为纳米管成品服役温度 需长度、管径、层数、缺陷及有效截面积；粉体堆积密度另测 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算（非宏观板材测试）",
+    "audit": {
+      "number": 84,
+      "state": "2000年研究：19个单独多壁管最外层拉伸断裂",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        11000,
+        63000
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "不能把石墨升华温度作为纳米管成品服役温度",
+      "status": "新增·前沿材料",
+      "extra": "需长度、管径、层数、缺陷及有效截面积；粉体堆积密度另测",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Yu等，Science 2000，19个MWCNT最外层拉伸断裂；11–63GPa",
+      "urls": [
+        "https://pubmed.ncbi.nlm.nih.gov/10649994/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-085",
+    "name": "碳纳米管纤维（研究级）",
+    "family": "composite",
+    "densityKgM3": 1600,
+    "tensileMPa": 1400,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-85",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：2026年：流体诱导对齐与致密化，最佳条件宏观纤维。研究试样断裂指标；无通用金属式屈服，体积密度取决于厚度/孔隙/组装形态 需气氛、上浆及热稳定性试验 比强度7.5N/tex；模量370GPa；论文报告导热约968W/(m·K) 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算（非宏观板材测试）",
+    "audit": {
+      "number": 85,
+      "state": "2026年：流体诱导对齐与致密化，最佳条件宏观纤维",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        12500,
+        12500
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "需气氛、上浆及热稳定性试验",
+      "status": "新增·前沿材料",
+      "extra": "比强度7.5N/tex；模量370GPa；论文报告导热约968W/(m·K)",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Wang等，Nature Communications 2026，摘要、Results及拉伸试验方法；最佳制备条件",
+      "urls": [
+        "https://www.nature.com/articles/s41467-026-75150-1"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-086",
+    "name": "石墨烯（单层膜）",
+    "family": "composite",
+    "densityKgM3": 1600,
+    "tensileMPa": 1600,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-86",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：2008年自由悬膜AFM纳米压痕；等效三维断裂指标。研究试样断裂指标；无通用金属式屈服，体积密度取决于厚度/孔隙/组装形态 常压热行为需气氛/支撑/缺陷，不给通用熔点 优先保留二维断裂强度42N/m、二维刚度340N/m；有效厚度改变MPa值 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算（非宏观板材测试）",
+    "audit": {
+      "number": 86,
+      "state": "2008年自由悬膜AFM纳米压痕；等效三维断裂指标",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        130000,
+        130000
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "常压热行为需气氛/支撑/缺陷，不给通用熔点",
+      "status": "新增·前沿材料",
+      "extra": "优先保留二维断裂强度42N/m、二维刚度340N/m；有效厚度改变MPa值",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Lee等，Science 2008，AFM纳米压痕膜断裂；42N/m及等效130GPa",
+      "urls": [
+        "https://pubmed.ncbi.nlm.nih.gov/18635798/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-087",
+    "name": "石墨烯纤维（研究级）",
+    "family": "composite",
+    "densityKgM3": 1600,
+    "tensileMPa": 1100,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-87",
+    "status": "partial",
+    "ble": false,
+    "color": "#607586",
+    "gameFailureStrain": 0.004,
+    "note": "状态：2026年高倍率牵伸纺丝+高温退火，特定宏观纤维。研究试样断裂指标；无通用金属式屈服，体积密度取决于厚度/孔隙/组装形态 没有可靠统一熔点或服役温度 模量963GPa；导热最高1720W/(m·K)；电导1.3MS/m 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 120,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算（非宏观板材测试）",
+    "audit": {
+      "number": 87,
+      "state": "2026年高倍率牵伸纺丝+高温退火，特定宏观纤维",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        5900,
+        5900
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "没有可靠统一熔点或服役温度",
+      "status": "新增·前沿材料",
+      "extra": "模量963GPa；导热最高1720W/(m·K)；电导1.3MS/m",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Nature Materials 2026，Ultrahigh-ratio drawing during spinning...，摘要；研究级纤维",
+      "urls": [
+        "https://www.nature.com/articles/s41563-026-02733-0"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-088",
+    "name": "MXene（Ti₃C₂Tₓ单层）",
+    "family": "titanium",
+    "densityKgM3": 1600,
+    "tensileMPa": 1000,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-88",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：2024年：SEM原位单轴拉伸，5个成功试样。研究试样断裂指标；无通用金属式屈服，体积密度取决于厚度/孔隙/组装形态 表面端基和氧化决定热行为 平均模量483.5±13.2GPa；平均弹性应变约3.2%；Tₓ为表面端基 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算（非宏观板材测试）",
+    "audit": {
+      "number": 88,
+      "state": "2024年：SEM原位单轴拉伸，5个成功试样",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        15400,
+        15400
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "表面端基和氧化决定热行为",
+      "status": "新增·前沿材料",
+      "extra": "平均模量483.5±13.2GPa；平均弹性应变约3.2%；Tₓ为表面端基",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Nature Communications 2024，Elastic properties and tensile strength...，表1及Results；5个成功单层试样",
+      "urls": [
+        "https://www.nature.com/articles/s41467-024-45657-6"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-089",
+    "name": "MXene（Ti₃C₂Tₓ组装膜）",
+    "family": "titanium",
+    "densityKgM3": 3000,
+    "tensileMPa": 48,
+    "yieldMPa": null,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-89",
+    "status": "partial",
+    "ble": false,
+    "color": "#abb9c9",
+    "gameFailureStrain": 0.02,
+    "note": "状态：2020年拉伸研究；膜厚2.3–17µm的特定制备路线。研究试样断裂指标；无通用金属式屈服，体积密度取决于厚度/孔隙/组装形态 依端基、含水量、氧化与孔隙 同组膜弹性模量随厚度从17降至8GPa 游戏估算：密度、宏观抗拉系数、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "游戏估算（非宏观板材测试）",
+    "audit": {
+      "number": 89,
+      "state": "2020年拉伸研究；膜厚2.3–17µm的特定制备路线",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        36,
+        61
+      ],
+      "yieldRange": [
+        null,
+        null
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "依端基、含水量、氧化与孔隙",
+      "status": "新增·前沿材料",
+      "extra": "同组膜弹性模量随厚度从17降至8GPa",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Tensile behaviors of Ti3C2Tx (MXene) films，2020，摘要；膜厚影响",
+      "urls": [
+        "https://pubmed.ncbi.nlm.nih.gov/32434169/"
+      ],
+      "date": "2026-10-13"
+    }
+  },
+  {
+    "id": "MAT-090",
+    "name": "CrCoNi中熵合金（LPBF）",
+    "family": "steel",
+    "densityKgM3": 7850,
+    "tensileMPa": 926,
+    "yieldMPa": 691,
+    "thermal": "待确认 · 游戏热模型",
+    "source": "audit-90",
+    "status": "partial",
+    "ble": false,
+    "color": "#b7bdc6",
+    "gameFailureStrain": 0.02,
+    "note": "状态：2023年激光粉末床熔融试样；298K。空白表示该字段未核实，不等于零 不能把纯组分熔点加权当合金固相线—液相线 77K同路线：UTS1382±11、屈服944±6MPa；断裂韧性单位MPa√m不是强度 游戏估算：密度、动态破坏系数、价格。原估价未核实，不是当前报价。",
+    "priceUSDkg": 25,
+    "priceSource": "游戏估算",
+    "densitySource": "游戏估算",
+    "tensileSource": "审核表",
+    "audit": {
+      "number": 90,
+      "state": "2023年激光粉末床熔融试样；298K",
+      "densityRange": [
+        null,
+        null
+      ],
+      "tensileRange": [
+        926,
+        926
+      ],
+      "yieldRange": [
+        691,
+        691
+      ],
+      "thermalKind": "待确认",
+      "temperatureRangeC": [
+        null,
+        null
+      ],
+      "thermalNote": "不能把纯组分熔点加权当合金固相线—液相线",
+      "status": "新增·前沿材料",
+      "extra": "77K同路线：UTS1382±11、屈服944±6MPa；断裂韧性单位MPa√m不是强度",
+      "originalPriceText": "需询价",
+      "priceStatus": "新增条目：未取得可核实报价；须注明纯度/牌号、产品形态、规格、数量及日期",
+      "source": "Acta Materialia 2023，On the strength and fracture toughness...，摘要；LPBF、298K试样",
+      "urls": [
+        "https://www.sciencedirect.com/science/article/pii/S1359645423005797"
+      ],
+      "date": "2026-10-13"
+    }
+  }
+]

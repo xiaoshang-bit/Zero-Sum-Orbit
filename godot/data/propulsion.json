@@ -1,0 +1,758 @@
+{
+  "fuels": [
+    {
+      "id": "lox-rp1",
+      "name": "液氧 / 煤油",
+      "description": "液氧和燃料分罐储存，发动机按质量混合比取料。",
+      "recipe": {
+        "liquid-oxygen": 0.7222222222222222,
+        "liquid-rp1": 0.2777777777777778
+      },
+      "mixtureRatio": 2.6
+    },
+    {
+      "id": "lox-methane",
+      "name": "液氧 / 甲烷",
+      "description": "液氧和燃料分罐储存，发动机按质量混合比取料。",
+      "recipe": {
+        "liquid-oxygen": 0.782608695652174,
+        "liquid-methane": 0.2173913043478261
+      },
+      "mixtureRatio": 3.6
+    },
+    {
+      "id": "lox-hydrogen",
+      "name": "液氧 / 液氢",
+      "description": "液氧和燃料分罐储存，发动机按质量混合比取料。",
+      "recipe": {
+        "liquid-oxygen": 0.8571428571428571,
+        "liquid-hydrogen": 0.14285714285714285
+      },
+      "mixtureRatio": 6
+    },
+    {
+      "id": "ntr-hydrogen",
+      "name": "液氢 · 核热推进",
+      "description": "反应堆加热液氢后经喷管排出；仅取液氢，不需要液氧。",
+      "recipe": {
+        "liquid-hydrogen": 1
+      }
+    },
+    {
+      "id": "ntr-methane",
+      "name": "液态甲烷 · 核热推进",
+      "description": "核热甲烷发动机的独立推进剂配方；只取液态甲烷，无需液氧。",
+      "recipe": {
+        "liquid-methane": 1
+      }
+    },
+    {
+      "id": "ntr-water",
+      "name": "液态水 · 核热推进",
+      "description": "反应堆供热的独立单工质配方；仅取液态水，不需要液氧。",
+      "recipe": {
+        "liquid-water": 1
+      }
+    },
+    {
+      "id": "ntr-nitrogen",
+      "name": "液氮 · 核热推进",
+      "description": "反应堆供热的独立单工质配方；仅取液氮，不需要液氧。",
+      "recipe": {
+        "liquid-nitrogen": 1
+      }
+    },
+    {
+      "id": "ntr-decane",
+      "name": "液态癸烷 · 核热推进",
+      "description": "反应堆供热的独立单工质配方；仅取液态癸烷，不需要液氧。",
+      "recipe": {
+        "liquid-decane": 1
+      }
+    },
+    {
+      "id": "mmh-nto",
+      "name": "MMH / NTO",
+      "description": "燃料和氧化剂必须分罐储存；按发动机质量混合比同时取料。",
+      "recipe": {
+        "liquid-nto": 0.6226415094339622,
+        "liquid-mmh": 0.37735849056603776
+      },
+      "mixtureRatio": 1.65,
+      "parameterSource": "primary-reference",
+      "source": "https://ntrs.nasa.gov/api/citations/20200002475/downloads/20200002475.pdf?attachment=true"
+    },
+    {
+      "id": "lox-rp1-f1",
+      "name": "液氧 / 煤油 · F-1",
+      "description": "燃料和氧化剂必须分罐储存；按发动机质量混合比同时取料。",
+      "recipe": {
+        "liquid-oxygen": 0.6941896024464832,
+        "liquid-rp1": 0.3058103975535168
+      },
+      "mixtureRatio": 2.27,
+      "parameterSource": "primary-reference",
+      "source": "https://ntrs.nasa.gov/api/citations/19930019136/downloads/19930019136.pdf"
+    },
+    {
+      "id": "lox-hydrogen-hm7b",
+      "name": "液氧 / 液氢 · HM7B",
+      "description": "燃料和氧化剂必须分罐储存；按发动机质量混合比同时取料。",
+      "recipe": {
+        "liquid-oxygen": 0.8305084745762712,
+        "liquid-hydrogen": 0.1694915254237288
+      },
+      "mixtureRatio": 4.9,
+      "parameterSource": "primary-reference",
+      "source": "https://arianegroup.preprod.sweetpunk.io/wp-content/uploads/2020/06/HM7B_2017_11_PS_EN_Web.pdf"
+    },
+    {
+      "id": "lox-rp1-merlin-1d",
+      "name": "液氧 / 煤油 · Merlin 1D",
+      "description": "燃料和氧化剂必须分罐储存；按发动机质量混合比同时取料。",
+      "recipe": {
+        "liquid-oxygen": 0.7023809523809523,
+        "liquid-rp1": 0.2976190476190476
+      },
+      "mixtureRatio": 2.36,
+      "parameterSource": "game-assumption",
+      "source": "https://www.spacex.com/vehicles/falcon-9/"
+    },
+    {
+      "id": "lox-rp1-rd180",
+      "name": "液氧 / 煤油 · RD-180",
+      "description": "燃料和氧化剂必须分罐储存；按发动机质量混合比同时取料。",
+      "recipe": {
+        "liquid-oxygen": 0.7311827956989247,
+        "liquid-rp1": 0.26881720430107525
+      },
+      "mixtureRatio": 2.72,
+      "parameterSource": "primary-reference",
+      "source": "https://ntrs.nasa.gov/api/citations/20140002716/downloads/20140002716.pdf"
+    },
+    {
+      "id": "lox-hydrogen-rl10b2",
+      "name": "液氧 / 液氢 · RL10B-2",
+      "description": "燃料和氧化剂必须分罐储存；按发动机质量混合比同时取料。",
+      "recipe": {
+        "liquid-oxygen": 0.8546511627906976,
+        "liquid-hydrogen": 0.14534883720930233
+      },
+      "mixtureRatio": 5.88,
+      "parameterSource": "primary-reference",
+      "source": "https://ntrs.nasa.gov/api/citations/20200002038/downloads/20200002038.pdf?attachment=true"
+    },
+    {
+      "id": "rcs-hydrazine",
+      "name": "肼单组元姿态推进",
+      "recipe": {
+        "liquid-hydrazine": 1
+      },
+      "description": "从独立外部工质罐取料；推进器外观中的管路和缓冲器不提供无限燃料。"
+    },
+    {
+      "id": "rcs-af-m315e",
+      "name": "AF-M315E / ASCENT绿色单组元姿态推进",
+      "recipe": {
+        "liquid-af-m315e": 1
+      },
+      "description": "从独立外部工质罐取料；推进器外观中的管路和缓冲器不提供无限燃料。"
+    },
+    {
+      "id": "rcs-cold-nitrogen",
+      "name": "液氮供气 · 冷气姿态推进",
+      "recipe": {
+        "liquid-nitrogen": 1
+      },
+      "description": "从独立外部工质罐取料；推进器外观中的管路和缓冲器不提供无限燃料。"
+    },
+    {
+      "id": "rcs-xenon",
+      "name": "氙气 · 霍尔电推进",
+      "recipe": {
+        "xenon": 1
+      },
+      "description": "从独立外部工质罐取料；推进器外观中的管路和缓冲器不提供无限燃料。"
+    },
+    {
+      "id": "rcs-electrothermal-hydrogen",
+      "name": "液氢 · 电热轨道机动",
+      "recipe": {
+        "liquid-hydrogen": 1
+      },
+      "description": "单工质液氢经电热汽化与加热后喷出。需要外部有限液氢库存及大功率电热供电，不使用液氧，不自带反应堆。"
+    }
+  ],
+  "engines": [
+    {
+      "id": "ntr-h2-standard-5m",
+      "name": "NTR · 液氢 · 标准型（5 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "h2-standard-5m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2650,
+      "performance": {
+        "ntr-hydrogen": {
+          "thrustN": 75000,
+          "ispSeconds": 875,
+          "massFlowKgS": 8.740424682667957,
+          "reactorThermalW": 375000000.0,
+          "jetPowerW": 321780703.125
+        }
+      },
+      "description": "单液氢经反应堆受热后膨胀做功。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-ch4-heavy-5m",
+      "name": "NTR · 甲烷 · 大型（5 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "ch4-heavy-5m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2700,
+      "performance": {
+        "ntr-methane": {
+          "thrustN": 130000,
+          "ispSeconds": 420,
+          "massFlowKgS": 31.562644687412067,
+          "reactorThermalW": 335000000.0,
+          "jetPowerW": 267721544.99999997
+        }
+      },
+      "description": "甲烷高温裂解的平衡组分及材料相容性影响性能。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-h2-big-nozzle-6m",
+      "name": "NTR · 液氢 · 大喷口型（6 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "h2-big-nozzle-6m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2750,
+      "performance": {
+        "ntr-hydrogen": {
+          "thrustN": 120000,
+          "ispSeconds": 890,
+          "massFlowKgS": 13.748982646893415,
+          "reactorThermalW": 609000000.0,
+          "jetPowerW": 523675109.99999994
+        }
+      },
+      "description": "单液氢经反应堆受热后膨胀做功。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-h2-heavy-7m",
+      "name": "NTR · 液氢 · 大型（7 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "h2-heavy-7m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2800,
+      "performance": {
+        "ntr-hydrogen": {
+          "thrustN": 185000,
+          "ispSeconds": 900,
+          "massFlowKgS": 20.960833266768528,
+          "reactorThermalW": 950000000.0,
+          "jetPowerW": 816403612.5
+        }
+      },
+      "description": "单液氢经反应堆受热后膨胀做功。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-h2-hot-radiator-9m",
+      "name": "NTR · 液氢 · 高温散热翼型（9 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "h2-hot-radiator-9m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2850,
+      "performance": {
+        "ntr-hydrogen": {
+          "thrustN": 300000,
+          "ispSeconds": 900,
+          "massFlowKgS": 33.99054043259761,
+          "reactorThermalW": 1540000000.0,
+          "jetPowerW": 1323897750.0
+        }
+      },
+      "description": "单液氢经反应堆受热后膨胀做功。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-decane-4m",
+      "name": "NTR · 癸烷 · 储存型（4 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "decane-4m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2200,
+      "performance": {
+        "ntr-decane": {
+          "thrustN": 65000,
+          "ispSeconds": 335,
+          "massFlowKgS": 19.78553846076577,
+          "reactorThermalW": 143000000.0,
+          "jetPowerW": 106769901.875
+        }
+      },
+      "description": "癸烷受热裂解；结焦和材料相容性需工程验证，不能按液氢性能计算。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-ch4-standard-4p5m",
+      "name": "NTR · 甲烷 · 标准型（4.5 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "ch4-standard-4p5m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2550,
+      "performance": {
+        "ntr-methane": {
+          "thrustN": 75000,
+          "ispSeconds": 400,
+          "massFlowKgS": 19.119678993336155,
+          "reactorThermalW": 184000000.0,
+          "jetPowerW": 147099750.0
+        }
+      },
+      "description": "甲烷高温裂解的平衡组分及材料相容性影响性能。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-ch4-disc-4m",
+      "name": "NTR · 甲烷 · 盘形堆（4 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "ch4-disc-4m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2500,
+      "performance": {
+        "ntr-methane": {
+          "thrustN": 100000,
+          "ispSeconds": 390,
+          "massFlowKgS": 26.146569563536623,
+          "reactorThermalW": 240000000.0,
+          "jetPowerW": 191229675.0
+        }
+      },
+      "description": "甲烷高温裂解的平衡组分及材料相容性影响性能。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-water-3m",
+      "name": "NTR · 水 · 蒸汽型（3 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "water-3m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2300,
+      "performance": {
+        "ntr-water": {
+          "thrustN": 30000,
+          "ispSeconds": 285,
+          "massFlowKgS": 10.733854873451875,
+          "reactorThermalW": 54000000.0,
+          "jetPowerW": 41923428.75
+        }
+      },
+      "description": "水受热汽化并膨胀；未采用液氢级比冲。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-ch4-small-3p5m",
+      "name": "NTR · 甲烷 · 小型（3.5 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "ch4-small-3p5m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2300,
+      "performance": {
+        "ntr-methane": {
+          "thrustN": 40000,
+          "ispSeconds": 370,
+          "massFlowKgS": 11.023959059220847,
+          "reactorThermalW": 91000000.0,
+          "jetPowerW": 72569210.0
+        }
+      },
+      "description": "甲烷高温裂解的平衡组分及材料相容性影响性能。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "ntr-n2-3p6m",
+      "name": "NTR · 液氮 · 惰性工质型（3.6 m）",
+      "kind": "nuclear-thermal",
+      "ntrVariant": "n2-3p6m",
+      "parameterSource": "game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20150004422/downloads/20150004422.pdf",
+      "gasTemperatureK": 2500,
+      "performance": {
+        "ntr-nitrogen": {
+          "thrustN": 45000,
+          "ispSeconds": 235,
+          "massFlowKgS": 19.526480674045434,
+          "reactorThermalW": 64000000.0,
+          "jetPowerW": 51852661.875
+        }
+      },
+      "description": "液氮受热膨胀；较高分子量使比冲低于氢。仅消耗对应工质，不混入液氧；不自带发电机，航电/阀门需外部供电。该渲染图不是实测硬件规格；推力、质量、热漏、费用及工质性能均为游戏估算。"
+    },
+    {
+      "id": "chemical-aj10-190",
+      "name": "AJ10-190 · MMH / NTO",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://ntrs.nasa.gov/api/citations/20205007727/downloads/FINAL%20-%20Development%20of%20Concept%20Illustration%20Variants%20of%20the%20JUMP%20Lander.pdf?attachment=true",
+        "https://ntrs.nasa.gov/api/citations/20200002475/downloads/20200002475.pdf?attachment=true"
+      ],
+      "estimatedPhysicalFields": [],
+      "performance": {
+        "mmh-nto": {
+          "thrustN": 26690,
+          "ispSeconds": 316,
+          "massFlowKgS": 8.61272965961421,
+          "mixtureRatio": 1.65
+        }
+      }
+    },
+    {
+      "id": "chemical-be4-rp1-custom",
+      "name": "BE-4（定制） · 液氧 / 煤油",
+      "family": "chemical-reference",
+      "parameterSource": "game-custom",
+      "sourceReferences": [
+        "https://www.blueorigin.com/engines"
+      ],
+      "estimatedPhysicalFields": [
+        "thrustN",
+        "ispSeconds",
+        "dryMassKg",
+        "mixtureRatio"
+      ],
+      "performance": {
+        "lox-rp1": {
+          "thrustN": 3000000,
+          "ispSeconds": 330,
+          "massFlowKgS": 927.0147390708439,
+          "mixtureRatio": 2.6
+        }
+      }
+    },
+    {
+      "id": "chemical-f1",
+      "name": "F-1 · 液氧 / 煤油",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://ntrs.nasa.gov/api/citations/19930019136/downloads/19930019136.pdf"
+      ],
+      "estimatedPhysicalFields": [],
+      "performance": {
+        "lox-rp1-f1": {
+          "thrustN": 7776381.027798406,
+          "ispSeconds": 304.8,
+          "massFlowKgS": 2601.608206148294,
+          "mixtureRatio": 2.27
+        }
+      }
+    },
+    {
+      "id": "chemical-hm7b",
+      "name": "HM7B · 液氧 / 液氢",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://arianegroup.preprod.sweetpunk.io/wp-content/uploads/2020/06/HM7B_2017_11_PS_EN_Web.pdf"
+      ],
+      "estimatedPhysicalFields": [],
+      "performance": {
+        "lox-hydrogen-hm7b": {
+          "thrustN": 64800,
+          "ispSeconds": 446,
+          "massFlowKgS": 14.815607758064969,
+          "mixtureRatio": 4.9
+        }
+      }
+    },
+    {
+      "id": "chemical-merlin-1d",
+      "name": "Merlin 1D · 液氧 / 煤油",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://www.spacex.com/vehicles/falcon-9/"
+      ],
+      "estimatedPhysicalFields": [
+        "thrustN",
+        "ispSeconds",
+        "dryMassKg",
+        "mixtureRatio"
+      ],
+      "performance": {
+        "lox-rp1-merlin-1d": {
+          "thrustN": 914000,
+          "ispSeconds": 311,
+          "massFlowKgS": 299.68508638643937,
+          "mixtureRatio": 2.36
+        }
+      }
+    },
+    {
+      "id": "chemical-raptor-vacuum",
+      "name": "Raptor Vacuum · 液氧 / 甲烷",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://www.spacex.com/updates/reusability"
+      ],
+      "estimatedPhysicalFields": [
+        "ispSeconds",
+        "dryMassKg",
+        "mixtureRatio"
+      ],
+      "performance": {
+        "lox-methane": {
+          "thrustN": 2696828.75,
+          "ispSeconds": 380,
+          "massFlowKgS": 723.6842105263158,
+          "mixtureRatio": 3.6
+        }
+      }
+    },
+    {
+      "id": "chemical-rd180",
+      "name": "RD-180 · 液氧 / 煤油",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://descanso.jpl.nasa.gov/monograph/series13/DeepCommoOverall--141030A_ama.pdf",
+        "https://ntrs.nasa.gov/api/citations/20140002716/downloads/20140002716.pdf"
+      ],
+      "estimatedPhysicalFields": [],
+      "performance": {
+        "lox-rp1-rd180": {
+          "thrustN": 4152000,
+          "ispSeconds": 338.4,
+          "massFlowKgS": 1251.1411691147632,
+          "mixtureRatio": 2.72
+        }
+      }
+    },
+    {
+      "id": "chemical-rl10b2",
+      "name": "RL10B-2 · 液氧 / 液氢",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://www.l3harris.com/sites/default/files/2024-07/l3harris-ar-rl10-spec-sheet.pdf",
+        "https://ntrs.nasa.gov/api/citations/20200002038/downloads/20200002038.pdf?attachment=true"
+      ],
+      "estimatedPhysicalFields": [],
+      "performance": {
+        "lox-hydrogen-rl10b2": {
+          "thrustN": 110093.48497769737,
+          "ispSeconds": 465.5,
+          "massFlowKgS": 24.116887556390978,
+          "mixtureRatio": 5.88
+        }
+      }
+    },
+    {
+      "id": "chemical-rs25",
+      "name": "RS-25 · 液氧 / 液氢",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://www.nasa.gov/wp-content/uploads/2023/03/Artemis20I20Reference20Guide_Inter.pdf?emrc=12d3fe",
+        "https://ntrs.nasa.gov/api/citations/20150016518/downloads/20150016518.pdf?attachment=true"
+      ],
+      "estimatedPhysicalFields": [
+        "mixtureRatio"
+      ],
+      "performance": {
+        "lox-hydrogen": {
+          "thrustN": 2278823.933497954,
+          "ispSeconds": 452,
+          "massFlowKgS": 514.104803431416,
+          "mixtureRatio": 6
+        }
+      }
+    },
+    {
+      "id": "chemical-yf100",
+      "name": "YF-100 · 液氧 / 煤油",
+      "family": "chemical-reference",
+      "parameterSource": "primary-reference-and-game-assumption",
+      "sourceReferences": [
+        "https://jdse.bit.edu.cn/sktcxb/cn/article/doi/10.15982/j.issn.2096-9287.2021.20210003"
+      ],
+      "estimatedPhysicalFields": [
+        "thrustN",
+        "ispSeconds",
+        "dryMassKg",
+        "mixtureRatio"
+      ],
+      "performance": {
+        "lox-rp1": {
+          "thrustN": 1340000,
+          "ispSeconds": 335,
+          "massFlowKgS": 407.8864851911713,
+          "mixtureRatio": 2.6
+        }
+      }
+    }
+  ],
+  "liquids": [
+    {
+      "id": "liquid-oxygen",
+      "name": "液氧",
+      "densityKgM3": 1142
+    },
+    {
+      "id": "liquid-rp1",
+      "name": "煤油 · RP-1",
+      "densityKgM3": 807
+    },
+    {
+      "id": "liquid-methane",
+      "name": "液态甲烷",
+      "densityKgM3": 423
+    },
+    {
+      "id": "liquid-hydrogen",
+      "name": "液氢",
+      "densityKgM3": 70.5
+    },
+    {
+      "id": "liquid-water",
+      "name": "液态水",
+      "densityKgM3": 998,
+      "liquidSpecificHeatJkgK": 4180,
+      "latentHeatJkg": 2257000,
+      "boilingTemperatureK": 373.15,
+      "minimumLiquidTemperatureK": 273.16,
+      "molarMassKgMol": 0.01801528,
+      "referenceTemperatureK": 293.15,
+      "storagePressurePa": 250000,
+      "cryogenic": false,
+      "priceUSDkg": 0.05,
+      "parameterSource": "rounded reference physical properties; game liquid/ullage approximation",
+      "wallConductanceWm2K": 8
+    },
+    {
+      "id": "liquid-nitrogen",
+      "name": "液氮",
+      "densityKgM3": 808,
+      "liquidSpecificHeatJkgK": 2040,
+      "latentHeatJkg": 199000,
+      "boilingTemperatureK": 77.36,
+      "minimumLiquidTemperatureK": 63.15,
+      "molarMassKgMol": 0.0280134,
+      "referenceTemperatureK": 77.36,
+      "storagePressurePa": 250000,
+      "cryogenic": true,
+      "priceUSDkg": 0.5,
+      "parameterSource": "rounded reference physical properties; game liquid/ullage approximation",
+      "wallConductanceWm2K": 8
+    },
+    {
+      "id": "liquid-decane",
+      "name": "液态癸烷",
+      "densityKgM3": 730,
+      "liquidSpecificHeatJkgK": 2200,
+      "latentHeatJkg": 277000,
+      "boilingTemperatureK": 447.27,
+      "minimumLiquidTemperatureK": 243.5,
+      "molarMassKgMol": 0.142286,
+      "referenceTemperatureK": 293.15,
+      "storagePressurePa": 250000,
+      "cryogenic": false,
+      "priceUSDkg": 3,
+      "parameterSource": "rounded reference physical properties; game liquid/ullage approximation",
+      "wallConductanceWm2K": 8
+    },
+    {
+      "id": "liquid-mmh",
+      "name": "一甲基肼 MMH",
+      "description": "常温可储存液体，独立油箱装载；AJ10 按质量比同时消耗 MMH 与 NTO。NTO 蒸气采用等效 N2O4 单组分近似，未解算 NO2/N2O4 解离平衡。",
+      "densityKgM3": 870.2,
+      "liquidSpecificHeatJkgK": 2930,
+      "latentHeatJkg": 876454.2455287375,
+      "boilingTemperatureK": 360.81,
+      "minimumLiquidTemperatureK": 220.79,
+      "molarMassKgMol": 0.046072,
+      "referenceTemperatureK": 293.15,
+      "storagePressurePa": 250000,
+      "cryogenic": false,
+      "volatile": true,
+      "priceUSDkg": 25,
+      "wallConductanceWm2K": 8,
+      "parameterSource": "primary-reference-and-game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20120003055/downloads/20120003055.pdf",
+      "propertyNotes": "Rounded constant-property liquid approximation; NASA table density reference temperatures vary. Storage pressure, wall conductance and price are game assumptions; vapor pressure follows a constant-latent-heat Clausius-Clapeyron approximation."
+    },
+    {
+      "id": "liquid-nto",
+      "name": "四氧化二氮 NTO",
+      "description": "常温可储存液体，独立油箱装载；AJ10 按质量比同时消耗 MMH 与 NTO。NTO 蒸气采用等效 N2O4 单组分近似，未解算 NO2/N2O4 解离平衡。",
+      "densityKgM3": 1447,
+      "liquidSpecificHeatJkgK": 1532.8888937192294,
+      "latentHeatJkg": 413000,
+      "boilingTemperatureK": 294.35,
+      "minimumLiquidTemperatureK": 261.95,
+      "molarMassKgMol": 0.092011,
+      "referenceTemperatureK": 293.15,
+      "storagePressurePa": 250000,
+      "cryogenic": false,
+      "volatile": true,
+      "priceUSDkg": 15,
+      "wallConductanceWm2K": 8,
+      "parameterSource": "primary-reference-and-game-assumption",
+      "source": "https://ntrs.nasa.gov/api/citations/20120003055/downloads/20120003055.pdf",
+      "propertyNotes": "Rounded constant-property liquid approximation; NASA table density reference temperatures vary. Storage pressure, wall conductance and price are game assumptions; vapor pressure follows a constant-latent-heat Clausius-Clapeyron approximation."
+    },
+    {
+      "id": "liquid-hydrazine",
+      "name": "肼 N₂H₄",
+      "densityKgM3": 1004,
+      "liquidSpecificHeatJkgK": 3080,
+      "latentHeatJkg": 1370000,
+      "boilingTemperatureK": 386.65,
+      "minimumLiquidTemperatureK": 274.69,
+      "molarMassKgMol": 0.032045,
+      "referenceTemperatureK": 293.15,
+      "storagePressurePa": 250000,
+      "cryogenic": false,
+      "volatile": true,
+      "priceUSDkg": 40,
+      "parameterSource": "rounded physical reference properties; pressure/price and constant-property closure are game assumptions"
+    },
+    {
+      "id": "liquid-af-m315e",
+      "name": "AF-M315E / ASCENT",
+      "densityKgM3": 1470,
+      "liquidSpecificHeatJkgK": 2200,
+      "latentHeatJkg": 0,
+      "referenceTemperatureK": 293.15,
+      "storagePressurePa": 250000,
+      "cryogenic": false,
+      "volatile": false,
+      "priceUSDkg": 80,
+      "parameterSource": "AFRL density/performance family; mixture heat capacity, storage pressure and price are game estimates",
+      "source": "https://www.afresearchlab.com/advanced-spacecraft-energetic-non-toxic-ascent-propellant/",
+      "description": "HAN系绿色单组元混合液；以非挥发等效液体处理，不把分解温度伪装成沸点。"
+    },
+    {
+      "id": "xenon",
+      "name": "高压氙气 Xe",
+      "densityKgM3": 500,
+      "gaseous": true,
+      "gasSpecificHeatCvJkgK": 95.0,
+      "gasGamma": 1.6666666666666667,
+      "molarMassKgMol": 0.131293,
+      "referenceTemperatureK": 293.15,
+      "storagePressurePa": 10000000,
+      "cryogenic": false,
+      "priceUSDkg": 4000,
+      "parameterSource": "ideal-monatomic-gas blowdown closure; effective dense-gas storage density and cost are game estimates",
+      "description": "高压气体/超临界等效质量库存。使用有限气体质量、压力和能量账本；不是低温液氙，不使用液体闪蒸。未求解高压真实气体状态方程。"
+    }
+  ]
+}

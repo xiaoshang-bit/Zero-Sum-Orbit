@@ -1,0 +1,1587 @@
+{
+  "format": "moonflight-galaxy-catalog",
+  "version": 2,
+  "defaultGalaxy": "milky-way",
+  "defaultSystem": "sol",
+  "epoch": {
+    "name": "J2000.0",
+    "jdTdb": 2451545.0,
+    "frame": "mean_ecliptic_j2000"
+  },
+  "description": "Extensible galaxy/system catalog. Runtime map is a 2-D ecliptic top-down projection; physical orbital metadata retains inclination and node.",
+  "sourcePolicy": {
+    "planetaryMasses": "JPL DE440",
+    "planetaryElements": "JPL SSD approximate positions",
+    "satelliteElements": "legacy compatibility pending JPL satellite tables",
+    "referenceMaterial": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+  },
+  "galaxies": [
+    {
+      "id": "milky-way",
+      "name": "银河系",
+      "systems": [
+        {
+          "id": "sol",
+          "name": "太阳系",
+          "rootBody": "sun",
+          "defaultMapBody": "earth",
+          "frame": "mean_ecliptic_j2000",
+          "bodies": [
+            {
+              "id": "sun",
+              "name": "太阳",
+              "parent": "",
+              "radiusKm": 696340,
+              "muKm3S2": 132712440018.0,
+              "rotationPeriodS": 2192832,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": false,
+              "campaignEnabled": false,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "star.g2v",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "star.g2v",
+                "surfaceTexture": "sun",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  1.0,
+                  0.86,
+                  0.55
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096,
+                    8192
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "mercury",
+              "name": "水星",
+              "parent": "sun",
+              "radiusKm": 2439.7,
+              "muKm3S2": 22031.868551,
+              "rotationPeriodS": 5067600,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "rocky.mercury",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 57909226.54152438,
+                "e": 0.20563593,
+                "inclinationDeg": 7.00497902,
+                "ascendingNodeDeg": 48.33076593,
+                "omegaDeg": 29.12703035,
+                "meanAnomalyDeg": 174.79252722,
+                "omegaRad": 0.5083625809358163,
+                "meanAnomalyRad": 3.050705107870811,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "rocky.mercury",
+                "surfaceTexture": "mercury",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.42,
+                  0.4,
+                  0.38
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "venus",
+              "name": "金星",
+              "parent": "sun",
+              "radiusKm": 6051.8,
+              "muKm3S2": 324858.592,
+              "rotationPeriodS": -20997000,
+              "atmosphereHeightKm": 90,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "clouded.venus",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 108209474.53737916,
+                "e": 0.00677672,
+                "inclinationDeg": 3.39467605,
+                "ascendingNodeDeg": 76.67984255,
+                "omegaDeg": 54.92262462999999,
+                "meanAnomalyDeg": 50.37663232,
+                "omegaRad": 0.9585806336304322,
+                "meanAnomalyRad": 0.8792381000505897,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "clouded.venus",
+                "surfaceTexture": "venus",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.78,
+                  0.55,
+                  0.28
+                ],
+                "atmosphereColor": [
+                  0.95,
+                  0.68,
+                  0.36
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "earth",
+              "name": "地球",
+              "parent": "sun",
+              "radiusKm": 6371,
+              "muKm3S2": 398600.435507,
+              "rotationPeriodS": 86164.2,
+              "atmosphereHeightKm": 100,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "minimumOrbitAltitudeKm": 120,
+              "defaultOrbitAltitudeKm": 400,
+              "materialProfileId": "terrestrial.earth",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 149598261.1504425,
+                "e": 0.01671123,
+                "inclinationDeg": -1.531e-05,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 102.93768193,
+                "meanAnomalyDeg": -2.4731102699999923,
+                "omegaRad": 1.7966014740491711,
+                "meanAnomalyRad": -0.04316391697638581,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "terrestrial.earth",
+                "surfaceTexture": "earth",
+                "nightTexture": "earth_night",
+                "cloudTexture": "earth_clouds",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.18,
+                  0.36,
+                  0.52
+                ],
+                "atmosphereColor": [
+                  0.35,
+                  0.62,
+                  1.0
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "mars",
+              "name": "火星",
+              "parent": "sun",
+              "radiusKm": 3389.5,
+              "muKm3S2": 42828.375816,
+              "rotationPeriodS": 88642.7,
+              "atmosphereHeightKm": 80,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "rocky.mars",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 227943822.42757303,
+                "e": 0.0933941,
+                "inclinationDeg": 1.84969142,
+                "ascendingNodeDeg": 49.55953891,
+                "omegaDeg": -73.5031685,
+                "meanAnomalyDeg": 19.390197540000003,
+                "omegaRad": -1.2828723009731817,
+                "meanAnomalyRad": 0.3384227896851049,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "rocky.mars",
+                "surfaceTexture": "mars",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.63,
+                  0.27,
+                  0.15
+                ],
+                "atmosphereColor": [
+                  0.96,
+                  0.38,
+                  0.2
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "jupiter",
+              "name": "木星",
+              "parent": "sun",
+              "radiusKm": 69911,
+              "muKm3S2": 126712764.1,
+              "rotationPeriodS": 35730,
+              "atmosphereHeightKm": 500,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "gas-giant.jupiter",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 778340816.6927108,
+                "e": 0.04838624,
+                "inclinationDeg": 1.30439695,
+                "ascendingNodeDeg": 100.47390909,
+                "omegaDeg": -85.74542926000001,
+                "meanAnomalyDeg": 19.66796068,
+                "omegaRad": -1.4965400591228852,
+                "meanAnomalyRad": 0.34327067101878284,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "gas-giant.jupiter",
+                "surfaceTexture": "jupiter",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.73,
+                  0.55,
+                  0.4
+                ],
+                "atmosphereColor": [
+                  0.92,
+                  0.68,
+                  0.48
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "saturn",
+              "name": "土星",
+              "parent": "sun",
+              "radiusKm": 58232,
+              "muKm3S2": 37940584.8418,
+              "rotationPeriodS": 38010,
+              "atmosphereHeightKm": 500,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "gas-giant.saturn",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 1426666414.179921,
+                "e": 0.05386179,
+                "inclinationDeg": 2.48599187,
+                "ascendingNodeDeg": 113.66242448,
+                "omegaDeg": -21.063546169999995,
+                "meanAnomalyDeg": -42.64463408,
+                "omegaRad": -0.36762823281234114,
+                "meanAnomalyRad": -0.744289273004183,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "gas-giant.saturn",
+                "surfaceTexture": "saturn",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "saturn_rings",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.72,
+                  0.63,
+                  0.46
+                ],
+                "atmosphereColor": [
+                  0.92,
+                  0.74,
+                  0.5
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "uranus",
+              "name": "天王星",
+              "parent": "sun",
+              "radiusKm": 25362,
+              "muKm3S2": 5794556.4,
+              "rotationPeriodS": -62064,
+              "atmosphereHeightKm": 500,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "ice-giant.uranus",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 2870658170.655732,
+                "e": 0.04725744,
+                "inclinationDeg": 0.77263783,
+                "ascendingNodeDeg": 74.01692503,
+                "omegaDeg": 96.93735127000001,
+                "meanAnomalyDeg": 142.28382821000002,
+                "omegaRad": 1.6918759478238068,
+                "meanAnomalyRad": 2.48332127460649,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "ice-giant.uranus",
+                "surfaceTexture": "uranus",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.42,
+                  0.68,
+                  0.72
+                ],
+                "atmosphereColor": [
+                  0.38,
+                  0.82,
+                  0.92
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "neptune",
+              "name": "海王星",
+              "parent": "sun",
+              "radiusKm": 24622,
+              "muKm3S2": 6836527.10058,
+              "rotationPeriodS": 57972,
+              "atmosphereHeightKm": 500,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "ice-giant.neptune",
+              "dataSource": "JPL DE440/JPL SSD",
+              "elements": {
+                "aKm": 4498396417.009467,
+                "e": 0.00859048,
+                "inclinationDeg": 1.77004347,
+                "ascendingNodeDeg": 131.78422574,
+                "omegaDeg": -86.81946347000002,
+                "meanAnomalyDeg": -100.08479196,
+                "omegaRad": -1.5152854923664414,
+                "meanAnomalyRad": -1.746809150875549,
+                "epochS": 0.0,
+                "direction": 1,
+                "dataSource": "JPL SSD approximate positions, J2000.0"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "ice-giant.neptune",
+                "surfaceTexture": "neptune",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.15,
+                  0.3,
+                  0.72
+                ],
+                "atmosphereColor": [
+                  0.25,
+                  0.46,
+                  1.0
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "moon",
+              "name": "月球",
+              "parent": "earth",
+              "radiusKm": 1737.4,
+              "muKm3S2": 4902.800118,
+              "rotationPeriodS": 2360592,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "rocky.moon",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 384400,
+                "e": 0.0549,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 120.32113697747289,
+                "omegaRad": 0,
+                "meanAnomalyRad": 2.1,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "rocky.moon",
+                "surfaceTexture": "moon",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.53,
+                  0.52,
+                  0.49
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "phobos",
+              "name": "火卫一",
+              "parent": "mars",
+              "radiusKm": 11.27,
+              "muKm3S2": 0.000708,
+              "rotationPeriodS": 27554,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.rocky",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 9376,
+                "e": 0.0151,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 57.29577951308232,
+                "omegaRad": 0,
+                "meanAnomalyRad": 1,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.rocky",
+                "surfaceTexture": "phobos",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.48,
+                  0.47,
+                  0.45
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "deimos",
+              "name": "火卫二",
+              "parent": "mars",
+              "radiusKm": 6.2,
+              "muKm3S2": 9.6e-05,
+              "rotationPeriodS": 109075,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.rocky",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 23463,
+                "e": 0.00033,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 137.50987083139756,
+                "omegaRad": 0,
+                "meanAnomalyRad": 2.4,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.rocky",
+                "surfaceTexture": "deimos",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.48,
+                  0.47,
+                  0.45
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "io",
+              "name": "木卫一",
+              "parent": "jupiter",
+              "radiusKm": 1821.6,
+              "muKm3S2": 5959.9,
+              "rotationPeriodS": 152853,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.rocky",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 421700,
+                "e": 0.0041,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 11.459155902616466,
+                "omegaRad": 0,
+                "meanAnomalyRad": 0.2,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.rocky",
+                "surfaceTexture": "io",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.56,
+                  0.48,
+                  0.26
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "europa",
+              "name": "木卫二",
+              "parent": "jupiter",
+              "radiusKm": 1560.8,
+              "muKm3S2": 3202.7,
+              "rotationPeriodS": 306822,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.ice",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 671034,
+                "e": 0.009,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 108.8619810748564,
+                "omegaRad": 0,
+                "meanAnomalyRad": 1.9,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.ice",
+                "surfaceTexture": "europa",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.62,
+                  0.68,
+                  0.72
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "ganymede",
+              "name": "木卫三",
+              "parent": "jupiter",
+              "radiusKm": 2634.1,
+              "muKm3S2": 9887.8,
+              "rotationPeriodS": 618153,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.ice",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 1070412,
+                "e": 0.0013,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 177.6169164905552,
+                "omegaRad": 0,
+                "meanAnomalyRad": 3.1,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.ice",
+                "surfaceTexture": "ganymede",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.55,
+                  0.58,
+                  0.58
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "callisto",
+              "name": "木卫四",
+              "parent": "jupiter",
+              "radiusKm": 2410.3,
+              "muKm3S2": 7179.3,
+              "rotationPeriodS": 1441931,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.rocky",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 1882709,
+                "e": 0.0074,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 246.37185190625397,
+                "omegaRad": 0,
+                "meanAnomalyRad": 4.3,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.rocky",
+                "surfaceTexture": "callisto",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.43,
+                  0.42,
+                  0.4
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "titan",
+              "name": "土卫六",
+              "parent": "saturn",
+              "radiusKm": 2574.7,
+              "muKm3S2": 8978.1,
+              "rotationPeriodS": 1377648,
+              "atmosphereHeightKm": 600,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.atmosphere",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 1221870,
+                "e": 0.0288,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 154.6986046853223,
+                "omegaRad": 0,
+                "meanAnomalyRad": 2.7,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.atmosphere",
+                "surfaceTexture": "titan",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.54,
+                  0.44,
+                  0.28
+                ],
+                "atmosphereColor": [
+                  0.85,
+                  0.58,
+                  0.34
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "enceladus",
+              "name": "土卫二",
+              "parent": "saturn",
+              "radiusKm": 252.1,
+              "muKm3S2": 7.2,
+              "rotationPeriodS": 118387,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.ice",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 237948,
+                "e": 0.0047,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 286.4788975654116,
+                "omegaRad": 0,
+                "meanAnomalyRad": 5,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.ice",
+                "surfaceTexture": "enceladus",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.68,
+                  0.72,
+                  0.76
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "triton",
+              "name": "海卫一",
+              "parent": "neptune",
+              "radiusKm": 1353.4,
+              "muKm3S2": 1428,
+              "rotationPeriodS": -507760,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.76,
+                0.76,
+                0.74
+              ],
+              "materialId": "",
+              "materialProfileId": "satellite.ice",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 354759,
+                "e": 1.6e-05,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 0.0,
+                "meanAnomalyDeg": 80.21409131831524,
+                "omegaRad": 0,
+                "meanAnomalyRad": 1.4,
+                "epochS": 0,
+                "direction": -1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "satellite.ice",
+                "surfaceTexture": "triton",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.54,
+                  0.62,
+                  0.68
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "ceres",
+              "name": "谷神星",
+              "parent": "sun",
+              "radiusKm": 469.73,
+              "muKm3S2": 62.6284,
+              "rotationPeriodS": 32616,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.7,
+                0.7,
+                0.68
+              ],
+              "materialId": "celestial.ceres",
+              "minimumOrbitAltitudeKm": 1,
+              "defaultOrbitAltitudeKm": 20,
+              "materialProfileId": "dwarf.ceres",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 413700000,
+                "e": 0.0758,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 65.89014644004466,
+                "meanAnomalyDeg": 34.37746770784939,
+                "omegaRad": 1.15,
+                "meanAnomalyRad": 0.6,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "dwarf.ceres",
+                "surfaceTexture": "ceres",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.33,
+                  0.34,
+                  0.35
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "pluto",
+              "name": "冥王星",
+              "parent": "sun",
+              "radiusKm": 1188.3,
+              "muKm3S2": 871.0,
+              "rotationPeriodS": -551856,
+              "atmosphereHeightKm": 30,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.73,
+                0.71,
+                0.68
+              ],
+              "materialId": "celestial.pluto",
+              "minimumOrbitAltitudeKm": 40,
+              "defaultOrbitAltitudeKm": 200,
+              "materialProfileId": "dwarf.pluto",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 5906380000,
+                "e": 0.2488,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 182.7735366467326,
+                "meanAnomalyDeg": 114.59155902616465,
+                "omegaRad": 3.19,
+                "meanAnomalyRad": 2.0,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "dwarf.pluto",
+                "surfaceTexture": "pluto",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.1,
+                "baseColor": [
+                  0.58,
+                  0.48,
+                  0.42
+                ],
+                "atmosphereColor": [
+                  0.7,
+                  0.52,
+                  0.42
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "charon",
+              "name": "卡戎",
+              "parent": "pluto",
+              "radiusKm": 606.0,
+              "muKm3S2": 105.9,
+              "rotationPeriodS": 551856,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.64,
+                0.64,
+                0.62
+              ],
+              "materialId": "celestial.charon",
+              "minimumOrbitAltitudeKm": 15,
+              "defaultOrbitAltitudeKm": 80,
+              "materialProfileId": "dwarf.charon",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 19596,
+                "e": 0.0002,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 8.594366926962348,
+                "meanAnomalyDeg": 80.21409131831524,
+                "omegaRad": 0.15,
+                "meanAnomalyRad": 1.4,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "dwarf.charon",
+                "surfaceTexture": "charon",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.42,
+                  0.42,
+                  0.44
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "eris",
+              "name": "阋神星",
+              "parent": "sun",
+              "radiusKm": 1163,
+              "muKm3S2": 1108,
+              "rotationPeriodS": 90000,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.7,
+                0.71,
+                0.72
+              ],
+              "materialId": "celestial.eris",
+              "minimumOrbitAltitudeKm": 40,
+              "defaultOrbitAltitudeKm": 200,
+              "materialProfileId": "dwarf.eris",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 10125000000,
+                "e": 0.4407,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 229.1831180523293,
+                "meanAnomalyDeg": 275.0197416627951,
+                "omegaRad": 4.0,
+                "meanAnomalyRad": 4.8,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "dwarf.eris",
+                "surfaceTexture": "eris",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.62,
+                  0.63,
+                  0.66
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "haumea",
+              "name": "妊神星",
+              "parent": "sun",
+              "radiusKm": 816,
+              "muKm3S2": 267.0,
+              "rotationPeriodS": 14160,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.73,
+                0.73,
+                0.71
+              ],
+              "materialId": "celestial.haumea",
+              "minimumOrbitAltitudeKm": 30,
+              "defaultOrbitAltitudeKm": 150,
+              "materialProfileId": "dwarf.haumea",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 6480000000,
+                "e": 0.1913,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 306.5324203949904,
+                "meanAnomalyDeg": 45.836623610465864,
+                "omegaRad": 5.35,
+                "meanAnomalyRad": 0.8,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "dwarf.haumea",
+                "surfaceTexture": "haumea",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.64,
+                  0.65,
+                  0.66
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            },
+            {
+              "id": "makemake",
+              "name": "鸟神星",
+              "parent": "sun",
+              "radiusKm": 715,
+              "muKm3S2": 200.0,
+              "rotationPeriodS": 82176,
+              "atmosphereHeightKm": 0,
+              "mapSelectable": true,
+              "campaignEnabled": true,
+              "outlineColor": [
+                0.71,
+                0.68,
+                0.64
+              ],
+              "materialId": "celestial.makemake",
+              "minimumOrbitAltitudeKm": 25,
+              "defaultOrbitAltitudeKm": 120,
+              "materialProfileId": "dwarf.makemake",
+              "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
+              "elements": {
+                "aKm": 6850000000,
+                "e": 0.159,
+                "inclinationDeg": 0.0,
+                "ascendingNodeDeg": 0.0,
+                "omegaDeg": 120.32113697747289,
+                "meanAnomalyDeg": 206.26480624709637,
+                "omegaRad": 2.1,
+                "meanAnomalyRad": 3.6,
+                "epochS": 0,
+                "direction": 1,
+                "dataSource": "MoonFlight legacy catalog; replace with JPL satellite elements"
+              },
+              "visual": {
+                "projection": "ecliptic_top_down",
+                "materialProfileId": "dwarf.makemake",
+                "surfaceTexture": "makemake",
+                "nightTexture": "",
+                "cloudTexture": "",
+                "ringTexture": "",
+                "atmosphereStrength": 0.0,
+                "baseColor": [
+                  0.57,
+                  0.42,
+                  0.33
+                ],
+                "atmosphereColor": [
+                  0.54,
+                  0.72,
+                  0.96
+                ],
+                "assetPolicy": {
+                  "mode": "procedural_reference",
+                  "lods": [
+                    512,
+                    1024,
+                    2048,
+                    4096
+                  ],
+                  "maxResidentLayers": 2,
+                  "sourceReference": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

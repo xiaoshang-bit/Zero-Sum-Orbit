@@ -1,0 +1,2766 @@
+[
+  {
+    "format": "orbital-flight-blueprint",
+    "version": 5,
+    "name": "曙光Ⅱ · 近地训练艇",
+    "defaultDesignId": "dawn",
+    "defaultRole": "training",
+    "description": "短轴双分罐MMH/NTO训练艇；主推进与姿控共用同类型推进剂，左右轴向质量配平。双太阳翼、低温散热翼、独立姿控储罐和冗余通讯，未携带武器。采用3.2米直径的真实可居住舱，供轨道与操纵训练。",
+    "defaultLayoutVersion": 1,
+    "defaultBalanceRevision": 47,
+    "parts": [
+      {
+        "id": "p-v47-dawn-main-tank-0",
+        "typeId": "tank-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 3.4,
+          "height": 2.2
+        },
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "white"
+      },
+      {
+        "id": "p-v47-dawn-main-tank-1",
+        "typeId": "tank-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 3.4,
+          "height": 2.2
+        },
+        "fuelId": "liquid-nto",
+        "tankMaterial": "carbon-fiber",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-tank-0",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-main-engine",
+        "typeId": "engine-chemical-aj10-190",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-tank-0",
+          "side": "left",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-bridge",
+        "typeId": "crew-cabin-long",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 5.2,
+          "height": 3.2
+        },
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-tank-1",
+          "side": "right",
+          "offsetM": 0
+        },
+        "crewCount": 3
+      },
+      {
+        "id": "p-v47-dawn-battery",
+        "typeId": "battery-5kwh",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-bridge",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-instrument-deck",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 5.5,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-battery",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-aft-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-engine",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-aft-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-engine",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-fore-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-battery",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-fore-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-battery",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-fuel-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-bridge",
+          "side": "top",
+          "offsetM": -1.3
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-fuel-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-bridge",
+          "side": "bottom",
+          "offsetM": -1.3
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-oxidizer-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-bridge",
+          "side": "top",
+          "offsetM": 1.3
+        }
+      },
+      {
+        "id": "p-v47-dawn-attitude-oxidizer-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-bridge",
+          "side": "bottom",
+          "offsetM": 1.3
+        }
+      },
+      {
+        "id": "p-v47-dawn-low-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 2.4,
+          "height": 3.2
+        },
+        "panelCount": 1,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-tank-1",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-low-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 2.4,
+          "height": 3.2
+        },
+        "panelCount": 1,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-tank-1",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-high-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 1.3,
+          "height": 2.0
+        },
+        "panelCount": 1,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-instrument-deck",
+          "side": "top",
+          "offsetM": 1.4
+        }
+      },
+      {
+        "id": "p-v47-dawn-high-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 1.3,
+          "height": 2.0
+        },
+        "panelCount": 1,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-instrument-deck",
+          "side": "bottom",
+          "offsetM": 1.4
+        }
+      },
+      {
+        "id": "p-v47-dawn-solar-a",
+        "typeId": "solar-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 2.4,
+          "height": 3.0
+        },
+        "panelCount": 2,
+        "solarMaterialId": "reference-cell",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-tank-0",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-solar-b",
+        "typeId": "solar-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 2.4,
+          "height": 3.0
+        },
+        "panelCount": 2,
+        "solarMaterialId": "reference-cell",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-dawn-main-tank-0",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-dawn-radio-a",
+        "typeId": "antenna-comm-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-instrument-deck",
+          "side": "top",
+          "offsetM": -1.8
+        }
+      },
+      {
+        "id": "p-v47-dawn-radio-b",
+        "typeId": "antenna-comm-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-dawn-instrument-deck",
+          "side": "bottom",
+          "offsetM": -1.8
+        }
+      },
+      {
+        "id": "p-v47-dawn-crew-shell",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-dawn-bridge",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 2,
+            "gapMm": 0
+          }
+        ]
+      }
+    ],
+    "rootId": "p-v47-dawn-bridge"
+  },
+  {
+    "format": "orbital-flight-blueprint",
+    "version": 5,
+    "name": "长缨Ⅱ · 护航巡逻舰",
+    "defaultDesignId": "spear",
+    "defaultRole": "escort",
+    "description": "液氧甲烷化学推进护航舰。燃料/生活舱与前部武器甲板分开，1MWe反应堆配独立高温散热翼；上下配对激光、近防炮与小型KKV提供互补射界。红外、搜索雷达和通讯由固定甲板承载，不以光学头或炮管传递结构载荷。",
+    "defaultLayoutVersion": 1,
+    "defaultBalanceRevision": 47,
+    "parts": [
+      {
+        "id": "p-v47-spear-main-tank-0",
+        "typeId": "tank-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 5.4,
+          "height": 3.2
+        },
+        "fuelId": "liquid-oxygen",
+        "tankMaterial": "white"
+      },
+      {
+        "id": "p-v47-spear-main-tank-1",
+        "typeId": "tank-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 5.4,
+          "height": 3.2
+        },
+        "fuelId": "liquid-methane",
+        "tankMaterial": "carbon-fiber",
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-tank-0",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-main-engine",
+        "typeId": "engine-chemical-raptor-vacuum",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-tank-0",
+          "side": "left",
+          "offsetM": 0.004265445575662961
+        }
+      },
+      {
+        "id": "p-v47-spear-bridge",
+        "typeId": "crew-cabin-long",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 11,
+          "height": 4.6
+        },
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-tank-1",
+          "side": "right",
+          "offsetM": 0
+        },
+        "crewCount": 16
+      },
+      {
+        "id": "p-v47-spear-reactor-isolation",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 2,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-spear-bridge",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-reactor",
+        "typeId": "generator-fission-100",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "generatorLevel": 0.85,
+        "defaultMount": {
+          "parentId": "p-v47-spear-reactor-isolation",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-reactor-stand-off",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 5,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-spear-reactor",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-battery",
+        "typeId": "battery-5kwh",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-spear-reactor-stand-off",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-instrument-deck",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 22,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-spear-battery",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-aft-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-engine",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-aft-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-engine",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-fore-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-spear-battery",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-fore-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-spear-battery",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-fuel-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-spear-bridge",
+          "side": "top",
+          "offsetM": -2.75
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-fuel-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-spear-bridge",
+          "side": "bottom",
+          "offsetM": -2.75
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-oxidizer-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-spear-bridge",
+          "side": "top",
+          "offsetM": 2.75
+        }
+      },
+      {
+        "id": "p-v47-spear-attitude-oxidizer-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-spear-bridge",
+          "side": "bottom",
+          "offsetM": 2.75
+        }
+      },
+      {
+        "id": "p-v47-spear-high-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 5,
+          "height": 36
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-spear-reactor",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-high-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 5,
+          "height": 36
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-spear-reactor",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-low-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 4.4,
+          "height": 48
+        },
+        "panelCount": 2,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-tank-1",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-low-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 4.4,
+          "height": 48
+        },
+        "panelCount": 2,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-tank-1",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-ciws-a",
+        "typeId": "gun-ciws-millennium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "ciwsAmmoCapacity": 500,
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "top",
+          "offsetM": -7
+        }
+      },
+      {
+        "id": "p-v47-spear-ciws-b",
+        "typeId": "gun-ciws-millennium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "ciwsAmmoCapacity": 500,
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "bottom",
+          "offsetM": -7
+        }
+      },
+      {
+        "id": "p-v47-spear-beam-a",
+        "typeId": "laser-sphere-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "top",
+          "offsetM": -1
+        }
+      },
+      {
+        "id": "p-v47-spear-beam-b",
+        "typeId": "laser-sphere-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "bottom",
+          "offsetM": -1
+        }
+      },
+      {
+        "id": "p-v47-spear-kkv-a",
+        "typeId": "vls-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "cellCount": 3,
+        "kkvSizeId": "small",
+        "kkvWarheadId": "fragment",
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "top",
+          "offsetM": 4
+        }
+      },
+      {
+        "id": "p-v47-spear-kkv-b",
+        "typeId": "vls-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "cellCount": 3,
+        "kkvSizeId": "small",
+        "kkvWarheadId": "fragment",
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "bottom",
+          "offsetM": 4
+        }
+      },
+      {
+        "id": "p-v47-spear-infrared-a",
+        "typeId": "ir-optical-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "top",
+          "offsetM": 8
+        }
+      },
+      {
+        "id": "p-v47-spear-infrared-b",
+        "typeId": "ir-optical-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-spear-instrument-deck",
+          "side": "bottom",
+          "offsetM": 8
+        }
+      },
+      {
+        "id": "p-v47-spear-search-a",
+        "typeId": "radar-search-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-spear-bridge",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-search-b",
+        "typeId": "radar-search-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-spear-bridge",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-radio-a",
+        "typeId": "antenna-comm-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-tank-0",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-radio-b",
+        "typeId": "antenna-comm-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-spear-main-tank-0",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-spear-fuel-shell",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-spear-main-tank-1",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 5,
+            "gapMm": 0
+          }
+        ]
+      },
+      {
+        "id": "p-v47-spear-crew-shell",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-spear-bridge",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 5,
+            "gapMm": 0
+          }
+        ]
+      }
+    ],
+    "rootId": "p-v47-spear-bridge"
+  },
+  {
+    "format": "orbital-flight-blueprint",
+    "version": 5,
+    "name": "逐日Ⅱ · 激光拦截舰",
+    "defaultDesignId": "sunward",
+    "defaultRole": "energy",
+    "description": "长轴液氢核热舰，5MWe核电为成对大功率侧向激光供能；高、低温散热翼分开布置，储氢舱、反应堆、长支撑段与武器区各自有明确载荷路径。双大口径红外和前后相控阵提供互补视向，近防炮和拦截KKV作为近距自卫。",
+    "defaultLayoutVersion": 1,
+    "defaultBalanceRevision": 47,
+    "parts": [
+      {
+        "id": "p-v47-sunward-main-tank-0",
+        "typeId": "tank-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 12,
+          "height": 5
+        },
+        "fuelId": "liquid-hydrogen",
+        "tankMaterial": "white"
+      },
+      {
+        "id": "p-v47-sunward-main-engine",
+        "typeId": "engine-ntr-h2-standard-5m",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-main-tank-0",
+          "side": "left",
+          "offsetM": 0.0027313815832831286
+        }
+      },
+      {
+        "id": "p-v47-sunward-bridge",
+        "typeId": "crew-cabin-long",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 16,
+          "height": 5.6
+        },
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-main-tank-0",
+          "side": "right",
+          "offsetM": 0
+        },
+        "crewCount": 40
+      },
+      {
+        "id": "p-v47-sunward-reactor-isolation",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 2,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-bridge",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-reactor",
+        "typeId": "generator-fission-500",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "generatorLevel": 0.9,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-reactor-isolation",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-reactor-stand-off",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 5,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-reactor",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-battery",
+        "typeId": "battery-5kwh",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-reactor-stand-off",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-instrument-deck",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 31,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-battery",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-aft-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-main-engine",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-aft-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-main-engine",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-fore-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-battery",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-fore-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-battery",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-fuel-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-bridge",
+          "side": "top",
+          "offsetM": -4.0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-fuel-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-bridge",
+          "side": "bottom",
+          "offsetM": -4.0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-oxidizer-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-bridge",
+          "side": "top",
+          "offsetM": 4.0
+        }
+      },
+      {
+        "id": "p-v47-sunward-attitude-oxidizer-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-bridge",
+          "side": "bottom",
+          "offsetM": 4.0
+        }
+      },
+      {
+        "id": "p-v47-sunward-high-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 9,
+          "height": 50
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-reactor",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-high-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 9,
+          "height": 50
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-reactor",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-low-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 12,
+          "height": 100
+        },
+        "panelCount": 2,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-main-tank-0",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-low-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 12,
+          "height": 100
+        },
+        "panelCount": 2,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-main-tank-0",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-beam-a",
+        "typeId": "laser-side-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "top",
+          "offsetM": -9
+        }
+      },
+      {
+        "id": "p-v47-sunward-beam-b",
+        "typeId": "laser-side-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "bottom",
+          "offsetM": -9
+        }
+      },
+      {
+        "id": "p-v47-sunward-ciws-a",
+        "typeId": "gun-ciws-millennium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "ciwsAmmoCapacity": 500,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "top",
+          "offsetM": -1
+        }
+      },
+      {
+        "id": "p-v47-sunward-ciws-b",
+        "typeId": "gun-ciws-millennium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "ciwsAmmoCapacity": 500,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "bottom",
+          "offsetM": -1
+        }
+      },
+      {
+        "id": "p-v47-sunward-kkv-a",
+        "typeId": "vls-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "cellCount": 2,
+        "kkvSizeId": "small",
+        "kkvWarheadId": "kinetic",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "top",
+          "offsetM": 5
+        }
+      },
+      {
+        "id": "p-v47-sunward-kkv-b",
+        "typeId": "vls-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "cellCount": 2,
+        "kkvSizeId": "small",
+        "kkvWarheadId": "kinetic",
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "bottom",
+          "offsetM": 5
+        }
+      },
+      {
+        "id": "p-v47-sunward-infrared-a",
+        "typeId": "ir-optical-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "top",
+          "offsetM": 11
+        }
+      },
+      {
+        "id": "p-v47-sunward-infrared-b",
+        "typeId": "ir-optical-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "bottom",
+          "offsetM": 11
+        }
+      },
+      {
+        "id": "p-v47-sunward-tracking-a",
+        "typeId": "radar-phased-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-bridge",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-tracking-b",
+        "typeId": "radar-phased-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-bridge",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-sunward-radio-a",
+        "typeId": "antenna-comm-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "top",
+          "offsetM": 14.7
+        }
+      },
+      {
+        "id": "p-v47-sunward-radio-b",
+        "typeId": "antenna-comm-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-sunward-instrument-deck",
+          "side": "bottom",
+          "offsetM": 14.7
+        }
+      },
+      {
+        "id": "p-v47-sunward-hydrogen-shell",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-sunward-main-tank-0",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 3,
+            "gapMm": 0
+          }
+        ]
+      },
+      {
+        "id": "p-v47-sunward-crew-shell",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-sunward-bridge",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 5,
+            "gapMm": 0
+          }
+        ]
+      }
+    ],
+    "rootId": "p-v47-sunward-bridge"
+  },
+  {
+    "format": "orbital-flight-blueprint",
+    "version": 5,
+    "name": "萤火Ⅱ · 红外巡天卫星",
+    "defaultDesignId": "firefly",
+    "defaultRole": "scout",
+    "description": "无人小型巡天平台，紧凑设备舱、成对红外/搜索雷达与双太阳翼。绿色单组元姿控与独立储罐可进行平移和姿态控制；没有伪造主发动机。使用小型通讯天线和适度散热面积，避免将大型舰载天线或大型电池直接堆在卫星上。",
+    "defaultLayoutVersion": 1,
+    "defaultBalanceRevision": 47,
+    "parts": [
+      {
+        "id": "p-v47-firefly-bus",
+        "typeId": "battery-5kwh",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 2.4,
+          "height": 1.8
+        }
+      },
+      {
+        "id": "p-v47-firefly-probe",
+        "typeId": "probe-1u",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-bus",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-instrument-deck",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 5.6,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-firefly-probe",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-fuel-bracket",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 0.3,
+          "height": 0.15
+        },
+        "defaultMount": {
+          "parentId": "p-v47-firefly-bus",
+          "side": "left",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-propellant",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-af-m315e",
+        "defaultMount": {
+          "parentId": "p-v47-firefly-fuel-bracket",
+          "side": "left",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-attitude-a",
+        "typeId": "rcs-green-afm315e-220mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-propellant",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-attitude-b",
+        "typeId": "rcs-green-afm315e-220mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-propellant",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-thermal-pod",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 0.9,
+          "height": 0.9
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-firefly-instrument-deck",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-infrared-a",
+        "typeId": "ir-optical-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-instrument-deck",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-infrared-b",
+        "typeId": "ir-optical-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-instrument-deck",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-solar-a",
+        "typeId": "solar-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 1.6,
+          "height": 2.4
+        },
+        "panelCount": 2,
+        "solarMaterialId": "reference-cell",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-firefly-bus",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-solar-b",
+        "typeId": "solar-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 1.6,
+          "height": 2.4
+        },
+        "panelCount": 2,
+        "solarMaterialId": "reference-cell",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-firefly-bus",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-search-a",
+        "typeId": "radar-search-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-instrument-deck",
+          "side": "top",
+          "offsetM": -1.8
+        }
+      },
+      {
+        "id": "p-v47-firefly-search-b",
+        "typeId": "radar-search-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-instrument-deck",
+          "side": "bottom",
+          "offsetM": -1.8
+        }
+      },
+      {
+        "id": "p-v47-firefly-radio-a",
+        "typeId": "antenna-comm-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-instrument-deck",
+          "side": "top",
+          "offsetM": 1.9
+        }
+      },
+      {
+        "id": "p-v47-firefly-radio-b",
+        "typeId": "antenna-comm-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-firefly-instrument-deck",
+          "side": "bottom",
+          "offsetM": 1.9
+        }
+      },
+      {
+        "id": "p-v47-firefly-low-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 0.8,
+          "height": 2.2
+        },
+        "panelCount": 1,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-firefly-thermal-pod",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-firefly-low-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 0.8,
+          "height": 2.2
+        },
+        "panelCount": 1,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-firefly-thermal-pod",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      }
+    ],
+    "rootId": "p-v47-firefly-probe"
+  },
+  {
+    "format": "orbital-flight-blueprint",
+    "version": 5,
+    "name": "远望Ⅱ · 地月补给船",
+    "defaultDesignId": "voyager",
+    "defaultRole": "tanker",
+    "description": "双液氢主罐与核热推进的补给船，载人生活舱和400kWe服务电源位于前部。太阳翼、分立冷热散热翼与冗余通讯服务长航时任务，仅配拦截KKV自卫。物资储存优先于武器，罐体外使用轻型手动装甲框架。",
+    "defaultLayoutVersion": 1,
+    "defaultBalanceRevision": 47,
+    "parts": [
+      {
+        "id": "p-v47-voyager-main-tank-0",
+        "typeId": "tank-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 14,
+          "height": 5.6
+        },
+        "fuelId": "liquid-hydrogen",
+        "tankMaterial": "white"
+      },
+      {
+        "id": "p-v47-voyager-main-tank-1",
+        "typeId": "tank-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 14,
+          "height": 5.6
+        },
+        "fuelId": "liquid-hydrogen",
+        "tankMaterial": "carbon-fiber",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-tank-0",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-main-engine",
+        "typeId": "engine-ntr-h2-heavy-7m",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-tank-0",
+          "side": "left",
+          "offsetM": 0.0027313815832831286
+        }
+      },
+      {
+        "id": "p-v47-voyager-bridge",
+        "typeId": "crew-cabin-long",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 10,
+          "height": 4.4
+        },
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-tank-1",
+          "side": "right",
+          "offsetM": 0
+        },
+        "crewCount": 8
+      },
+      {
+        "id": "p-v47-voyager-reactor-isolation",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 2,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-bridge",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-reactor",
+        "typeId": "generator-fission",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "generatorLevel": 0.45,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-reactor-isolation",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-reactor-stand-off",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 5,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-reactor",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-battery",
+        "typeId": "battery-5kwh",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-reactor-stand-off",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-instrument-deck",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 10,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-battery",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-aft-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-engine",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-aft-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-engine",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-fore-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-battery",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-fore-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-battery",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-fuel-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-bridge",
+          "side": "top",
+          "offsetM": -2.5
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-fuel-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-bridge",
+          "side": "bottom",
+          "offsetM": -2.5
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-oxidizer-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-bridge",
+          "side": "top",
+          "offsetM": 2.5
+        }
+      },
+      {
+        "id": "p-v47-voyager-attitude-oxidizer-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-bridge",
+          "side": "bottom",
+          "offsetM": 2.5
+        }
+      },
+      {
+        "id": "p-v47-voyager-high-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 3,
+          "height": 14
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-reactor",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-high-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 3,
+          "height": 14
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-reactor",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-low-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 4.2,
+          "height": 7
+        },
+        "panelCount": 1,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-tank-1",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-low-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 4.2,
+          "height": 7
+        },
+        "panelCount": 1,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-tank-1",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-solar-a",
+        "typeId": "solar-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 4.8,
+          "height": 4
+        },
+        "panelCount": 2,
+        "solarMaterialId": "reference-cell",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-tank-0",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-solar-b",
+        "typeId": "solar-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 4.8,
+          "height": 4
+        },
+        "panelCount": 2,
+        "solarMaterialId": "reference-cell",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-main-tank-0",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-radio-a",
+        "typeId": "antenna-comm-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-instrument-deck",
+          "side": "top",
+          "offsetM": -3
+        }
+      },
+      {
+        "id": "p-v47-voyager-radio-b",
+        "typeId": "antenna-comm-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-instrument-deck",
+          "side": "bottom",
+          "offsetM": -3
+        }
+      },
+      {
+        "id": "p-v47-voyager-search-a",
+        "typeId": "radar-search-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-instrument-deck",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-search-b",
+        "typeId": "radar-search-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-voyager-instrument-deck",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-voyager-kkv-a",
+        "typeId": "vls-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "cellCount": 2,
+        "kkvSizeId": "small",
+        "kkvWarheadId": "kinetic",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-instrument-deck",
+          "side": "top",
+          "offsetM": 3
+        }
+      },
+      {
+        "id": "p-v47-voyager-kkv-b",
+        "typeId": "vls-small",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "cellCount": 2,
+        "kkvSizeId": "small",
+        "kkvWarheadId": "kinetic",
+        "defaultMount": {
+          "parentId": "p-v47-voyager-instrument-deck",
+          "side": "bottom",
+          "offsetM": 3
+        }
+      },
+      {
+        "id": "p-v47-voyager-tank-shell-0",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-voyager-main-tank-0",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 2,
+            "gapMm": 0
+          }
+        ]
+      },
+      {
+        "id": "p-v47-voyager-tank-shell-1",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-voyager-main-tank-1",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 2,
+            "gapMm": 0
+          }
+        ]
+      },
+      {
+        "id": "p-v47-voyager-crew-shell",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-voyager-bridge",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 3,
+            "gapMm": 0
+          }
+        ]
+      }
+    ],
+    "rootId": "p-v47-voyager-bridge"
+  },
+  {
+    "format": "orbital-flight-blueprint",
+    "version": 5,
+    "name": "玄武Ⅱ · 重装导弹战舰",
+    "defaultDesignId": "bastion",
+    "defaultRole": "capital",
+    "description": "重型核热主舰，双甲烷主罐、宽居住舱和5MWe反应堆沿主轴布置。前后两段武器甲板承载上下配对的侧向KKV箱、狙击电磁炮、近防炮和激光；大口径红外与相控阵独立安装。高温散热翼对应核电与炮械，低温散热翼服务激光和低温贮存。手动双层装甲保护主罐与乘员舱，不启用自动装甲鼓包。",
+    "defaultLayoutVersion": 1,
+    "defaultBalanceRevision": 47,
+    "parts": [
+      {
+        "id": "p-v47-bastion-main-tank-0",
+        "typeId": "tank-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 10,
+          "height": 5.2
+        },
+        "fuelId": "liquid-methane",
+        "tankMaterial": "white"
+      },
+      {
+        "id": "p-v47-bastion-main-tank-1",
+        "typeId": "tank-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 10,
+          "height": 5.2
+        },
+        "fuelId": "liquid-methane",
+        "tankMaterial": "carbon-fiber",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-tank-0",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-main-engine",
+        "typeId": "engine-ntr-ch4-heavy-5m",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-tank-0",
+          "side": "left",
+          "offsetM": 0.0027313815832831286
+        }
+      },
+      {
+        "id": "p-v47-bastion-bridge",
+        "typeId": "crew-cabin-long",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 16,
+          "height": 5.2
+        },
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-tank-1",
+          "side": "right",
+          "offsetM": 0
+        },
+        "crewCount": 24
+      },
+      {
+        "id": "p-v47-bastion-reactor-isolation",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 2,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-bridge",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-reactor",
+        "typeId": "generator-fission-500",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "generatorLevel": 0.75,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-reactor-isolation",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-reactor-stand-off",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 5,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-reactor",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-battery",
+        "typeId": "battery-5kwh",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-reactor-stand-off",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-instrument-deck",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 25,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-battery",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-aft-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-engine",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-aft-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-engine",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-fore-a",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-battery",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-fore-b",
+        "typeId": "rcs-mmh-nto-260mm",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "rcsDirectionCount": 3,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-battery",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-fuel-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-bridge",
+          "side": "top",
+          "offsetM": -4.0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-fuel-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-mmh",
+        "tankMaterial": "metal",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-bridge",
+          "side": "bottom",
+          "offsetM": -4.0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-oxidizer-a",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-bridge",
+          "side": "top",
+          "offsetM": 4.0
+        }
+      },
+      {
+        "id": "p-v47-bastion-attitude-oxidizer-b",
+        "typeId": "tank-rcs",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "fuelId": "liquid-nto",
+        "tankMaterial": "white",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-bridge",
+          "side": "bottom",
+          "offsetM": 4.0
+        }
+      },
+      {
+        "id": "p-v47-bastion-high-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 10,
+          "height": 50
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-reactor",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-high-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 10,
+          "height": 50
+        },
+        "panelCount": 2,
+        "thermalCircuit": "high",
+        "radiatorMaterialId": "nb-zr",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-reactor",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-low-loop-a",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "size": {
+          "width": 5.8,
+          "height": 52
+        },
+        "panelCount": 2,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-tank-1",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-low-loop-b",
+        "typeId": "radiator-panel",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "size": {
+          "width": 5.8,
+          "height": 52
+        },
+        "panelCount": 2,
+        "thermalCircuit": "low",
+        "radiatorMaterialId": "al-white",
+        "panelFrameMaterialId": "aluminum",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-tank-1",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-rail-a",
+        "typeId": "gun-railgun-sniper",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "ciwsAmmoCapacity": 40,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-instrument-deck",
+          "side": "top",
+          "offsetM": -8
+        }
+      },
+      {
+        "id": "p-v47-bastion-rail-b",
+        "typeId": "gun-railgun-sniper",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "ciwsAmmoCapacity": 40,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-instrument-deck",
+          "side": "bottom",
+          "offsetM": -8
+        }
+      },
+      {
+        "id": "p-v47-bastion-side-bay-a",
+        "typeId": "vls-large-side",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "cellCount": 3,
+        "kkvSizeId": "large",
+        "kkvWarheadId": "he",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-instrument-deck",
+          "side": "top",
+          "offsetM": -1
+        }
+      },
+      {
+        "id": "p-v47-bastion-side-bay-b",
+        "typeId": "vls-large-side",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "cellCount": 3,
+        "kkvSizeId": "large",
+        "kkvWarheadId": "he",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-instrument-deck",
+          "side": "bottom",
+          "offsetM": -1
+        }
+      },
+      {
+        "id": "p-v47-bastion-ciws-a",
+        "typeId": "gun-ciws-1130",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "ciwsAmmoCapacity": 1600,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-instrument-deck",
+          "side": "top",
+          "offsetM": 5
+        }
+      },
+      {
+        "id": "p-v47-bastion-ciws-b",
+        "typeId": "gun-ciws-1130",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "ciwsAmmoCapacity": 1600,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-instrument-deck",
+          "side": "bottom",
+          "offsetM": 5
+        }
+      },
+      {
+        "id": "p-v47-bastion-forward-deck",
+        "typeId": "structural-side-plate",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 1.5707963267948966,
+        "size": {
+          "width": 22,
+          "height": 0.2
+        },
+        "plateMaterialId": "M-14",
+        "defaultMount": {
+          "parentId": "p-v47-bastion-instrument-deck",
+          "side": "right",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-beam-a",
+        "typeId": "laser-side-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-forward-deck",
+          "side": "top",
+          "offsetM": -7
+        }
+      },
+      {
+        "id": "p-v47-bastion-beam-b",
+        "typeId": "laser-side-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-forward-deck",
+          "side": "bottom",
+          "offsetM": -7
+        }
+      },
+      {
+        "id": "p-v47-bastion-infrared-a",
+        "typeId": "ir-optical-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-forward-deck",
+          "side": "top",
+          "offsetM": 9
+        }
+      },
+      {
+        "id": "p-v47-bastion-infrared-b",
+        "typeId": "ir-optical-large",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-forward-deck",
+          "side": "bottom",
+          "offsetM": 9
+        }
+      },
+      {
+        "id": "p-v47-bastion-tracking-a",
+        "typeId": "radar-phased-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-forward-deck",
+          "side": "top",
+          "offsetM": 1
+        }
+      },
+      {
+        "id": "p-v47-bastion-tracking-b",
+        "typeId": "radar-phased-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-forward-deck",
+          "side": "bottom",
+          "offsetM": 1
+        }
+      },
+      {
+        "id": "p-v47-bastion-radio-a",
+        "typeId": "antenna-comm-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-tank-0",
+          "side": "top",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-radio-b",
+        "typeId": "antenna-comm-medium",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 3.141592653589793,
+        "defaultMount": {
+          "parentId": "p-v47-bastion-main-tank-0",
+          "side": "bottom",
+          "offsetM": 0
+        }
+      },
+      {
+        "id": "p-v47-bastion-tank-shell-0",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-bastion-main-tank-0",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 10,
+            "gapMm": 0
+          }
+        ]
+      },
+      {
+        "id": "p-v47-bastion-tank-shell-1",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-bastion-main-tank-1",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 10,
+            "gapMm": 0
+          }
+        ]
+      },
+      {
+        "id": "p-v47-bastion-crew-shell",
+        "typeId": "armor-frame",
+        "x": 0.0,
+        "y": 0.0,
+        "angle": 0,
+        "defaultFrameHost": "p-v47-bastion-bridge",
+        "frameVisualStyle": "ring-longeron",
+        "armor": [
+          {
+            "id": "shell",
+            "materialId": "M-14",
+            "thicknessMm": 12,
+            "gapMm": 0
+          }
+        ]
+      }
+    ],
+    "rootId": "p-v47-bastion-bridge"
+  }
+]

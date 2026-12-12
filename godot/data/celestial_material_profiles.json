@@ -1,0 +1,31 @@
+{
+  "format": "moonflight-celestial-material-profiles",
+  "version": 1,
+  "projection": "topdown_2d",
+  "sourcePolicy": {
+    "referenceDirectory": "F:/12-blender项目文件夹/GPT游戏项目/材质/星球材质",
+    "runtimeMode": "procedural_with_optional_reference_lod",
+    "sourceImagesInRuntime": false
+  },
+  "profiles": [
+    {"id":"star.g2v","kind":"star","baseColor":[1.0,0.86,0.55],"noise":{"bands":3,"strength":0.08},"emission":1.0,"atmosphere":0.0,"surfaceTexture":""},
+    {"id":"rocky.mercury","kind":"rocky","baseColor":[0.42,0.40,0.38],"noise":{"bands":5,"strength":0.22},"craterDensity":0.78,"atmosphere":0.0,"surfaceTexture":"mercury"},
+    {"id":"clouded.venus","kind":"clouded_rocky","baseColor":[0.78,0.55,0.28],"noise":{"bands":4,"strength":0.18},"cloudBands":5,"atmosphere":0.16,"atmosphereColor":[0.95,0.68,0.36],"surfaceTexture":"venus"},
+    {"id":"terrestrial.earth","kind":"terrestrial","baseColor":[0.18,0.36,0.52],"noise":{"bands":5,"strength":0.20},"oceanMask":0.42,"atmosphere":0.18,"atmosphereColor":[0.35,0.62,1.0],"surfaceTexture":"earth","nightTexture":"earth_night","cloudTexture":"earth_clouds"},
+    {"id":"rocky.moon","kind":"rocky","baseColor":[0.53,0.52,0.49],"noise":{"bands":5,"strength":0.25},"craterDensity":0.92,"atmosphere":0.0,"surfaceTexture":"moon"},
+    {"id":"rocky.mars","kind":"rocky","baseColor":[0.63,0.27,0.15],"noise":{"bands":5,"strength":0.24},"craterDensity":0.52,"dustBands":0.22,"atmosphere":0.08,"atmosphereColor":[0.96,0.38,0.20],"surfaceTexture":"mars"},
+    {"id":"gas-giant.jupiter","kind":"gas_giant","baseColor":[0.73,0.55,0.40],"noise":{"bands":7,"strength":0.32},"latitudeBands":18,"stormDensity":0.24,"atmosphere":0.10,"atmosphereColor":[0.92,0.68,0.48],"surfaceTexture":"jupiter"},
+    {"id":"gas-giant.saturn","kind":"gas_giant","baseColor":[0.72,0.63,0.46],"noise":{"bands":6,"strength":0.26},"latitudeBands":16,"stormDensity":0.12,"atmosphere":0.09,"atmosphereColor":[0.92,0.74,0.50],"surfaceTexture":"saturn","ringTexture":"saturn_rings"},
+    {"id":"ice-giant.uranus","kind":"ice_giant","baseColor":[0.42,0.68,0.72],"noise":{"bands":4,"strength":0.10},"latitudeBands":8,"atmosphere":0.14,"atmosphereColor":[0.38,0.82,0.92],"surfaceTexture":"uranus"},
+    {"id":"ice-giant.neptune","kind":"ice_giant","baseColor":[0.15,0.30,0.72],"noise":{"bands":5,"strength":0.18},"latitudeBands":10,"stormDensity":0.10,"atmosphere":0.16,"atmosphereColor":[0.25,0.46,1.0],"surfaceTexture":"neptune"},
+    {"id":"dwarf.ceres","kind":"dwarf_rocky","baseColor":[0.33,0.34,0.35],"noise":{"bands":5,"strength":0.28},"craterDensity":0.86,"atmosphere":0.0,"surfaceTexture":"ceres"},
+    {"id":"dwarf.pluto","kind":"dwarf_ice","baseColor":[0.58,0.48,0.42],"noise":{"bands":5,"strength":0.24},"iceMask":0.44,"atmosphere":0.03,"atmosphereColor":[0.70,0.52,0.42],"surfaceTexture":"pluto"},
+    {"id":"dwarf.charon","kind":"dwarf_ice","baseColor":[0.42,0.42,0.44],"noise":{"bands":4,"strength":0.24},"iceMask":0.28,"atmosphere":0.0,"surfaceTexture":"charon"},
+    {"id":"dwarf.eris","kind":"dwarf_ice","baseColor":[0.62,0.63,0.66],"noise":{"bands":4,"strength":0.15},"iceMask":0.68,"atmosphere":0.0,"surfaceTexture":"eris"},
+    {"id":"dwarf.haumea","kind":"dwarf_ice","baseColor":[0.64,0.65,0.66],"noise":{"bands":4,"strength":0.16},"iceMask":0.74,"atmosphere":0.0,"surfaceTexture":"haumea"},
+    {"id":"dwarf.makemake","kind":"dwarf_ice","baseColor":[0.57,0.42,0.33],"noise":{"bands":4,"strength":0.22},"iceMask":0.38,"atmosphere":0.0,"surfaceTexture":"makemake"},
+    {"id":"satellite.rocky","kind":"satellite_rocky","baseColor":[0.48,0.47,0.45],"noise":{"bands":5,"strength":0.28},"craterDensity":0.82,"atmosphere":0.0,"surfaceTexture":""},
+    {"id":"satellite.ice","kind":"satellite_ice","baseColor":[0.62,0.68,0.72],"noise":{"bands":5,"strength":0.22},"iceMask":0.72,"craterDensity":0.38,"atmosphere":0.0,"surfaceTexture":""},
+    {"id":"satellite.atmosphere","kind":"satellite_atmosphere","baseColor":[0.54,0.44,0.28],"noise":{"bands":5,"strength":0.20},"cloudBands":4,"atmosphere":0.10,"atmosphereColor":[0.85,0.58,0.34],"surfaceTexture":""}
+  ]
+}

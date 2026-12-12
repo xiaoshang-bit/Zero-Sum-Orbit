@@ -1,0 +1,186 @@
+{
+  "files": {
+    "ceres_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "谷神星.png"
+    },
+    "earth_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "地球.png"
+    },
+    "earth_clouds_8x.png": {
+      "alpha": 2,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "地球云层.png"
+    },
+    "earth_night_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "地球夜景.png"
+    },
+    "jupiter_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "木星.png"
+    },
+    "mars_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "火星.png"
+    },
+    "mercury_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "水星.png"
+    },
+    "moon_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "月球.png"
+    },
+    "neptune_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "海王星.png"
+    },
+    "pluto_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "冥王星.png"
+    },
+    "saturn_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "土星.png"
+    },
+    "saturn_rings_8x.png": {
+      "alpha": 2,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "土星环.png"
+    },
+    "uranus_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "天王星.png"
+    },
+    "venus_8x.png": {
+      "alpha": 1,
+      "original": [
+        16384,
+        16384
+      ],
+      "output": [
+        2048,
+        2048
+      ],
+      "saveError": 0,
+      "source": "金星.png"
+    }
+  }
+}

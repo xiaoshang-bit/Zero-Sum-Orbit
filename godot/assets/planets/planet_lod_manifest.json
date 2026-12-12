@@ -1,0 +1,281 @@
+{
+  "schema": 1,
+  "projection": "square transparent sphere render; not equirectangular",
+  "levels": [
+    2048,
+    4096,
+    8192
+  ],
+  "files": [
+    {
+      "file": "earth_8x.png",
+      "size": 2048,
+      "bytes": 4547434,
+      "sha256": "fde90fc369253430bbf8962a63ff38d33225ebda1ff4f13d5831a062501d64d7"
+    },
+    {
+      "file": "earth_4x.png",
+      "size": 4096,
+      "bytes": 17936205,
+      "sha256": "cd3ee4c38af93fe7ce6558c93e1542489bae33d4d7f6c75bd3914525e66579fc"
+    },
+    {
+      "file": "earth_2x.png",
+      "size": 8192,
+      "bytes": 58982693,
+      "sha256": "6ebeb7de8c6c0c383aa8a367dc880cf78d86fcac31c05d34ddc155be7b637a62"
+    },
+    {
+      "file": "earth_night_8x.png",
+      "size": 2048,
+      "bytes": 567845,
+      "sha256": "361992f1b7b62114f303fd0a9c6544e28d46ea4d78d25b5cf35ca266382f7653"
+    },
+    {
+      "file": "earth_night_4x.png",
+      "size": 4096,
+      "bytes": 1754016,
+      "sha256": "fcabc3d925153cba3480e37fdde1ada3fad4b2d19d5bb956621794554f050c59"
+    },
+    {
+      "file": "earth_night_2x.png",
+      "size": 8192,
+      "bytes": 6644593,
+      "sha256": "e2bd0ecfd6e273f2f7ed239aef82a9fe90a9648684bfe93b6b20240cb03fccea"
+    },
+    {
+      "file": "earth_clouds_8x.png",
+      "size": 2048,
+      "bytes": 5762878,
+      "sha256": "50b92efb915802f43789b3b08f6ec43fa0889ab1a5885fd48cc0ca32fb273130"
+    },
+    {
+      "file": "earth_clouds_4x.png",
+      "size": 4096,
+      "bytes": 24064198,
+      "sha256": "efe7d0ab685e58b06a7ee5a48d8e7c0a43f3d9664672ba1c12c273b299a04c70"
+    },
+    {
+      "file": "earth_clouds_2x.png",
+      "size": 8192,
+      "bytes": 117587706,
+      "sha256": "6d9d440357e5a4e450407e58227664b2b7b3b4f3d7acab1a53e32c64e051567d"
+    },
+    {
+      "file": "ceres_8x.png",
+      "size": 2048,
+      "bytes": 5973244,
+      "sha256": "91e6f130a1d92d87f6f0a2807bd22ad18852345f426cd7d2469b34251ecee022"
+    },
+    {
+      "file": "ceres_4x.png",
+      "size": 4096,
+      "bytes": 22777370,
+      "sha256": "87ddfb3f51ee6a6ebb11e62348ed55cd361ff50c8586909ee7cdaf39bdcdf25e"
+    },
+    {
+      "file": "ceres_2x.png",
+      "size": 8192,
+      "bytes": 58080162,
+      "sha256": "223ab873a47fc82fcb7cfbb22edf9d1f6fa142aedcd61d257f6a096557ea6585"
+    },
+    {
+      "file": "neptune_8x.png",
+      "size": 2048,
+      "bytes": 1497283,
+      "sha256": "29df9313342eda67b3de522ac72e74b710e0a3e8b59bc63666100aa8fc4daef5"
+    },
+    {
+      "file": "neptune_4x.png",
+      "size": 4096,
+      "bytes": 5485651,
+      "sha256": "770efc749b6e54cd2efb27fbc5dc41c984509cccfbbd0a807108aa4c4243dd7e"
+    },
+    {
+      "file": "neptune_2x.png",
+      "size": 8192,
+      "bytes": 25671887,
+      "sha256": "a915044feda27cbf6f4c649cdcb33114826ae9fda9c67d1f68c6a7eb18a26b92"
+    },
+    {
+      "file": "mars_8x.png",
+      "size": 2048,
+      "bytes": 4137900,
+      "sha256": "ea63f710aa0b736798c2645a840862b849b316d9a11c1409725a38708f072866"
+    },
+    {
+      "file": "mars_4x.png",
+      "size": 4096,
+      "bytes": 22852992,
+      "sha256": "8381ad2558c637bfd575361a38cb792d7442e4a6ae18a4f53432ba132d21c4d2"
+    },
+    {
+      "file": "mars_2x.png",
+      "size": 8192,
+      "bytes": 52278040,
+      "sha256": "30249c61ec9410a5722cb9aa37ab700557bf11b72b3a787708ce76533a8bf81c"
+    },
+    {
+      "file": "venus_8x.png",
+      "size": 2048,
+      "bytes": 2056309,
+      "sha256": "1f1f163ae5339b92f50fcd95d160a97d1e5da089d21642334a32171dc97fd127"
+    },
+    {
+      "file": "venus_4x.png",
+      "size": 4096,
+      "bytes": 8094565,
+      "sha256": "ab9b79d555566fc8005a8a95af92b8cc173a7ea1642af87e9bda51ea1ff3a77e"
+    },
+    {
+      "file": "venus_2x.png",
+      "size": 8192,
+      "bytes": 29162678,
+      "sha256": "538248bd7de35b1be2b4f560a0077fe8fc069a7f112447ace9f0a6ec145e3529"
+    },
+    {
+      "file": "pluto_8x.png",
+      "size": 2048,
+      "bytes": 2886808,
+      "sha256": "fcbbe189bedce4c588be99e9aade7a407d7751f5e5a5c20c09002d46e3b1df34"
+    },
+    {
+      "file": "pluto_4x.png",
+      "size": 4096,
+      "bytes": 11356818,
+      "sha256": "81d72a9f009c7aae21cd9d0162eefe1412b3f4a59cccb434713176d6081e24dd"
+    },
+    {
+      "file": "pluto_2x.png",
+      "size": 8192,
+      "bytes": 35537786,
+      "sha256": "fb05a03a75eae145da853fc8a6664c8627315c1a452281fb7d0bcec6f39f6783"
+    },
+    {
+      "file": "jupiter_8x.png",
+      "size": 2048,
+      "bytes": 3476984,
+      "sha256": "e462ce3e06117e15dd90974a5589b8e004ef99064c275e49336c3fba413140e9"
+    },
+    {
+      "file": "jupiter_4x.png",
+      "size": 4096,
+      "bytes": 20038241,
+      "sha256": "557e8a08ba017cb8a1d441ed5f233f9cbc884cbafecb46d101261eb5f7201604"
+    },
+    {
+      "file": "jupiter_2x.png",
+      "size": 8192,
+      "bytes": 39665036,
+      "sha256": "afcf3b83609a5d55687a8889ed3da152cf6769f239e55f9c8380650b72d43344"
+    },
+    {
+      "file": "mercury_8x.png",
+      "size": 2048,
+      "bytes": 4506410,
+      "sha256": "3e9360476e62b519faef7e23994fbd5deed57d50ca223483b2cc4c174c3e3668"
+    },
+    {
+      "file": "mercury_4x.png",
+      "size": 4096,
+      "bytes": 18122314,
+      "sha256": "e5921d5125248c3f8da2fcdedb035a8ab908336c0a42b5d19958566fdf803132"
+    },
+    {
+      "file": "mercury_2x.png",
+      "size": 8192,
+      "bytes": 60597250,
+      "sha256": "201487885c5dabb4a30fe3bb5b9dd57b76108de6970188bbac562a026578efcd"
+    },
+    {
+      "file": "uranus_8x.png",
+      "size": 2048,
+      "bytes": 733209,
+      "sha256": "9dc81fd69e10491bd6e8dc682c8c9becfecaf40f8b7f037e2c7513606de7e50f"
+    },
+    {
+      "file": "uranus_4x.png",
+      "size": 4096,
+      "bytes": 3901641,
+      "sha256": "bd6a8177591841987f48b028d68ce20fa2ac5cf999ac90c68f7680cf4e36c9ef"
+    },
+    {
+      "file": "uranus_2x.png",
+      "size": 8192,
+      "bytes": 23772821,
+      "sha256": "d6bcc1872ba2ef6de47ed7df118705f5dc5fa2e27053e9aea8002a4a17d77bf6"
+    },
+    {
+      "file": "saturn_8x.png",
+      "size": 2048,
+      "bytes": 1872355,
+      "sha256": "acb4035bb9212f623439b251bc24e0b0f05ee2a52fbd657d6a12d4c1bf157599"
+    },
+    {
+      "file": "saturn_4x.png",
+      "size": 4096,
+      "bytes": 8159035,
+      "sha256": "8161f850c87e81574d875fb090f5ec239d56fe12609d2ef10a9d3e4a52eb287f"
+    },
+    {
+      "file": "saturn_2x.png",
+      "size": 8192,
+      "bytes": 27315054,
+      "sha256": "b40f888457db5233b32a421ece9a8061dfb47a97b557f7f4277fdbb585aa5013"
+    },
+    {
+      "file": "saturn_rings_8x.png",
+      "size": 2048,
+      "bytes": 4111467,
+      "sha256": "406efc1d83a3436fa022688d3092f5689f33a8bea054258b40fb9a2afffb0482"
+    },
+    {
+      "file": "saturn_rings_4x.png",
+      "size": 4096,
+      "bytes": 26569350,
+      "sha256": "2b871ff5ca2917d390538fcf509d11028db1c7e2d213435ef151d57ca47d405c"
+    },
+    {
+      "file": "saturn_rings_2x.png",
+      "size": 8192,
+      "bytes": 86010978,
+      "sha256": "e54ee2850526676d03927cd24d8e50e695fd0916825d014a0f6852719cf28534"
+    },
+    {
+      "file": "moon_8x.png",
+      "size": 2048,
+      "bytes": 4395709,
+      "sha256": "5d333a7f46ce6211f31dccab547a2bb653a6aac0b968e440deaae646c44a3c55"
+    },
+    {
+      "file": "moon_4x.png",
+      "size": 4096,
+      "bytes": 18437295,
+      "sha256": "f9e7dc5bc5381056fc231acc73d4bdadeff62eee92ec55b093ecb5ef0b7c71bb"
+    },
+    {
+      "file": "moon_2x.png",
+      "size": 8192,
+      "bytes": 71384731,
+      "sha256": "a8146910b0b64f27395ac24b2e308bf58d17f8ce50f7f29bacd50b1c74b0d92c"
+    },
+    {
+      "file": "sun_8x.png",
+      "size": 2048,
+      "bytes": 3764709,
+      "sha256": "bad050d8a880c49b6ba1d62b69077ef5316f30ee8e309bde0d908fb7baccffa6"
+    },
+    {
+      "file": "sun_4x.png",
+      "size": 4096,
+      "bytes": 11478497,
+      "sha256": "e4f0c9056a89a3a4397449711cc8ce5a0eeb8fa0bf1eef207ca96995b40f3afd"
+    },
+    {
+      "file": "sun_2x.png",
+      "size": 8192,
+      "bytes": 39099549,
+      "sha256": "834ff2663901f2db89c8c94d8b092131cf0ed33f1c621559254ffbe7d849693a"
+    }
+  ]
+}
