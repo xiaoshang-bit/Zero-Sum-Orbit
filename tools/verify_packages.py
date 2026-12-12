@@ -93,4 +93,10 @@ def main():
         report['gpuValidation']['status']='passed'
     report['status']='passed';report['passed']=True;report['passedWithPlatformDiagnostics']=bool(report['platformDiagnostics']);report['sourceBuildVerified']=args.source_build;report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8');final_report.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8');print('PACKAGE_VERIFICATION_PASSED '+str(report_path),flush=True)
 
+    # Only a verified current delivery in the opted-in maintainer checkout may publish.
+    if (ROOT / ".git").is_dir():
+        from github_sync import enabled, sync, verification_path
+        if enabled() and final_report == verification_path():
+            sync()
+
 if __name__=='__main__':main()
