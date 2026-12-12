@@ -100,7 +100,7 @@ void LunarMotion::draw_accent(int64_t id) {
     const auto found=feedback.find(id);
     if(found==feedback.end()) return;
     auto* control=control_for(id);
-    if(!control) return;
+    if(!control||String(control->get_name()).begins_with("Menu_")) return;
     if(auto* button=Object::cast_to<BaseButton>(control);button && button->is_disabled()) return;
     const auto size=control->get_size();
     if(size.x<16 || size.y<10) return;
@@ -109,7 +109,7 @@ void LunarMotion::draw_accent(int64_t id) {
     if(amount<=0) return;
     const float span=std::min(46.f,(size.x-12)*.66f)*amount*(1-.24f*state.pressure);
     const Vector2 center(size.x*.5f,size.y-2.5f);
-    auto color=Color(.82f,.80f,.76f,.76f).lerp(Color(.94f,.92f,.87f,1),state.pressure);
+    auto color=Color(1.f,.69f,.31f,.88f).lerp(Color(1.f,.94f,.81f,1),state.pressure);
     color.a*=amount;
     control->draw_line(center-Vector2(span*.5f,0),center+Vector2(span*.5f,0),color,1.4f,true);
 }

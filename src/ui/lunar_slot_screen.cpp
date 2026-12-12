@@ -1,3 +1,4 @@
+#include "atomic_print.hpp"
 #include "lunar_palette.hpp"
 #include "lunar_slot_screen.hpp"
 #include "godot/app.hpp"
@@ -84,8 +85,7 @@ void build_lunar_slot_screen(MoonFlightApp& app,bool saving){
     const float w=std::min(870.f,screen_size.x-40),h=std::min(735.f,screen_size.y-50);
     auto* sky=app.make_canvas(app.screen,"menu");
     sky->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-    sky->set_self_modulate(Color(.50,.50,.50));
-    auto* pane=app.panel(app.screen,(screen_size-Vector2(w,h))*.5f,{w,h});apply_lunar_glass(pane);
+    auto* pane=app.panel(app.screen,(screen_size-Vector2(w,h))*.5f,{w,h});atomic_print::mark(pane);
     const int count=saving?slot_count:slot_count+1;
     int selected=int(app.get_meta("lunar_slot_selection",-1));
     std::vector<SlotInfo> slots;

@@ -4047,6 +4047,10 @@
     "Cold circuit · life support / electronics",
     "Холодный контур · жизнеобеспечение / электроника"
   ],
+  "作者：小尚　搭建：GPT6.1": [
+    "Author · 小尚     Build · GPT6.1",
+    "Автор · 小尚     Сборка · GPT6.1"
+  ],
   "作者 小尚 · GPT6.1": [
     "Author 小尚 · GPT6.1",
     "Автор 小尚 · GPT6.1"
@@ -5438,6 +5442,30 @@
   "KKV达到巡航速度后滑行并保留修正用推进剂。确认错过目标后估算扭转远离速度和重新接近所需 Δv，不足时自毁并产生惯性碎片；刚出仓转向不会被当作错过，核弹自毁不触发核辐射脉冲。": [
     "A KKV coasts after reaching cruise speed and reserves propellant for corrections. After a confirmed miss, it estimates the delta-v needed to cancel its receding velocity and approach again. If the remaining budget is insufficient, it self-destructs into inertial fragments. Initial post-ejection turns are not treated as a miss; self-destruction of a nuclear missile does not trigger a nuclear radiation pulse.",
     "Достигнув маршевой скорости, KKV дрейфует и сохраняет топливо для коррекций. После подтверждённого промаха оценивается запас Δv для гашения скорости удаления и повторного сближения. Если запаса недостаточно, аппарат самоуничтожается, образуя инерционные осколки. Начальный разворот после выброса не считается промахом; самоуничтожение ядерного KKV не создаёт ядерного импульса излучения."
+  ],
+  "自定义战役": [
+    "Custom campaign",
+    "Своя кампания"
+  ],
+  "选择战场、双方编队与 AI 强度。": [
+    "Choose the arena, fleets and AI level.",
+    "Выберите арену, флоты и уровень ИИ."
+  ],
+  "战役": [
+    "Story campaign",
+    "Сюжет"
+  ],
+  "剧情战役 · 筹备中": [
+    "Story campaign · Coming later",
+    "Сюжетная кампания · В разработке"
+  ],
+  "自定义编队交战 · 剧情战役筹备中": [
+    "Custom fleets available. Story coming later.",
+    "Свои флоты доступны. Сюжет в разработке."
+  ],
+  "组装飞船、规划航行或继续存档。": [
+    "Build a ship, plan a flight or load a save.",
+    "Соберите корабль, проложите курс или загрузите игру."
   ],
   "战役模式": [
     "Campaign",

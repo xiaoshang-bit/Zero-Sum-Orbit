@@ -90,7 +90,7 @@ Button* build_fleet_agent_control(MoonFlightApp* app,Control* parent){
     auto* button=flight_ui::action(app,parent,"",controlled_kkv(app)?String("flight_kkv_ai"):flight_ui::s("flight_ai_proxy:"+ship->id),{112,29},10);
     button->set_name("FlightAIProxyControl");app->set_meta("flight_ai_proxy_control",button);
     button->set_tooltip_text(app->tr_text("由玩家主动启停本船 AI 代理。切换飞船保持每艘船原有开关；需要手动操控时关闭代理，或明确选择接管手动。"));
-    auto* tasks=memnew(MenuButton);parent->add_child(tasks);tasks->set_name("FlightAITasks");tasks->set_text(app->tr_text("AI 任务"));tasks->set_custom_minimum_size({84,29});flight_ui::button_style(tasks,10);tasks->set_tooltip_text(app->tr_text("任务开关在 AI 代理启用后生效；执行节点或目标路线会自动开启代理。"));
+    auto* tasks=memnew(MenuButton);parent->add_child(tasks);tasks->set_flat(false);tasks->set_name("FlightAITasks");tasks->set_text(app->tr_text("AI 任务"));tasks->set_custom_minimum_size({84,29});flight_ui::button_style(tasks,10);tasks->set_tooltip_text(app->tr_text("任务开关在 AI 代理启用后生效；执行节点或目标路线会自动开启代理。"));
     auto* popup=tasks->get_popup();popup->add_item(app->tr_text("执行已规划节点"),1);popup->add_item(app->tr_text("自动规划至目标并执行"),2);popup->add_separator();popup->add_check_item(app->tr_text("自动战斗机动"),3);popup->add_check_item(app->tr_text("自动武器操控"),4);popup->add_check_item(app->tr_text("自主规划轨道追击"),5);
     popup->add_separator(app->tr_text("友军 AI 强度"));
     for(int i=0;i<4;++i)popup->add_radio_check_item(app->tr_text("友军 · ")+app->tr_text(ai_level_labels[size_t(i)]),20+i);
@@ -104,7 +104,14 @@ void build_fleet_agent_frame(MoonFlightApp* app,Control* parent){
     auto* frame=memnew(Panel);parent->add_child(frame);app->place(frame,{0,0},app->get_size());
     Ref<StyleBoxFlat> edge;edge.instantiate();edge->set_bg_color(Color(0,0,0,0));edge->set_border_width_all(3);edge->set_content_margin_all(0);
     frame->add_theme_stylebox_override("panel",edge);frame->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);frame->set_name("FlightPauseFrame");app->set_meta("flight_agent_frame",frame);
-    auto* badge=flight_ui::label(app,parent,"",15);badge->set_name("FlightPauseBadge");app->place(badge,{std::max(app->get_size().x*.5f-175,app->get_size().x<=1100?442.f:448.f),18},{350,26});badge->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);app->set_meta("flight_agent_badge",badge);
+    auto* badge=flight_ui::label(app,parent,"",14);
+    auto plate=flight_ui::style(Color::html(lunar_palette::panel_glass),Color::html(lunar_palette::edge),2);
+    plate->set_content_margin_all(4);
+    badge->add_theme_stylebox_override("normal",plate);
+    badge->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+    badge->set_name("FlightPauseBadge");const float width=app->get_size().x;
+    const float badge_width=std::min(350.f,std::max(100.f,width-504.f));
+    app->place(badge,{std::max((width-badge_width)*.5f,316.f),21},{badge_width,36});badge->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);app->set_meta("flight_agent_badge",badge);
     update_fleet_agent_frame(app);
 }
 void update_fleet_agent_frame(MoonFlightApp* app){
@@ -114,7 +121,7 @@ void update_fleet_agent_frame(MoonFlightApp* app){
     const Color color=paused?Color(.91f,.22f,.20f):Color(.35f,.95f,.5f);
     if(auto* frame=flight_ui::object<Panel>(app,"flight_agent_frame")){frame->set_visible(!clear_screen&&(paused||proxy));auto box=frame->get_theme_stylebox("panel");if(auto* edge=Object::cast_to<StyleBoxFlat>(box.ptr())){edge->set_border_color(color);edge->set_border_width_all(3);}}
     if(auto* badge=flight_ui::object<Label>(app,"flight_agent_badge")){
-        badge->set_visible(!clear_screen&&(paused||proxy||warp_locked));badge->add_theme_color_override("font_color",(paused||proxy)?color:Color(.95f,.72f,.24f));
+        badge->set_visible(!clear_screen&&(paused||proxy||warp_locked));badge->add_theme_color_override("font_color",paused?Color::html(lunar_palette::cream):proxy?color:Color(.95f,.72f,.24f));
         badge->set_text(app->tr_text(paused?(proxy?"已暂停 · AI 代理已启用 · 按 P 继续":"已暂停 · 按 P 或 ▶ 继续"):proxy?"AI 代理 · 本船自动控制":"高倍加速 · 操控锁定（降回 ≤10× 恢复）"));
     }
     if(auto* button=flight_ui::object<Button>(app,"flight_ai_proxy_control")){

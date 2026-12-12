@@ -86,7 +86,25 @@ Json MoonFlightApp::self_test_flight_hud(){
     for(const auto& key:get_meta_list())remove_meta(key);
     // This is a bounded logical layout fixture, not a claim about the actual
     // monitor, GPU presentation resolution or measured rendering performance.
-    set_size({1600,900});page="flight";rebuild();
+    page="flight";
+    for(Vector2 resolution:{Vector2(960,540),Vector2(1280,720),Vector2(1600,900),Vector2(1920,1080)}){
+        set_size(resolution);rebuild();
+        auto panel_rect=[&](const String& name){
+            auto* c=Object::cast_to<Control>(screen->find_child(name,true,false));
+            require(c!=nullptr,"flight instrument present: "+raw(name));
+            return c->get_global_rect();
+        };
+        const Rect2 plan=panel_rect("FlightAutoPlanning"),engine=panel_rect("FlightPropulsion");
+        const Rect2 radar=panel_rect("FlightRadarPanel");
+        require(!plan.intersects(engine)&&!plan.intersects(radar)&&!engine.intersects(radar),
+                "planning, propulsion and radar have separate areas");
+        if(auto* ir=Object::cast_to<Control>(screen->find_child("FlightInfraredPanel",true,false)))
+            require(!ir->get_global_rect().intersects(plan)&&!ir->get_global_rect().intersects(engine),
+                    "infrared does not obscure planning or engine keys");
+        require(!panel_rect("FlightTelemetry").intersects(radar),"telemetry stays clear of radar");
+    }
+    report["checks"].push_back("flight_instrument_layout_four_resolutions");
+    set_size({1600,900});rebuild();
     require(sim->controllable(*sim->player()),"the original weapons blueprint can receive flight commands");
     const auto player_id=sim->player_id;
     auto button_for=[&](const String& command){return Object::cast_to<Button>(find_hud(screen,[&](Node* node){return Object::cast_to<Button>(node)&&node->has_meta("flight_command")&&String(node->get_meta("flight_command"))==command;}));};
@@ -479,6 +497,8 @@ Json MoonFlightApp::self_test_flight_hud(){
     report["checks"].push_back("effective_telemetry_performance_and_action_feedback_visibility");
     set_size({960,540});sim->paused=true;rebuild();auto* pause_badge=Object::cast_to<Control>(screen->find_child("FlightPauseBadge",true,false));
     require(pause_badge&&button_for("flight_save_window")&&!pause_badge->get_global_rect().intersects(button_for("flight_save_window")->get_global_rect()),"compact pause badge does not overlap the top save button");
+    require(button_for("pause")&&!pause_badge->get_global_rect().intersects(button_for("pause")->get_global_rect()),
+            "compact pause badge stays clear of the resume button");
     // F2 cinematic clear-screen must keep top banners, frame, toast and telemetry hidden across HUD refreshes.
     toggle_clear_screen();show_message(u("清屏抑制测试"));update_flight_hud();update_fleet_agent_frame(this);
     auto* pause_frame=Object::cast_to<Control>(screen->find_child("FlightPauseFrame",true,false));

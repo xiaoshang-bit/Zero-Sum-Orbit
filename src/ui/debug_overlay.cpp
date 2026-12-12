@@ -1,3 +1,4 @@
+#include "atomic_print.hpp"
 #include "debug_overlay.hpp"
 #include "godot/app.hpp"
 #include "core/version.hpp"
@@ -89,9 +90,9 @@ void draw_background(MoonFlightApp* app){
     if(!app||!app->debug_overlay||!app->debug_overlay->visible)return;
     auto& state=*app->debug_overlay;auto* root=state.root;if(!root)return;
     const Vector2 size=root->get_size();
-    root->draw_rect(Rect2(Vector2(),size),Color(.018f,.027f,.035f,.92f));
-    root->draw_rect(Rect2(Vector2(),size),Color(.30f,.65f,.72f,.75f),false,1);
-    root->draw_line({0,1},{size.x,1},Color(.34f,.88f,.87f),2);
+    root->draw_rect(Rect2(Vector2(),size),lunar_palette::color("#0c1928f5"));
+    root->draw_rect(Rect2(Vector2(),size),lunar_palette::color(lunar_palette::edge),false,1);
+    atomic_print::stripe(root,{},size.x,3);
     const float width=(size.x-24)/4;
     for(int i=1;i<4;++i)root->draw_line({12+width*i-5,31},{12+width*i-5,state.graph_top-30},Color(.35f,.47f,.53f,.5f),1);
     root->draw_line({10,state.graph_top-29},{size.x-10,state.graph_top-29},Color(.30f,.47f,.52f,.6f),1);
@@ -129,12 +130,12 @@ void ensure_ui(MoonFlightApp& app,DebugOverlayState& state){
     root->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);root->set_focus_mode(Control::FOCUS_NONE);
     root->set_z_as_relative(false);root->set_z_index(4090);root->set_clip_contents(true);
     root->connect("draw",callable_mp_static(&draw_background).bind(&app));
-    state.title=make_label(app,root,"F3Title",Color(.53f,.94f,.91f));
+    state.title=make_label(app,root,"F3Title",lunar_palette::color(lunar_palette::paper));
     state.footer=make_label(app,root,"F3Footer",Color(.69f,.77f,.81f));
     const char* names[]={"FrameRendering","HardwareMemory","SimulationSystems","PlayerWorld"};
     const char* headings[]={"01  帧率与渲染  /  FRAME & RENDER","02  硬件与内存  /  HARDWARE","03  世界与模拟  /  SIMULATION","04  玩家与现场  /  PLAYER & CONTEXT"};
     for(size_t i=0;i<4;++i){
-        state.headings[i]=make_label(app,root,((std::string("F3Heading")+names[i]).c_str()),Color(.98f,.82f,.48f));
+        state.headings[i]=make_label(app,root,((std::string("F3Heading")+names[i]).c_str()),lunar_palette::color(lunar_palette::cream));
         state.columns[i]=make_label(app,root,((std::string("F3Column")+names[i]).c_str()),Color(.90f,.94f,.96f));
         state.headings[i]->set_text(gs(headings[i]));state.columns[i]->set_max_lines_visible(19);
     }

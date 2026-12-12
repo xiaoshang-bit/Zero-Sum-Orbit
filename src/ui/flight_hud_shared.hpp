@@ -42,7 +42,7 @@ inline Ref<StyleBoxFlat> style(Color fill, Color border=rim, int radius=8){
     box->set_bg_color(fill);
     box->set_border_color(border);
     box->set_border_width_all(1);
-    box->set_corner_radius_all(radius);
+    box->set_corner_radius_all(std::min(radius,2));
     box->set_content_margin_all(5);
     return box;
 }
@@ -52,10 +52,12 @@ inline void button_style(Button* button, int font=11, int radius=8){
     button->add_theme_color_override("font_hover_color",ice);
     button->add_theme_color_override("font_pressed_color",Color::html(lunar_palette::text_bright));
     button->add_theme_color_override("font_disabled_color",Color::html(lunar_palette::subdued));
-    button->add_theme_stylebox_override("normal",style(Color::html(lunar_palette::surface),rim,radius));
+    auto normal=style(Color::html(lunar_palette::surface),rim,radius);
+    normal->set_border_width(SIDE_BOTTOM,2);
+    button->add_theme_stylebox_override("normal",normal);
     button->add_theme_stylebox_override("hover",style(Color::html(lunar_palette::hover),ice,radius));
     auto active=style(Color::html(lunar_palette::selected),gold,radius);
-    active->set_border_width(SIDE_BOTTOM,2);
+    active->set_border_width(SIDE_BOTTOM,3);
     button->add_theme_stylebox_override("pressed",active);
     button->add_theme_stylebox_override("hover_pressed",active);
     button->add_theme_stylebox_override("disabled",style(Color::html(lunar_palette::disabled),Color::html(lunar_palette::edge_soft),radius));

@@ -2,8 +2,6 @@
 #include "lunar_ui.hpp"
 #include "lunar_motion.hpp"
 #include <godot_cpp/classes/button.hpp>
-#include <godot_cpp/classes/shader.hpp>
-#include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/style_box_flat.hpp>
 
 namespace godot {
@@ -14,7 +12,7 @@ Ref<StyleBoxFlat> surface(const char* fill,const char* edge,int radius,int horiz
     box->set_bg_color(Color::html(fill));
     box->set_border_color(Color::html(edge));
     box->set_border_width_all(1);
-    box->set_corner_radius_all(radius);
+    box->set_corner_radius_all(radius>3?2:radius?1:0);
     box->set_content_margin(SIDE_LEFT,horizontal);
     box->set_content_margin(SIDE_RIGHT,horizontal);
     box->set_content_margin(SIDE_TOP,vertical);
@@ -28,9 +26,21 @@ void install_lunar_ui(Control* app,const Ref<Theme>& theme) {
     const auto pressed=surface(lunar_palette::selected,lunar_palette::bone,6,9,4);
     const auto disabled=surface(lunar_palette::disabled,lunar_palette::edge_soft,6,9,4);
     const auto field=surface(lunar_palette::field,lunar_palette::edge,5,6,3);
-    const auto panel=surface("#1b1b1af2",lunar_palette::edge,10,8,6);
+    const auto panel=surface(lunar_palette::panel_glass,lunar_palette::edge,10,8,6);
     const auto focus=surface("#00000000",lunar_palette::bone,6,0,0);
     focus->set_draw_center(false);
+    focus->set_border_width_all(2);
+    focus->set_border_color(Color::html(lunar_palette::cream));
+    normal->set_border_width(SIDE_BOTTOM,3);
+    hover->set_border_width(SIDE_BOTTOM,3);
+    pressed->set_border_width(SIDE_BOTTOM,3);
+    pressed->set_border_color(Color::html(lunar_palette::cream));
+    panel->set_border_width(SIDE_TOP,2);
+    for(auto type:{"CheckBox","CheckButton","Tree","ItemList","RichTextLabel","PopupMenu","TooltipLabel","TabBar"}){
+        theme->set_color("font_color",type,Color::html(lunar_palette::text));
+        theme->set_color("font_hover_color",type,Color::html(lunar_palette::text_bright));
+        theme->set_color("font_selected_color",type,Color::html(lunar_palette::cream));
+    }
     for(auto type:{"Button","MenuButton","OptionButton"}) {
         theme->set_stylebox("normal",type,normal);
         theme->set_stylebox("hover",type,hover);
@@ -61,13 +71,23 @@ void install_lunar_ui(Control* app,const Ref<Theme>& theme) {
         theme->set_stylebox("focus",type,focus);
     }
     const auto track=surface(lunar_palette::track,lunar_palette::edge_soft,3,2,2);
-    const auto bar=surface(lunar_palette::fill,lunar_palette::bone,3,2,2);
+    const auto bar=surface(lunar_palette::fill,lunar_palette::orange,3,2,2);
     theme->set_stylebox("background","ProgressBar",track);
     theme->set_stylebox("fill","ProgressBar",bar);
     for(auto type:{"HSlider","VSlider"}) {
         theme->set_stylebox("slider",type,track);
         theme->set_stylebox("grabber_area",type,bar);
         theme->set_stylebox("grabber_area_highlight",type,surface(lunar_palette::cream,lunar_palette::bone,3,2,2));
+    }
+    const auto rail=surface(lunar_palette::field,lunar_palette::field,0,4,4);
+    const auto handle=surface(lunar_palette::edge,lunar_palette::edge,0,4,4);
+    const auto handle_hot=surface(lunar_palette::cream,lunar_palette::orange,0,4,4);
+    for(auto type:{"HScrollBar","VScrollBar"}){
+        theme->set_stylebox("scroll",type,rail);
+        theme->set_stylebox("scroll_focus",type,rail);
+        theme->set_stylebox("grabber",type,handle);
+        theme->set_stylebox("grabber_highlight",type,handle_hot);
+        theme->set_stylebox("grabber_pressed",type,handle_hot);
     }
     theme->set_stylebox("hover","PopupMenu",hover);
     theme->set_stylebox("tab_selected","TabContainer",pressed);
@@ -92,23 +112,5 @@ moonflight::Json verify_lunar_motion(Control* app) {
 void present_lunar_page(Control* app,Control* screen,const String& page,const String& section) {
     if(auto* motion=Object::cast_to<LunarMotion>(app->get_node_or_null("LunarMotion")))
         motion->present(screen,page,section);
-}
-void apply_lunar_glass(Control* panel) {
-    Ref<Shader> shader;
-    shader.instantiate();
-    shader->set_code(R"(
-shader_type canvas_item;
-render_mode unshaded;
-uniform sampler2D behind : hint_screen_texture, repeat_disable, filter_linear;
-void fragment() {
-    vec2 d=3.0*SCREEN_PIXEL_SIZE;
-    vec3 haze=0.28*texture(behind, SCREEN_UV).rgb;
-    haze+=0.18*(texture(behind,SCREEN_UV+vec2(d.x,d.y)).rgb+texture(behind,SCREEN_UV-d).rgb+
-                texture(behind,SCREEN_UV+vec2(d.x,-d.y)).rgb+texture(behind,SCREEN_UV+vec2(-d.x,d.y)).rgb);
-    float grain=fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(0.06711056,0.00583715))))-.5;
-    COLOR.rgb=mix(COLOR.rgb,haze,.36)+grain*.015+vec3(.012,.011,.009);
-})");
-    Ref<ShaderMaterial> glass; glass.instantiate();glass->set_shader(shader);
-    panel->set_material(glass);
 }
 }
