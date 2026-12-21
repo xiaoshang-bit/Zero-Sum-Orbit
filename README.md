@@ -8,7 +8,7 @@
 
 [下载 Windows x64 版](https://github.com/xiaoshang-bit/Zero-Sum-Orbit/releases/latest) · [全部版本](https://github.com/xiaoshang-bit/Zero-Sum-Orbit/releases) · [报告问题](https://github.com/xiaoshang-bit/Zero-Sum-Orbit/issues)
 
-![《零和轨道》游戏主菜单](docs/media/menu.png)
+![《零和轨道》dev122 实机主菜单，蓝色天际与随机天体背景](docs/media/menu.png?v=dev122)
 
 ## 开始游戏
 
