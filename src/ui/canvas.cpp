@@ -1,4 +1,6 @@
 #include "assembly_draw_cache.hpp"
+#include "lunar_palette.hpp"
+#include "decal_tools.hpp"
 #include "core/time_warp.hpp"
 #include "kkv_control.hpp"
 #include "kkv_visuals.hpp"
@@ -6,6 +8,8 @@
 #include "core/celestial_system.hpp"
 #include "core/ciws_munition.hpp"
 #include "flight_render_bounds.hpp"
+#include "plume_control_preview.hpp"
+#include "core/fusion_geometry.hpp"
 #include "flight_optical_scene.hpp"
 #include "flight_round_visual.hpp"
 #include "projectile_contact_fixtures.hpp"
@@ -24,7 +28,9 @@
 #include "core/catalog.hpp"
 #include "core/armor_frame.hpp"
 #include "core/assembly_placement.hpp"
+#include "core/assembly_part.hpp"
 #include "core/collision.hpp"
+#include "core/damage_effects.hpp"
 #include "core/orbit.hpp"
 #include "core/simulation.hpp"
 #include "core/editing.hpp"
@@ -37,6 +43,7 @@
 #include "designer_interaction_test.hpp"
 #include "tank_connector_geometry.hpp"
 #include "part_view.hpp"
+#include "ship_layers.hpp"
 #include "part_visual_cache.hpp"
 #include "panel_visual_roots.hpp"
 #include "compact_numbers.hpp"
@@ -53,6 +60,7 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <set>
 #include <unordered_map>
+#include <optional>
 
 using namespace moonflight;
 namespace godot {
@@ -61,6 +69,23 @@ static Color color_for(const std::string& category){
 }
 static Vector2 v2(Vec2d v){return {float(v.x),float(v.y)};}
 static String str(const std::string& s){return String::utf8(s.c_str());}
+static bool active_fusion_exhaust(const Json& jets){
+    for(const auto& jet:jets){
+        const auto fuel=jet.find("fuelId");
+        if(fuel!=jet.end()&&*fuel=="d-he3"&&number(jet,"level")>0.)return true;
+    }
+    return false;
+}
+static double fusion_exhaust_reach(const Catalog& catalog){
+    // The active-jet snapshot identifies the mixture, not the model. Bound
+    // every variant by the widest outlet without walking a vessel's parts.
+    double diameter=0.;
+    for(const auto* type:{"engine-daedalus-bronto","engine-daedalus-titan","engine-z-pinch"}){
+        auto spec=catalog.parts.find(type);
+        if(spec!=catalog.parts.end())diameter=std::max(diameter,2.*fusion_outlet_radius(*spec));
+    }
+    return 7.5*diameter;
+}
 static bool material_resolved(const Json& definition,double scale,bool selected=false){
     double width=number(definition,"width"),height=number(definition,"height");
     // A long structural sliver may span several pixels along its length while
@@ -68,6 +93,73 @@ static bool material_resolved(const Json& definition,double scale,bool selected=
     // that distance; detailed material and lighting return on zoom/selection.
     return width>0&&height>0&&std::max(width,height)*scale>=4&&(selected||std::min(width,height)*scale>=1);
 }
+// Screen-space broad phase for the interior/debris/exterior ordering. Only
+// built if a visible ship has cladding. No collision mesh, source artwork,
+// or rotated shard polygons are needed. Draw submission still does all the
+// ordinary exact visibility and clipping tests in draw_damage_debris().
+struct FlightDebrisCoverage {
+    struct Extent {Vector2 at;double radius;};
+    std::vector<Extent> visible;
+    bool unbounded=false;
+
+    FlightDebrisCoverage(const Simulation& sim,const FlightOpticalScene& optical,
+                         Vector2 origin,Vector2 viewport,Vec2d eye,double scale,const Json& preferences){
+        const bool fx=flag(preferences,"showEffects",true);
+        const bool particles=fx&&flag(preferences,"showParticles",true);
+        const bool chips=particles&&flag(preferences,"fragmentVariation",true);
+        auto project=[&](Vec2d q){
+            return origin+Vector2(float((q.x-eye.x)*1000*scale),float(-(q.y-eye.y)*1000*scale));
+        };
+        auto onscreen=[&](Vector2 at,double padding){
+            return at.x>=-padding&&at.y>=-padding&&at.x<=viewport.x+padding&&at.y<=viewport.y+padding;
+        };
+        for(const auto& piece:sim.debris){
+            const auto stored=piece.find("s");
+            const auto& state=stored==piece.end()?piece:*stored;
+            const Vec2d pos{number(state,"x"),number(state,"y")};
+            // An expanding cloud has its own ballistic centre and is drawn
+            // even when the source shard itself is outside the viewport.
+            if(particles)if(auto cloud=piece.find("cppDestructionCloud");cloud!=piece.end()&&cloud->contains("birthState")){
+                const double age=sim.time-number(cloud->at("birthState"),"t");
+                if(age>=0.&&age<number(*cloud,"lifetimeS")){
+                    const auto s=destruction_cloud_state(*cloud,sim.time);
+                    const auto centre=project({s.x,s.y});
+                    const double radius=(number(*cloud,"initialRadiusM")+age*number(*cloud,"expansionMS"))*scale+162.;
+                    if(onscreen(centre,radius)&&optical.visible_fragment(piece,pos))visible.push_back({centre,radius});
+                }
+            }
+            const auto at=project(pos);
+            if(flag(piece,"destroyed")){
+                // Impact ejecta can travel away from either surface. Keep
+                // the old order for the short life of any visible burst.
+                const auto sites=piece.find("cppImpactSites");
+                if(particles&&number(piece,"age")<=1.8&&sites!=piece.end()&&!sites->empty()&&
+                   onscreen(at,181.)&&optical.visible_fragment(piece,pos)){unbounded=true;return;}
+                continue;
+            }
+            const double pixels=number(piece,"fragmentRadiusM")*scale;
+            if(!onscreen(at,pixels+13.)||!optical.visible_fragment(piece,pos))continue;
+            // Old intact debris has no saved fragment radius.
+            if(!flag(piece,"cppFragment")){unbounded=true;return;}
+            double reach=pixels+3.; // Includes AA and subpixel dots.
+            if(pixels>=2.){
+                if(fx)reach=std::max(reach,48.); // Hot fragment glow.
+                // The fracture burst travels at most 9.15 m/s for .65 s,
+                // plus the chip's own radius. Keep this in world units.
+                if(chips&&number(piece,"age",99.)<.75)reach+=7.*scale;
+            }
+            visible.push_back({at,reach});
+        }
+    }
+    bool overlaps(Vec2d center,double hull_px)const{
+        if(unbounded)return true;
+        for(const auto& piece:visible){
+            const double pad=hull_px+piece.radius+10.;
+            if(std::abs(piece.at.x-center.x)<=pad&&std::abs(piece.at.y-center.y)<=pad)return true;
+        }
+        return false;
+    }
+};
 static void draw_background_stars(MoonFlightCanvas* view,Vector2 size){
     if(view->background_star_mesh.is_null()||view->background_star_size!=size){
         constexpr int count=150,segments=64,vertices_per_star=segments+2;
@@ -165,7 +257,7 @@ static void draw_small_hull(MoonFlightCanvas* view,const Catalog& catalog,const 
     append(fill.r);append(fill.g);append(fill.b);append(fill.a);
     for(const auto* field:{"gunAimAngle","infraredAimAngle","laserAimAngle"})append(int64_t(std::llround(number(part,field)*36./PI)));
     for(const auto* field:{"mirrored","cppFragment","tankFrame","crewFrame"})append(flag(part,field));
-    for(const auto* field:{"fragmentPolygon","tankShell","tankShellSupport","cppFragmentClip","frameNodes","frameLegacyProfile","frameBeamM","frameTaperProfile","frameBraceProfile","frameDamage","frameTornLeft","frameTornRight"}){auto value=part.find(field);std::string encoded=value==part.end()?std::string():value->dump();append(encoded.size());key+=encoded;}
+    for(const auto* field:{"fragmentPolygon","tankShell","tankShellSupport","cppFragmentClip","frameNodes","frameLegacyProfile","frameBeamM","frameTaperProfile","frameBraceProfile","frameDamage","cppArmorWreck","cppFrameOpenings","frameTornLeft","frameTornRight"}){auto value=part.find(field);std::string encoded=value==part.end()?std::string():value->dump();append(encoded.size());key+=encoded;}
     auto cached=view->silhouette_cache.find(key);
     if(cached==view->silhouette_cache.end()){
         view->effect_counts["smallHullCacheMisses"]=number(view->effect_counts,"smallHullCacheMisses")+1;
@@ -228,7 +320,15 @@ void MoonFlightCanvas::_draw(){
         if(projectile_canvas_item.is_valid())server->canvas_item_clear(projectile_canvas_item);
         if(tactical_overlay_item.is_valid())server->canvas_item_clear(tactical_overlay_item);
     }
-    if(!app)return;if(render_target){render_target->queue_redraw();return;}auto key=std::string(context.utf8().get_data());
+    if(!app)return;
+    if(context=="flight"){
+        if(auto* markers=Object::cast_to<MoonFlightCanvas>(get_node_or_null("MapNavigation"))){
+            const bool show=app->map_view&&app->sim&&app->sim->controlled_kkv_id.empty();
+            markers->set_visible(show);
+            if(show)markers->queue_redraw();
+        }
+    }
+    if(render_target){render_target->queue_redraw();return;}auto key=std::string(context.utf8().get_data());
     app->probe_phase("draw:"+key);
     app->canvas_draw_counts[key]=number(app->canvas_draw_counts,key)+1;
     if(first_draw){app->probe_event("first_draw_begin",{{"context",key}});app->record_runtime_health("draw-begin:"+context);}
@@ -241,7 +341,7 @@ void MoonFlightCanvas::_draw(){
 }
 void MoonFlightCanvas::_gui_input(const Ref<InputEvent>& e){if(app)app->canvas_input(this,context,e);}
 
-void MoonFlightApp::draw_ship(MoonFlightCanvas* view,const Json& parts,Vector2 center,double scale,double angle,bool show_selection,const State* lighting_state,const Vec2d* precise_center){
+void MoonFlightApp::draw_ship(MoonFlightCanvas* view,const Json& parts,Vector2 center,double scale,double angle,bool show_selection,const State* lighting_state,const Vec2d* precise_center,ShipPass pass){
     const Vec2d exact_center=precise_center?*precise_center:Vec2d{center.x,center.y};
     const bool profile=(sim&&flag(sim->settings,"profileCombatSystems"))||(view->context=="assembly"&&has_meta("blueprint_performance")&&flag(preferences,"profileBlueprintStages"));std::array<double,4> timings{};std::map<std::string,double> detail_types;
     auto stamp=[&](){return profile?Time::get_singleton()->get_ticks_usec():uint64_t(0);};auto started=stamp();
@@ -250,19 +350,35 @@ void MoonFlightApp::draw_ship(MoonFlightCanvas* view,const Json& parts,Vector2 c
     if(view->context.begins_with("assembly")||view->context=="blueprint_preview")lighting_state=nullptr;
     // Subpixel hulls use their silhouette only. None of those surfaces consumes
     // the shadow geometry, so avoid rebuilding unused occluders for every shard.
+    // Only reuse an interior from this flight draw while that exact ship's
+    // lighting is still bound. Drawing another ship replaces the binding.
+    const bool reuse_lighting=pass==ShipPass::Exterior&&view->context=="flight"&&lighting_state&&
+        view->lighting_parts==&parts&&view->lighting_state.t==lighting_state->t;
+    const bool shadows=lighting_state&&!reuse_lighting&&
+        (view->context=="laboratory_scene"?bool(get_meta("lab_shadows",true)):flag(preferences,"showShadows",true));
     bool material_visible=false;
-    if(lighting_state)for(const auto& part:parts)if(!flag(part,"destroyed")&&flag(part,"attached",true)){const auto& d=catalog->definition(part);bool selected=(show_selection||view->context=="flight")&&part_view_selected(*this,view,part);if(material_resolved(d,scale,selected)){material_visible=true;break;}}
+    if(shadows)for(const auto& part:parts)if(!flag(part,"destroyed")&&flag(part,"attached",true)){const auto& d=catalog->definition(part);bool selected=(show_selection||view->context=="flight")&&part_view_selected(*this,view,part);if(material_resolved(d,scale,selected)){material_visible=true;break;}}
     if(replay_assembly_meshes(*this,view,parts,exact_center,scale,angle,show_selection))return;
     begin_assembly_mesh_capture(*this,view,parts,exact_center,scale,angle,show_selection);AssemblyMeshCaptureGuard capture_guard{view};
-    prepare_ship_lighting(view,parts,lighting_state,material_visible);
+    if(!reuse_lighting)prepare_ship_lighting(view,parts,lighting_state,material_visible);
     if(profile)timings[0]=(stamp()-started)/1000.;
     // A cutaway exposes the near half of its shell. Draw the dark far half
     // behind all enclosed hardware, then draw the open steel/front edges last.
-    for(const auto& part:parts)if(is_armor_frame(part)&&part_view_cutaway(*this,view,part))draw_part_detail(view,part,center,scale,angle,true,&exact_center);
-    std::vector<const Json*> draw_order;draw_order.reserve(parts.size());for(const auto& part:parts)if(!is_armor_frame(part))draw_order.push_back(&part);for(const auto& part:parts)if(is_armor_frame(part))draw_order.push_back(&part);
+    if(pass!=ShipPass::Exterior)for(const auto& part:parts)if(is_armor_frame(part)&&part_view_cutaway(*this,view,part))draw_part_detail(view,part,center,scale,angle,true,&exact_center);
+    const ShipLayers layers(parts);
     std::vector<PackedVector2Array> selection_outlines;size_t selected_rcs_parts=0,selected_rcs_rings=0,drawn_parts=0,culled_parts=0;
-    for(auto* part_pointer:draw_order){const auto& part=*part_pointer;
-        if(flag(part,"destroyed")||!flag(part,"attached",true))continue;
+    for(auto* part_pointer:layers.front){const auto& part=*part_pointer;
+        if(pass!=ShipPass::All){
+            const bool exterior=is_armor_frame(part)||is_truss(part);
+            if(exterior!=(pass==ShipPass::Exterior))continue;
+        }
+        if(!flag(part,"attached",true))continue;
+        if(flag(part,"cppArmorWreck")){
+            draw_part_detail(view,part,center,scale,angle,false,&exact_center);
+            view->effect_counts["fixedArmorWrecks"]=number(view->effect_counts,"fixedArmorWrecks")+1;
+            continue;
+        }
+        if(flag(part,"destroyed"))continue;
         const auto& definition=view->context=="assembly"?readonly_visual_definition(*catalog,part):catalog->definition(part);std::string category=text(definition,"category");Color fill=color_for(category);
         const auto part_offset=rotate({number(part,"x"),number(part,"y")},angle);if(!part_viewport_visible(exact_center+Vec2d{part_offset.x*scale,-part_offset.y*scale},view->get_size(),definition,scale)){++culled_parts;continue;}++drawn_parts;
         double health=number(part,"health",number(definition,"hp",100))/std::max(1.,number(definition,"hp",100));fill=fill.darkened(float(std::clamp(1-health,0.,.8)));
@@ -316,22 +432,27 @@ void MoonFlightApp::draw_ship(MoonFlightCanvas* view,const Json& parts,Vector2 c
         if(profile)timings[3]+=(stamp()-started)/1000.;
     }
     view->effect_counts["drawnParts"]=number(view->effect_counts,"drawnParts")+drawn_parts;view->effect_counts["culledParts"]=number(view->effect_counts,"culledParts")+culled_parts;
-    draw_collision_overlay(*this,view,parts,exact_center,scale,angle);
+    if(pass!=ShipPass::Interior)draw_collision_overlay(*this,view,parts,exact_center,scale,angle);
     // Highlight every selected part at the same final layer. Later hardware
     // and outer armour must not paint over an earlier part's gold contour.
     for(const auto& outline:selection_outlines)view->draw_polyline(outline,Color(1,.82,.4),2.5f,true);
     view->effect_counts["selectedOutlineRings"]=number(view->effect_counts,"selectedOutlineRings")+selection_outlines.size();
     view->effect_counts["rcsSelectedParts"]=number(view->effect_counts,"rcsSelectedParts")+selected_rcs_parts;
     view->effect_counts["rcsSelectedOutlineRings"]=number(view->effect_counts,"rcsSelectedOutlineRings")+selected_rcs_rings;
-    if(view->context=="flight")draw_blueprint_sectors(*this,view,parts,center,scale,angle);
+    if(pass!=ShipPass::Interior&&view->context=="flight")draw_blueprint_sectors(*this,view,parts,center,scale,angle);
     finish_assembly_mesh_capture(view);
     if(profile){size_t index=0;for(auto name:{"drawLightingMs","drawDetailMs","drawSilhouetteMs","drawContourMs"})view->effect_counts[name]=number(view->effect_counts,name)+timings[index++];if(view->context=="assembly")view->effect_counts["detailByTypeMs"]=detail_types;}
 }
 void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
+    if(context=="map_navigation"){
+        RenderingServer::get_singleton()->canvas_item_set_draw_index(view->get_canvas_item(),200);
+        draw_navigation_overlay(view);
+        return;
+    }
     if(draw_reference_plume_fixture(*this,view,context))return;
     if(context=="assembly_drag"){
         if(!assembly_palette_type.is_empty()&&(assembly_palette_pointer-assembly_palette_press).length()>=4&&catalog->parts.contains(std::string(assembly_palette_type.utf8().get_data()))){
-            auto p=catalog->default_part(std::string(assembly_palette_type.utf8().get_data()),"p-drag");const auto offset=assembly_part_center(*catalog,p);p["x"]=-offset.x;p["y"]=-offset.y;Vector2 origin=assembly_palette_pointer-view->get_global_position();Json preview;
+            auto p=make_assembly_part(*catalog,assembly_palette_type.utf8().get_data(),"p-drag");const auto offset=assembly_part_center(*catalog,p);p["x"]=-offset.x;p["y"]=-offset.y;Vector2 origin=assembly_palette_pointer-view->get_global_position();Json preview;
             if(canvas&&canvas->get_global_rect().has_point(assembly_palette_pointer)){
                 auto center=canvas->get_size()*.5+v2(design_pan);auto local=assembly_palette_pointer-canvas->get_global_position()-center;p["x"]=local.x/design_scale-offset.x;p["y"]=-local.y/design_scale-offset.y;bool fitted=false;
                 if(is_armor_frame(p)){auto host=armor_frame_drop_host(*catalog,editor->blueprint["parts"],{local.x/design_scale,-local.y/design_scale});for(const auto& target:editor->blueprint["parts"])if(text(target,"id")==host){fit_armor_frame(*catalog,p,target);fitted=true;break;}}
@@ -354,7 +475,10 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         Json thumbnail_parts;
         const Json& parts=context=="blueprint_preview"?view->blueprint_preview_parts:thumbnail_parts;
         if(context=="blueprint_preview"){
-            const Color grid(.55,.54,.51,.15),axis(.72,.70,.66,.30);
+            const bool blueprint=lunar_palette::second_sun();
+            if(blueprint)view->draw_rect(Rect2({0,0},size),Color::html("#254e62"));
+            const Color grid=blueprint?Color::html("#0b3041"):Color(.55,.54,.51,.15);
+            const Color axis=blueprint?Color::html("#638698"):Color(.72,.70,.66,.30);
             for(float x=std::fmod(center.x,32.f);x<size.x;x+=32)view->draw_line({x,0},{x,size.y},grid);
             for(float y=std::fmod(center.y,32.f);y<size.y;y+=32)view->draw_line({0,y},{size.x,y},grid);
             view->draw_line({center.x,0},{center.x,size.y},axis);view->draw_line({0,center.y},{size.x,center.y},axis);
@@ -363,7 +487,7 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         else{
             String type=context=="assembly_thumbnail"?String(view->get_meta("assembly_preview_type",String())):String(get_meta("assembly_preview_type",String()));String id=context=="assembly_part_preview"?String(get_meta("assembly_preview_part_id",String())):String();
             Json part;for(const auto& candidate:editor->blueprint["parts"])if(str(text(candidate,"id"))==id&&!id.is_empty()){part=candidate;break;}
-            if(part.is_null()&&!type.is_empty()&&catalog->parts.contains(type.utf8().get_data()))part=catalog->default_part(type.utf8().get_data(),"p-preview");
+            if(part.is_null()&&!type.is_empty()&&catalog->parts.contains(type.utf8().get_data()))part=make_assembly_part(*catalog,type.utf8().get_data(),"p-preview");
             if(part.is_null())return;part["x"]=0;part["y"]=0;thumbnail_parts=Json::array({std::move(part)});
         }
         double left=1e100,right=-1e100,low=1e100,high=-1e100;for(const auto& part:parts)for(const auto& ring:part_extent_hull(*catalog,part))for(auto p:ring){left=std::min(left,p.x);right=std::max(right,p.x);low=std::min(low,p.y);high=std::max(high,p.y);}
@@ -372,7 +496,8 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         Vector2 origin=center+Vector2(float(-(left+right)*.5*scale),float((low+high)*.5*scale));draw_ship(view,parts,origin,scale,0,false);return;
     }
     if(context=="navball"){if(sim->player()){view->draw_circle(center,54,Color(.12,.13,.15));view->draw_arc(center,54,0,float(2*PI),64,Color(.6,.6,.6),1.5,true);view->draw_line(center-Vector2(48,0),center+Vector2(48,0),Color(.35,.35,.35),1);view->draw_line(center-Vector2(0,48),center+Vector2(0,48),Color(.35,.35,.35),1);double a=controlled_vehicle_state(this).theta;view->draw_line(center,center+Vector2(float(std::cos(a)*44),float(-std::sin(a)*44)),Color(.9,.9,.9),3,true);view->draw_string(ui_font,{10,139},str("姿态球"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(.7,.7,.7));}return;}
-    view->draw_rect(Rect2({0,0},size),context=="assembly"?Color::html("#191919"):Color(.015,.018,.025));
+    const bool blue_stage=context=="assembly"&&lunar_palette::second_sun();
+    view->draw_rect(Rect2({0,0},size),context=="assembly"?Color::html(blue_stage?"#254e62":"#191919"):Color(.015,.018,.025));
     if(context=="menu"||context=="flight"){
         draw_background_stars(view,size);
     }
@@ -382,22 +507,25 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         for(int grow=0;grow<32&&step<8;++grow)step*=2;step=std::max(step,8.f);
         const float start_x=std::fmod(origin.x,step),start_y=std::fmod(origin.y,step);
         const int columns=std::clamp(int(std::ceil((size.x-start_x)/step)),0,2048),rows=std::clamp(int(std::ceil((size.y-start_y)/step)),0,2048);
-        for(int i=0;i<columns;++i){float x=start_x+i*step;view->draw_line({x,0},{x,size.y},Color(.12,.13,.14),1);}
-        for(int i=0;i<rows;++i){float y=start_y+i*step;view->draw_line({0,y},{size.x,y},Color(.12,.13,.14),1);}
-        view->draw_line({0,origin.y},{size.x,origin.y},Color(.23,.26,.28),1);view->draw_line({origin.x,0},{origin.x,size.y},Color(.23,.26,.28),1);
+        const Color grid=blue_stage?Color::html("#0b3041"):Color(.12,.13,.14);
+        const Color axis=blue_stage?Color::html("#638698"):Color(.23,.26,.28);
+        for(int i=0;i<columns;++i){float x=start_x+i*step;view->draw_line({x,0},{x,size.y},grid,1);}
+        for(int i=0;i<rows;++i){float y=start_y+i*step;view->draw_line({0,y},{size.x,y},grid,1);}
+        view->draw_line({0,origin.y},{size.x,origin.y},axis,1);view->draw_line({origin.x,0},{origin.x,size.y},axis,1);
         if(context=="assembly"){
             struct AssemblyDrawTimer{MoonFlightApp* app;uint64_t begin;~AssemblyDrawTimer(){double ms=(Time::get_singleton()->get_ticks_usec()-begin)/1000.;app->set_meta("assembly_last_draw_preparation_ms",ms);if(!app->has_meta("assembly_first_draw_preparation_ms"))app->set_meta("assembly_first_draw_preparation_ms",ms);}} assembly_timer{this,Time::get_singleton()->get_ticks_usec()};
             const bool profile_prepare=has_meta("blueprint_performance");auto prepare_tick=[&]{return profile_prepare?Time::get_singleton()->get_ticks_usec():uint64_t(0);};auto definitions_started=prepare_tick();
             auto definition_proof=readonly_visual_definitions().prepare_immutable_draw(*catalog,editor->blueprint["parts"]);auto roots_started=prepare_tick();
             panel_visual_roots().prepare(*catalog,editor->blueprint["parts"]);auto roots_finished=prepare_tick();
             const Vec2d exact_origin{double(size.x)*.5+design_pan.x,double(size.y)*.5+design_pan.y};view->effect_counts=Json::object();if(profile_prepare){view->effect_counts["prepareDefinitionsMs"]=(roots_started-definitions_started)/1000.;view->effect_counts["preparePanelRootsMs"]=(roots_finished-roots_started)/1000.;view->effect_counts["drawScalePixelsPerM"]=scale;}draw_ship(view,editor->blueprint["parts"],origin,scale,0,true,nullptr,&exact_origin);if(!bool(get_meta("assembly_external_view",false)))draw_blueprint_sectors(*this,view,editor->blueprint["parts"],origin,scale,0);draw_assembly_workspace_overlay(this,view);
+            draw_decal_tools(this,view,exact_origin);
             auto com_started=prepare_tick();if(!bool(get_meta("assembly_external_view",false))){const auto com=readonly_visual_definitions().center_of_mass();Vector2 cp=origin+Vector2(float(com.x*scale),float(-com.y*scale));view->draw_circle(cp,5,Color(.9,.75,.25));view->draw_line(cp-Vector2(9,0),cp+Vector2(9,0),Color(.9,.75,.25),1);view->draw_line(cp-Vector2(0,9),cp+Vector2(0,9),Color(.9,.75,.25),1);}if(profile_prepare)view->effect_counts["prepareComMs"]=(prepare_tick()-com_started)/1000.;
         }else if(designer){
             auto& project=designer->project;auto shapes=project.value("shapes",Json::array());
             for(auto& shape:shapes){auto rings=shape_rings(shape);for(auto& ring:rings){if(!ring.is_array()||ring.size()<3)continue;PackedVector2Array poly;for(auto& p:ring){double x=p.is_array()?p[0].get<double>():number(p,"x"),y=p.is_array()?p[1].get<double>():number(p,"y");poly.push_back(origin+Vector2(float(x*scale),float(y*scale)));}poly.push_back(poly[0]);view->draw_polyline(poly,Color(.88,.88,.9),1.5,true);}}
             auto mounts=project.value("mounts",Json::array());for(auto& m:mounts){auto p=origin+Vector2(float(number(m,"x")*scale),float(number(m,"y")*scale));view->draw_circle(p,5,Color(.4,.8,.55));}
         }
-        if(context=="assembly"){double wanted=100/std::max(.000001,scale),order=std::pow(10.,std::floor(std::log10(wanted))),fraction=wanted/order;double meters=order*(fraction>=5?5:fraction>=2?2:1);float pixels=float(meters*scale);Vector2 at(12,size.y-20);Color ink(.72,.75,.78);view->draw_line(at,at+Vector2(pixels,0),ink,2,true);view->draw_line(at-Vector2(0,4),at+Vector2(0,4),ink,1,true);view->draw_line(at+Vector2(pixels,-4),at+Vector2(pixels,4),ink,1,true);String length=str(compact_number(meters>=1000?meters/1000:meters,meters>=1?0:meters>=.1?1:meters>=.01?2:3))+(meters>=1000?" km":" m");view->draw_string(ui_font,at+Vector2(pixels+8,4),length,HORIZONTAL_ALIGNMENT_LEFT,-1,12,ink);view->effect_counts["assemblyScaleMeters"]=meters;view->effect_counts["assemblyScalePixels"]=pixels;}else view->draw_string(ui_font,{12,size.y-12},"1 m / "+String::num_real(scale)+" px",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(.6,.6,.6));return;
+        if(context=="assembly"){double wanted=100/std::max(.000001,scale),order=std::pow(10.,std::floor(std::log10(wanted))),fraction=wanted/order;double meters=order*(fraction>=5?5:fraction>=2?2:1);float pixels=float(meters*scale);Vector2 at(12,size.y-20);const Color ink=blue_stage?Color::html("#e5f0f2"):Color(.72,.75,.78);view->draw_line(at,at+Vector2(pixels,0),ink,2,true);view->draw_line(at-Vector2(0,4),at+Vector2(0,4),ink,1,true);view->draw_line(at+Vector2(pixels,-4),at+Vector2(pixels,4),ink,1,true);String length=str(compact_number(meters>=1000?meters/1000:meters,meters>=1?0:meters>=.1?1:meters>=.01?2:3))+(meters>=1000?" km":" m");view->draw_string(ui_font,at+Vector2(pixels+8,4),length,HORIZONTAL_ALIGNMENT_LEFT,-1,12,ink);view->effect_counts["assemblyScaleMeters"]=meters;view->effect_counts["assemblyScalePixels"]=pixels;}else view->draw_string(ui_font,{12,size.y-12},"1 m / "+String::num_real(scale)+" px",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(.6,.6,.6));return;
     }
     if(context=="lab"){
         float thickness=float(std::clamp(number(lab_parameters,"thicknessMm",10)*2.,8.,180.));view->draw_rect(Rect2({center.x-thickness/2,25},{thickness,size.y-50}),Color(.5,.53,.56));view->draw_line({40,center.y},{center.x-thickness/2-12,center.y},Color(.9,.57,.25),3,true);view->draw_circle({center.x-thickness/2-14,center.y},8,Color(.85,.5,.2));view->draw_string(ui_font,{24,size.y-14},str("真空 / 独立试验 / 不推进飞行世界"),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(.7,.7,.7));return;
@@ -437,7 +565,7 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
             }else{++continuous_curves;if(self){observed_continuous=true;trace.second.observe(curve,sim->time,scale);}}
             const auto style=map_orbit_contact_style(*sim,current,active_target,selected_kkv_key,picked_key);
             const bool designated=style.designated,kkv_highlighted=style.highlighted;
-            const auto ink=style.ink;
+            const auto ink=self&&!sim->nodes.empty()?Color(.23f,.56f,.98f,.94f):style.ink;
             if(friendly)friendly_styles.push_back({{"key",key},{"highlighted",style.highlighted},{"alpha",ink.a}});
             PackedVector2Array line;PackedColorArray colors;const OrbitDirectionGradient gradient(source,sim->time);
             const celestial_map::Projection orbit_camera{base,size.x,size.y,span_km};
@@ -534,7 +662,7 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
             for(bool apo:{false,true}){if(apo&&!apsides.has_apoapsis)continue;const auto location=apo?apsides.apoapsis:apsides.periapsis;auto at=project(location.x,location.y);if(at.x<0||at.x>size.x||at.y<0||at.y>size.y)continue;view->draw_circle(at,4,Color(.35,.95,.5));view->draw_string(ui_font,at+Vector2(7,-5),apo?"AP":"PE",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(.55,.92,.64));}
         }
         set_meta("orbit_display_stats",str(Json{{"continuousCurves",continuous_curves},{"fallbackCurves",fallback_curves},{"observedContinuous",observed_continuous},{"apsidesResolved",apsides.resolved},{"eccentricity",apsides.eccentricity},{"radialSpanPixels",apsides.radial_span_pixels},{"drawFrames",trace.second.draw_frames},{"advancingFrames",trace.second.advancing_frames},{"changedFrames",trace.second.changed_frames},{"plateauFrames",trace.second.plateau_frames},{"maximumPlateauRun",trace.second.maximum_plateau_run},{"maximumStepPixels",trace.second.maximum_step_pixels},{"epoch",sim->time}}.dump()));
-        if(sim->controlled_kkv_id.empty())draw_navigation_overlay(view);
+
     }else{
         view->effect_particle_count=0;view->effect_meshes.clear();view->effect_counts=Json::object();Vec2d base={observed.x+camera.x/1000,observed.y+camera.y/1000};Vector2 origin=center+hit_shake_offset;double scale=ship_scale;
         // Definitions are pinned below, after fleet and viewport culling.
@@ -545,13 +673,75 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         auto stamp=[](){return Time::get_singleton()->get_ticks_usec();};
         auto timed=[&](int index,uint64_t begin){draw_stages[index]+=(stamp()-begin)/1000.;};
         FlightOpticalScene optical(*sim,*player,{observed.x,observed.y});
+        const bool exhaust_enabled=flag(preferences,"showEffects",true);
+        double fusion_reach=-1.;
+        // Compose all visible interiors first. Physical debris is submitted once
+        // in world space, then the actual perforated skins and trusses occlude
+        // it pixel by pixel, including pieces crossing a torn edge.
+        struct Exterior {const Ship* ship;Vector2 origin;Vec2d precise;};
+        std::vector<Exterior> exteriors;
+        std::optional<FlightDebrisCoverage> coverage;
         for(auto& ship:sim->ships){
             Vector2 p=project(ship.state.x,ship.state.y);
-            if(!flight_hull_visible(p,size,number(ship.stats,"radius",10),scale)||!optical.visible_hull(ship))continue;
+            const double radius=number(ship.stats,"radius",10);
+            const bool hull_in_view=flight_hull_visible(p,size,radius,scale);
+            if(!hull_in_view){
+                if(!exhaust_enabled)continue;
+                const auto jets=ship.runtime.find("lastEngineJets");
+                const bool burning=jets!=ship.runtime.end()&&active_fusion_exhaust(*jets);
+                const bool preview_needed=!burning&&sim->paused&&(&ship==player)&&sim->engine_latched&&sim->throttle>0.;
+                if(!burning&&!preview_needed)continue;
+                if(fusion_reach<0.)fusion_reach=fusion_exhaust_reach(*catalog);
+                if(!flight_hull_visible(p,size,1.15*(radius+fusion_reach),scale))continue;
+                // A manual ignition while paused can precede the first
+                // integrated jet. Only the local pilot has a live preview.
+                if(preview_needed){
+                    const auto preview=paused_main_exhaust_preview(*this,ship);
+                    if(!preview||!active_fusion_exhaust(*preview))continue;
+                }
+            }
+            if(!optical.visible_hull(ship))continue;
+            auto cm=ship.stats.value("com",Json::object());auto offset=rotate({number(cm,"x"),number(cm,"y")},ship.state.theta);const Vec2d exact_origin{double(origin.x)+(((ship.state.x-observed.x)*1000-camera.x)-offset.x)*scale,double(origin.y)-(((ship.state.y-observed.y)*1000-camera.y)-offset.y)*scale};Vector2 drawing_origin(float(exact_origin.x),float(exact_origin.y));
+            auto begin=stamp();
+            if(!hull_in_view){
+                // The ship stays culled: no hull geometry, definition prepass,
+                // collision overlays, part effects or visible-hull counters.
+                draw_ship_exhaust(view,ship,drawing_origin,scale);timed(1,begin);
+                continue;
+            }
             if(ship.faction!=player->faction)view->effect_counts["visibleForeignHulls"]=number(view->effect_counts,"visibleForeignHulls")+1;
-            view->effect_counts["visibleShips"]=number(view->effect_counts,"visibleShips")+1;auto cm=ship.stats.value("com",Json::object());auto offset=rotate({number(cm,"x"),number(cm,"y")},ship.state.theta);const Vec2d exact_origin{double(origin.x)+(((ship.state.x-observed.x)*1000-camera.x)-offset.x)*scale,double(origin.y)-(((ship.state.y-observed.y)*1000-camera.y)-offset.y)*scale};Vector2 drawing_origin(float(exact_origin.x),float(exact_origin.y));auto begin=stamp();catalog->prime_readonly_definitions(ship.parts);view->effect_counts["definitionCandidateParts"]=number(view->effect_counts,"definitionCandidateParts")+ship.parts.size();draw_ship(view,ship.parts,drawing_origin,scale,ship.state.theta,false,&ship.state,&exact_origin);timed(0,begin);if(flag(preferences,"showPartBoxes")){view->draw_line(p-Vector2(7,0),p+Vector2(7,0),Color(.9,.75,.25),1);view->draw_line(p-Vector2(0,7),p+Vector2(0,7),Color(.9,.75,.25),1);}
-            begin=stamp();if(flag(preferences,"showEffects",true))draw_ship_exhaust(view,ship,drawing_origin,scale);timed(1,begin);
+            view->effect_counts["visibleShips"]=number(view->effect_counts,"visibleShips")+1;
+            catalog->prime_readonly_definitions(ship.parts);view->effect_counts["definitionCandidateParts"]=number(view->effect_counts,"definitionCandidateParts")+ship.parts.size();
+            bool layered=false;
+            if(has_visible_armor(ship.parts)){
+                layered=has_venting_wreck(ship.parts);
+                if(!layered&&!sim->debris.empty()){
+                    if(!coverage)coverage.emplace(*sim,optical,origin,size,base,scale,preferences);
+                    // The COM extent already encloses the rotating hull. Use
+                    // its larger armored bound, and the same precise origin
+                    // as the part draw to avoid a pan/zoom edge discrepancy.
+                    const Vec2d hull_center=exact_origin+Vec2d{offset.x*scale,-offset.y*scale};
+                    const double hull_px=std::max({1.,radius,number(ship.stats,"collisionRadius")})*scale;
+                    layered=coverage->overlaps(hull_center,hull_px);
+                }
+            }
+            draw_ship(view,ship.parts,drawing_origin,scale,ship.state.theta,false,&ship.state,&exact_origin,layered?ShipPass::Interior:ShipPass::All);
+            if(layered)exteriors.push_back({&ship,drawing_origin,exact_origin});
+            timed(0,begin);if(flag(preferences,"showPartBoxes")){view->draw_line(p-Vector2(7,0),p+Vector2(7,0),Color(.9,.75,.25),1);view->draw_line(p-Vector2(0,7),p+Vector2(0,7),Color(.9,.75,.25),1);}
+            begin=stamp();if(exhaust_enabled)draw_ship_exhaust(view,ship,drawing_origin,scale);timed(1,begin);
             begin=stamp();draw_part_effects(view,ship.parts,drawing_origin,scale,ship.state.theta,sim->time);timed(2,begin);
+        }
+        if(!exteriors.empty()){
+            auto start=stamp();
+            draw_damage_debris(view,sim->debris,origin,scale,base,sim->time,&optical);
+            timed(5,start);
+            start=stamp();
+            for(const auto& outer:exteriors){
+                const auto& ship=*outer.ship;
+                draw_ship(view,ship.parts,outer.origin,scale,ship.state.theta,false,&ship.state,&outer.precise,ShipPass::Exterior);
+            }
+            view->effect_counts["debrisBehindArmor"]=exteriors.size();
+            timed(0,start);
         }
         auto projectile_started=stamp();
         for(const auto& beam:sim->beams){
@@ -649,7 +839,7 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
         timed(6,projectile_started);
         auto begin=stamp();draw_laser_effects(view,sim->beams,origin,scale,base,sim->time,&optical);timed(3,begin);
         begin=stamp();draw_burst_effects(view,sim->events,origin,scale,base,sim->time,&optical);timed(4,begin);
-        begin=stamp();draw_damage_debris(view,sim->debris,origin,scale,base,sim->time,&optical);timed(5,begin);
+        if(exteriors.empty()){begin=stamp();draw_damage_debris(view,sim->debris,origin,scale,base,sim->time,&optical);timed(5,begin);}
         if(view->context=="flight"&&!bool(get_meta("cinematic_clear_screen",false))){
             const RID overlay=ensure_tactical_overlay(view);
             auto* rs=RenderingServer::get_singleton();
@@ -668,10 +858,11 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
                 std::vector<KkvOverlayItem> onscreen,offscreen_all;
                 const Rect2 screen_rect(Vector2(),size);
                 const Rect2 screen_grow=screen_rect.grow(10.f);
-                const auto player_radar=player->runtime.value("radar",Json::object());
+                const Json empty=Json::object();
+                const auto& player_radar=player->runtime.contains("radar")?player->runtime.at("radar"):empty;
                 const bool has_radar_obs=player_radar.contains("observerPositionKm")&&player_radar["observerPositionKm"].is_object();
                 const Vec2d radar_obs_delta=has_radar_obs?Vec2d{player->state.x-number(player_radar["observerPositionKm"],"x"),player->state.y-number(player_radar["observerPositionKm"],"y")}:Vec2d{};
-                const auto sensor_tracks=player->runtime.value("sensorTracks",Json::object());
+                const auto& sensor_tracks=player->runtime.contains("sensorTracks")?player->runtime.at("sensorTracks"):empty;
                 std::set<std::string> seen_keys;
                 auto resolve_length_px=[&](const Json* missile_ptr){
                     double length_m=1.93;
@@ -683,8 +874,7 @@ void MoonFlightApp::draw_canvas(MoonFlightCanvas* view,String context){
                     }
                     return length_m*scale;
                 };
-                const auto contacts=known_contacts(*sim);
-                for(const auto& contact:contacts){
+                for(const auto& contact:optical.contacts()){
                     if(text(contact,"kind")!="missile")continue;
                     const auto ckey=text(contact,"key");
                     seen_keys.insert(ckey);
@@ -979,8 +1169,12 @@ void MoonFlightApp::canvas_input(MoonFlightCanvas* view,String context,const Ref
     if(context=="flight"&&handle_flight_pan_input(*this,event)){view->accept_event();return;}
     if(context=="flight"){Ref<InputEventMouseMotion> motion=event;Ref<InputEventMouseButton> click=event;if(map_view){if(motion.is_valid()){celestial_pointer=motion->get_position();celestial_pointer_valid=true;}else if(click.is_valid()){celestial_pointer=click->get_position();celestial_pointer_valid=true;}}if(click.is_valid()&&click->is_pressed()&&click->get_button_index()==MOUSE_BUTTON_LEFT)close_contact_menu();}
     if(context=="flight"&&map_view&&canvas_navigation_input(view,event))return;
+    // The ship canvas has no pointer hover layer. Drags are handled above,
+    // and all clicks and wheel events still repaint immediately.
+    if(context=="flight"&&!map_view&&!pan_drag&&Ref<InputEventMouseMotion>(event).is_valid())return;
     view->queue_redraw();
     try{
+        if(context=="assembly"&&decal_canvas_input(this,view,event))return;
         if(context=="assembly"&&assembly_workspace_input(this,view,event))return;
         Ref<InputEventMouseButton> button=event;Ref<InputEventMouseMotion> motion=event;
         if(button.is_valid()){
@@ -1023,7 +1217,9 @@ void MoonFlightApp::canvas_input(MoonFlightCanvas* view,String context,const Ref
                 if(dragging&&context=="assembly"){
                     assembly_press_at=position;assembly_move_started=false;
                     auto center=view->get_size()*.5+v2(design_pan);Vec2d world={(position.x-center.x)/design_scale,-(position.y-center.y)/design_scale};std::string hit;
-                    auto& parts=editor->blueprint["parts"];for(auto it=parts.rbegin();it!=parts.rend();++it){auto& p=*it;Vec2d local=rotate(world-Vec2d{number(p,"x"),number(p,"y")},-number(p,"angle"));const auto& d=catalog->definition(p);if(std::abs(local.x)<=number(d,"width",1)/2+.1&&std::abs(local.y)<=number(d,"height",1)/2+.1){hit=text(p,"id");break;}}
+                    hit=ShipLayers(editor->blueprint["parts"]).pick([&](const Json& p){
+                        return assembly_part_contains(*catalog,p,world);
+                    });
                     if(!hit.empty())editor->select(hit,button->is_shift_pressed());else if(!button->is_shift_pressed())editor->selection=Json::array();set_meta("assembly_selection_dirty",true);
                 }
                 if(dragging&&context=="flight"&&map_view){
@@ -1116,7 +1312,9 @@ void MoonFlightApp::canvas_input(MoonFlightCanvas* view,String context,const Ref
                         selected_kkv_key.clear();
                         auto cm=player->stats.value("com",Json::object());
                         Vec2d local=rotate({(position.x-origin.x)/ship_scale+camera.x,-(position.y-origin.y)/ship_scale+camera.y},-player->state.theta)+Vec2d{number(cm,"x"),number(cm,"y")};
-                        std::string hit;for(auto it=player->parts.rbegin();it!=player->parts.rend();++it){if(flag(*it,"destroyed")||!flag(*it,"attached",true))continue;if(part_view_contains(*catalog,*it,local)){hit=text(*it,"id");break;}}
+                        auto hit=ShipLayers(player->parts).pick([&](const Json& p){
+                            return !flag(p,"destroyed")&&flag(p,"attached",true)&&part_view_contains(*catalog,p,local);
+                        });
                         select_flight_part(str(hit));dragging=false;
                     }
                 }
@@ -1144,7 +1342,17 @@ void MoonFlightApp::_input(const Ref<InputEvent>& event){
         auto code=debug_key->get_physical_keycode();if(code==KEY_NONE)code=debug_key->get_keycode();
         if(code==KEY_F3){if(debug_key->is_pressed()&&!debug_key->is_echo()&&!startup_loading)set_debug_overlay(*this,!debug_overlay_visible(*this));get_viewport()->set_input_as_handled();return;}
     }
-    if(startup_loading){get_viewport()->set_input_as_handled();return;}
+    if(startup_loading){
+        if(bool(get_meta("opening_active",false))){
+            Ref<InputEventMouseButton> click=event;
+            const bool left=click.is_valid()&&click->is_pressed()&&click->get_button_index()==MOUSE_BUTTON_LEFT;
+            if(left||(debug_key.is_valid()&&debug_key->is_pressed()&&!debug_key->is_echo()&&
+                (debug_key->get_keycode()==KEY_ESCAPE||debug_key->get_keycode()==KEY_SPACE)))
+                set_meta("opening_skip",true);
+        }
+        get_viewport()->set_input_as_handled();return;
+    }
+    if(handle_decal_adjustment(this,event)){get_viewport()->set_input_as_handled();return;}
     if(handle_flight_pan_input(*this,event)){get_viewport()->set_input_as_handled();return;}
     // Explicit GUI fixtures own their injected pointer stream. Native focus
     // notifications remain real; ordinary gameplay never enters this branch.
@@ -1154,7 +1362,12 @@ void MoonFlightApp::_input(const Ref<InputEvent>& event){
     Ref<InputEventMouseMotion> motion=event;Ref<InputEventMouseButton> button=event;Ref<InputEventKey> key=event;
     if(motion.is_valid()){assembly_palette_pointer=motion->get_global_position();if(assembly_palette_type=="armor-frame"&&canvas)canvas->queue_redraw();}
     if(button.is_valid()&&button->get_button_index()==MOUSE_BUTTON_LEFT&&!button->is_pressed()){assembly_palette_pointer=button->get_global_position();auto type=assembly_palette_type;assembly_palette_input(event,type);get_viewport()->set_input_as_handled();}
-    if(key.is_valid()&&key->is_pressed()&&key->get_physical_keycode()==KEY_ESCAPE){assembly_palette_type=String();get_viewport()->set_input_as_handled();}
+    if(key.is_valid()&&key->is_pressed()&&!key->is_echo()&&
+       (key->get_physical_keycode()==KEY_ESCAPE||key->get_keycode()==KEY_ESCAPE)){
+        // Drop the pending type before the tile receives its button-up.
+        assembly_palette_type=String();
+        get_viewport()->set_input_as_handled();
+    }
     if(canvas)canvas->queue_redraw();if(has_meta("assembly_drag_canvas"))if(auto* c=Object::cast_to<Control>(get_meta("assembly_drag_canvas").get_validated_object()))c->queue_redraw();
 }
 void MoonFlightApp::toggle_clear_screen(){
@@ -1196,7 +1409,17 @@ void MoonFlightApp::_unhandled_input(const Ref<InputEvent>& event){
     // Text fields receive normal editing keys; global save/escape still work.
     auto* focus=get_viewport()->gui_get_focus_owner();bool typing=focus&&(Object::cast_to<TextEdit>(focus)||focus->is_class("LineEdit"));
     if(page=="designer"&&!typing&&canvas){designer_input(canvas,canvas->context,event);return;}
+    if(first&&code==KEY_ESCAPE&&!typing&&decal_shortcut(this,"decal_cancel")){get_viewport()->set_input_as_handled();return;}
     if(first&&code==KEY_ESCAPE&&bool(get_meta("frame_node_drag",false))){set_meta("frame_node_drag",false);editor->end_edit(true);if(canvas)canvas->queue_redraw();call_deferred("rebuild");get_viewport()->set_input_as_handled();return;}
+    if(first&&code==KEY_ESCAPE&&page=="assembly"&&editor&&editor->placement_dragging()){
+        editor->end_placement_drag(true);
+        dragging=pan_drag=assembly_move_started=false;
+        remove_meta("assembly_selection_dirty");
+        update_properties();
+        if(canvas)canvas->queue_redraw();
+        get_viewport()->set_input_as_handled();
+        return;
+    }
     if(first&&code==KEY_ESCAPE&& !String(get_meta("flight_contact_key",String())).is_empty()){close_contact_menu();get_viewport()->set_input_as_handled();return;}
     if(first&&code==KEY_ESCAPE&&page=="flight"&&map_view&&!typing&&canvas&&canvas_navigation_input(canvas,event)){get_viewport()->set_input_as_handled();return;}
     if(first&&code==KEY_ESCAPE){return_to_previous_page();get_viewport()->set_input_as_handled();return;}
@@ -1213,6 +1436,15 @@ void MoonFlightApp::_unhandled_input(const Ref<InputEvent>& event){
     if(page=="assembly"){
         if(!first)return;
         const bool editor_command=ctrl?(code==KEY_Z||code==KEY_Y||code==KEY_D||code==KEY_A||code==KEY_S):(code==KEY_DELETE||code==KEY_BACKSPACE||code==KEY_Q||code==KEY_E||code==KEY_F||code==KEY_LEFT||code==KEY_RIGHT||code==KEY_UP||code==KEY_DOWN);
+        if(editor_command&&bool(get_meta("decal_mode",false))){
+            if(!ctrl&&(code==KEY_Q||code==KEY_E)){
+                action(code==KEY_Q?"assembly_rotate_left":"assembly_rotate_right");
+                get_viewport()->set_input_as_handled();return;
+            }
+            if((ctrl&&(code==KEY_D||code==KEY_A))||(!ctrl&&(code==KEY_LEFT||code==KEY_RIGHT||code==KEY_UP||code==KEY_DOWN))){
+                get_viewport()->set_input_as_handled();return;
+            }
+        }
         // Commit the pointer preview before a keyboard edit changes its source.
         if(editor_command&&bool(get_meta("frame_node_drag",false))){set_meta("frame_node_drag",false);editor->end_edit();}
         // Further pointer motion must not restore an older pose or selection.
@@ -1232,14 +1464,35 @@ void MoonFlightApp::_unhandled_input(const Ref<InputEvent>& event){
     }
     if(ctrl&&!key_matches_binding(preferences,"throttle_down",code)&&code!=KEY_CTRL)return;
     if(kkv_control_key(*this,int64_t(code),pressed,first)){get_viewport()->set_input_as_handled();return;}
+    const bool is_turn=key_matches_binding(preferences,"turn_left",code)||key_matches_binding(preferences,"turn_right",code);
+    const bool control=is_turn||key_matches_binding(preferences,"burn",code)||key_matches_binding(preferences,"brake",code)||key_matches_binding(preferences,"rcs_forward",code)||key_matches_binding(preferences,"rcs_backward",code)||key_matches_binding(preferences,"rcs_left",code)||key_matches_binding(preferences,"rcs_right",code)||key_matches_binding(preferences,"throttle_up",code)||key_matches_binding(preferences,"throttle_down",code);
+    const bool proxy=proxy_pilot_available();
+    const bool toggle=key_matches_binding(preferences,"engine_toggle",code);
+    const bool zero=key_matches_binding(preferences,"throttle_zero",code);
+    const bool full=key_matches_binding(preferences,"throttle_full",code);
+    if(proxy&&pressed&&(control||toggle||zero||full)){
+        if(code==KEY_SHIFT&&map_view&&bool(get_meta("navigation_dragging",false)))return;
+        if(sim->paused||!sim->controllable(*sim->player()))return;
+        if(!translation_mode&&!is_turn&&
+            (key_matches_binding(preferences,"rcs_forward",code)||key_matches_binding(preferences,"rcs_backward",code)||
+             key_matches_binding(preferences,"rcs_left",code)||key_matches_binding(preferences,"rcs_right",code)))return;
+        interrupt_proxy_coast();
+        if(sim->player_controls_locked())return;
+        if(first){
+            flight_keys.insert(int64_t(code));
+            update_flight_keys();
+            if(zero||full)sim->throttle=pilot_throttle=zero?0.:1.;
+        }
+        get_viewport()->set_input_as_handled();
+        return;
+    }
+    if(proxy)return; // Releases were handled before the typing and modifier guards.
     if(sim->paused||!sim->player()||!sim->controllable(*sim->player())||sim->player_controls_locked())return;
     if(first){
         if(key_matches_binding(preferences,"engine_toggle",code)){action("engine");return;}
         if(key_matches_binding(preferences,"throttle_zero",code)){navigation_manual_takeover(*sim);sim->engine_latched=false;sim->throttle=0;flight_keys.erase(int64_t(bound_key(preferences,"burn")));flight_keys.erase(KEY_W);flight_keys.erase(KEY_UP);update_flight_keys();return;}
         if(key_matches_binding(preferences,"throttle_full",code)){navigation_manual_takeover(*sim);sim->throttle=1;return;}
     }
-    const bool is_turn=key_matches_binding(preferences,"turn_left",code)||key_matches_binding(preferences,"turn_right",code);
-    const bool control=is_turn||key_matches_binding(preferences,"burn",code)||key_matches_binding(preferences,"brake",code)||key_matches_binding(preferences,"rcs_forward",code)||key_matches_binding(preferences,"rcs_backward",code)||key_matches_binding(preferences,"rcs_left",code)||key_matches_binding(preferences,"rcs_right",code)||key_matches_binding(preferences,"throttle_up",code)||key_matches_binding(preferences,"throttle_down",code);
     if(!control)return;if(pressed){flight_keys.insert(int64_t(code));if(first)navigation_manual_takeover(*sim);if(is_turn)sim->mode="manual";}else flight_keys.erase(int64_t(code));update_flight_keys();get_viewport()->set_input_as_handled();
 }
 void MoonFlightApp::update_flight_keys(){
@@ -1249,6 +1502,22 @@ void MoonFlightApp::update_flight_keys(){
     sim->input_turn=(down_binding("turn_left")?1.:0.)-(down_binding("turn_right")?1.:0.);
     sim->input_axial=translation_mode?(down_binding("rcs_forward")?1.:0.)-(down_binding("rcs_backward")?1.:0.):0;
     sim->input_lateral=translation_mode?(down_binding("rcs_left")?1.:0.)-(down_binding("rcs_right")?1.:0.):0;
+    if(proxy_pilot_available()){
+        auto& runtime=sim->player()->runtime;
+        const bool trim=pilot_slider_held||down_binding("throttle_up")||down_binding("throttle_down")||
+            down_binding("throttle_zero")||down_binding("throttle_full");
+        // Dragging an idle throttle sets a preset. It must never start a burn.
+        if(!trim)pilot_trim_powered=false;
+        else if(!pilot_trim_powered&&!sim->engine_latched&&number(runtime,"lastNetThrustN")>0.&&number(runtime,"lastAppliedThrottle")>0.){
+            pilot_trim_powered=true;
+            if(!pilot_slider_held)pilot_throttle=std::clamp(number(runtime,"lastAppliedThrottle",number(runtime,"commandThrottle",pilot_throttle)),0.,1.);
+        }
+        sim->engine_latched=pilot_button_burn||down_binding("burn")||down_binding("engine_toggle")||pilot_trim_powered;
+        runtime["brake"]=down_binding("brake");
+        if(trim||sim->pilot_override())sim->throttle=pilot_throttle;
+        refresh_attitude_controls();
+        return;
+    }
     bool burn=down_binding("burn");if(burn){if(!sim->engine_latched)set_meta("keyboard_started_engine",true);sim->engine_latched=true;}else if(has_meta("keyboard_started_engine")&&bool(get_meta("keyboard_started_engine"))){sim->engine_latched=false;set_meta("keyboard_started_engine",false);}
     if(auto* ship=sim->player()){bool brake=down_binding("brake");if(brake&&!flag(ship->runtime,"brake")&&sim->mode!="manual"){sim->mode="hold";ship->hold_angle=ship->state.theta;}ship->runtime["brake"]=brake;}
     refresh_attitude_controls();

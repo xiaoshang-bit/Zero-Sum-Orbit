@@ -8,14 +8,26 @@ using namespace moonflight;
 namespace godot {
 bool apply_orbit_display_fixture(MoonFlightApp& app,const std::string& command){
     const auto requested=command.rfind("fixture:",0)==0?command.substr(8):command;
-    if(requested=="dev80-plan-earth"||requested=="dev80-plan-solar"||requested=="dev80-transfer-mars"){
+    const bool escape=requested=="dev83-plan-escape"||requested=="dev83-plan-sun";
+    const bool close_node=requested=="dev85-node";
+    const bool burn_case=close_node||requested=="dev84-burn"||requested=="dev84-late"||requested=="dev84-wide";
+    const bool long_orbit=burn_case||requested=="dev83-plan-near"||requested=="dev83-plan-full"||escape;
+    if(long_orbit||requested=="dev80-plan-earth"||requested=="dev80-plan-solar"||requested=="dev80-transfer-mars"){
         const bool solar=requested=="dev80-plan-solar",transfer=requested=="dev80-transfer-mars";
         app.editor->set_blueprint(app.catalog->presets.at(0));app.sim->systems_step=update_systems;app.sim->reset(app.editor->blueprint,false);
         auto& own=*app.sim->player();own.state=circular_state(solar?celestial_root_id():"earth",solar?1e8:400.,.35);own.state.omega=0.;own.frame=solar?celestial_root_id():"earth";
         app.sim->paused=true;app.sim->engine_latched=app.sim->fire_latched=false;app.sim->refresh_ship_stats(own);app.sim->refresh_prediction();
         app.started=true;app.page="flight";app.map_view=true;app.map_focus="body:"+(solar?celestial_root_id():std::string("earth"));app.span_km=solar?3e8:19000.;app.camera={};app.flight_drawer="";app.flight_keys.clear();
         app.preferences["showOrbit"]=true;app.preferences["showApsides"]=true;app.preferences["showPerformance"]=false;app.set_meta("navigation_selected",true);
-        if(!transfer){auto node=maneuver_add_node(*app.sim,app.sim->time+(solar?120000.:120.));maneuver_edit_node(*app.sim,text(node,"id"),{{"prograde",250.},{"radial",40.}});}
+        if(long_orbit){
+            app.span_km=requested=="dev83-plan-near"?80000.:escape?4e6:4.8e5;
+            if(requested=="dev83-plan-sun"){app.map_focus="body:"+celestial_root_id();app.span_km=5e8;}
+            if(burn_case)app.span_km=requested=="dev84-wide"?120000.:25000.;
+            if(close_node){app.span_km=8000.;app.camera={1800.,4950.};}
+            auto node=maneuver_add_node(*app.sim,app.sim->time+(close_node?700.:burn_case&&requested!="dev84-late"?1900.:500.));
+            maneuver_edit_node(*app.sim,text(node,"id"),{{"prograde",escape||burn_case?3500.:3000.},{"radial",0.}});
+            if(!burn_case)maneuver_plan(own)["selectedId"]=nullptr;
+        }else if(!transfer){auto node=maneuver_add_node(*app.sim,app.sim->time+(solar?120000.:120.));maneuver_edit_node(*app.sim,text(node,"id"),{{"prograde",250.},{"radial",40.}});}
         app.rebuild();
         if(transfer){app.set_meta("transfer_planet_ids",String("[\"mars\"]"));app.set_meta("transfer_planet_index",int64_t(0));app.navigation_action("transfer_plan");}
         app.set_meta("fixture_verification",String::utf8(Json{{"case",requested},{"physicalState",state_to_json(own.state)},{"reference",own.frame},{"nodes",app.sim->nodes},{"transferPreview",transfer},{"paused",true},{"realPlanEntry",transfer?"navigation_action transfer_plan":"maneuver_add_node / maneuver_edit_node"},{"fuelBypass",false},{"scope","Frozen legal planning/screen geometry fixture; no execution, fuel sufficiency or real-time flight claim"}}.dump().c_str()));

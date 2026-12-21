@@ -132,10 +132,22 @@ Json known_contacts(const Simulation& sim,const std::string& observer_id){
             out.push_back({{"key","missile:"+text(p,"id")},{"id",text(p,"id")},{"kind","missile"},{"name","友军 KKV "+text(p,"id")},{"friendly",true},{"orbitReady",true},{"state",p.value("state",p.value("s",Json::object()))},{"orbit",p.value("state",p.value("s",Json::object()))}});
     }
     if(!radar_observations_available(*observer))return out;
-    const auto radar=observer->runtime.value("radar",Json::object());
-    for(auto contact:radar.value("contacts",Json::array())){
-        bool duplicate=false;for(const auto& old:out)if(text(old,"key")==text(contact,"key"))duplicate=true;
-        if(!duplicate){contact["friendly"]=false;contact["faction"]=flag(contact,"enemy")?"enemy":"neutral";out.push_back(contact);}
+    const auto radar=observer->runtime.find("radar");
+    if(radar==observer->runtime.end())return out;
+    const auto contacts=radar->find("contacts");
+    if(contacts==radar->end()||contacts->empty())return out;
+    // Keep every local entry in its original position, then append the first
+    // measurement for each raw key. Reserve before borrowing local key views.
+    // The other views point into the observer's immutable sensor snapshot.
+    out.get_ref<Json::array_t&>().reserve(out.size()+contacts->size());
+    std::set<std::string_view> seen;
+    for(const auto& local:out)seen.insert(observation_text(local,"key"));
+    for(const auto& contact:*contacts){
+        if(!seen.insert(observation_text(contact,"key")).second)continue;
+        out.push_back(contact);
+        auto& stored=out.back();
+        stored["friendly"]=false;
+        stored["faction"]=flag(stored,"enemy")?"enemy":"neutral";
     }
     return out;
 }

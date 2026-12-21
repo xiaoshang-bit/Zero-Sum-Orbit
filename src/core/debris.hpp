@@ -26,7 +26,7 @@ private:
 void emit_destroyed_debris(Simulation&,Ship&,const Json& before_mass);
 // Complete a burst for all current ships at the same simulation instant.
 // Geometry/mass preparation and ordered commit remain on the caller thread;
-// independent shard construction can run in bounded temporary workers. No
+// independent shard construction can run in the simulation worker pool. No
 // work survives this call and no inventory/ID mutation occurs on a worker.
 void emit_destroyed_debris_bulk(Simulation&);
 double debris_lifetime_s(const Json&);

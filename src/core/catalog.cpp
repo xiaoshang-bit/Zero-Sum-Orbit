@@ -1,9 +1,13 @@
 #include "infrared_geometry.hpp"
 #include "catalog.hpp"
+#include "decals.hpp"
 #include "celestial_system.hpp"
 #include "part_limits.hpp"
 #include "design_assessment_cache.hpp"
 #include "ntr_geometry.hpp"
+#include "fusion_geometry.hpp"
+#include "fusion_structure.hpp"
+#include "truss_geometry.hpp"
 #include "chemical_engine_geometry.hpp"
 #include "collision.hpp"
 #include "tank_materials.hpp"
@@ -67,7 +71,7 @@ bool design_topology(const Json& ps){
     if(!ps.is_array()||ps.size()>MAX_BLUEPRINT_PARTS)return false;
     // These are computed flight records, all stripped by pristine_design_blueprint.
     // Initial health or temperature fields alone do not disable a design cache.
-    for(const auto& p:ps){if(flag(p,"cppFragment"))return false;for(const char* key:{"lastWasteHeatW","lastGeneratorPowerW","lastLaserPowerW","cppImpactSites","cppDamageSerial","cppLastCollisionS","cppDebrisSpawned"})if(p.contains(key))return false;}
+    for(const auto& p:ps){if(flag(p,"cppFragment"))return false;for(const char* key:{"lastWasteHeatW","lastGeneratorPowerW","lastLaserPowerW","cppImpactSites","cppTrussDamage","cppTrussSpans","cppFusionRings","cppFusionModules","cppFusionInert","cppFusionDetached","cppSectionDamage","cppDamageSerial","cppLastCollisionS","cppDebrisSpawned"})if(p.contains(key))return false;}
     return true;
 }
 bool topology_memo_matches(const Catalog& c,const Json& ps){auto& memo=connection_memo;if(!memo.valid||memo.catalog!=&c||memo.epoch!=c.definition_epoch()||memo.parts!=ps)return false;const std::array<const Json*,7> sources={&c.parts,&c.materials,&c.fuels,&c.engines,&c.liquids,&c.weapons,&c.surface};for(size_t i=0;i<sources.size();++i)if(memo.sources[i]!=*sources[i])return false;return true;}
@@ -85,13 +89,13 @@ std::vector<Vec2d> hull(std::vector<Vec2d> p){std::sort(p.begin(),p.end(),[](Vec
 std::vector<Vec2d> rect(double x0,double y0,double x1,double y1){return {{x0,y0},{x1,y0},{x1,y1},{x0,y1}};}
 std::string definition_key(const Json& p) {
     std::string key=text(p,"typeId");
-    for(const char* field:{"size","fuelId","engineId","kkvSizeId","kkvWarheadId","ammo","ammoSlots","cellCount","crewAlive","crewCount","panelCount","rcsDirectionCount","panelRootSign","plateMaterialId","radiatorMaterialId","solarMaterialId","panelFrameMaterialId","solarShape","tankGroupId","tankModel","tankShell","tankMaterial","tankFrame","crewFrame","tankFinish","crewFinish","thermalCircuit","radiatorDeployed","solarDeployed","radiatorDeployment","solarDeployment","frameVisualStyle","frameBraceProfile","frameTaperProfile","frameLegacyBraceMassKg","frameNodes","frameBeamM","frameMaterialId","frameDamage","frameLegacyMassKg","frameLegacyCostUSD","frameLegacyLayerMassKg","frameLegacyProfile","frameTornLeft","frameTornRight","cppFrameSection","cppPanelLeaf","ciwsAmmoCapacity","gunAmmoType","ciwsMagazineResidueKg"}) {
+    for(const char* field:{"size","separationHalf","fuelId","engineId","kkvSizeId","kkvWarheadId","ammo","ammoSlots","cellCount","crewAlive","crewCount","panelCount","rcsDirectionCount","panelRootSign","plateMaterialId","radiatorMaterialId","solarMaterialId","panelFrameMaterialId","solarShape","tankGroupId","tankModel","tankShell","tankMaterial","tankFrame","crewFrame","tankFinish","crewFinish","thermalCircuit","radiatorDeployed","solarDeployed","radiatorDeployment","solarDeployment","frameVisualStyle","frameBraceProfile","frameTaperProfile","frameLegacyBraceMassKg","frameNodes","frameBeamM","frameMaterialId","frameDamage","frameLegacyMassKg","frameLegacyCostUSD","frameLegacyLayerMassKg","frameLegacyProfile","frameTornLeft","frameTornRight","cppFrameSection","cppPanelLeaf","cppTrussDamage","cppTrussSpans","cppFusionRings","cppFusionModules","cppFusionInert","cppFusionDetached","ciwsAmmoCapacity","gunAmmoType","ciwsMagazineResidueKg"}) {
         auto value=p.find(field);if(value!=p.end()){key+='|';key+=field;key+='=';key+=value->dump();}
     }
     if(p.contains("armor"))for(const auto& layer:p["armor"]){key+="|armor="+text(layer,"materialId")+":"+layer.value("thicknessMm",Json(0)).dump()+":"+layer.value("gapMm",Json(0)).dump();}
     return key;
 }
-const std::vector<std::string> definition_fields=[](){std::vector<std::string> fields={"typeId","size","fuelId","engineId","kkvSizeId","kkvWarheadId","ammo","ammoSlots","cellCount","crewAlive","crewCount","panelCount","rcsDirectionCount","panelRootSign","plateMaterialId","radiatorMaterialId","solarMaterialId","panelFrameMaterialId","solarShape","tankGroupId","tankModel","tankShell","tankMaterial","tankFrame","crewFrame","tankFinish","crewFinish","thermalCircuit","radiatorDeployed","solarDeployed","radiatorDeployment","solarDeployment","frameVisualStyle","frameBraceProfile","frameTaperProfile","frameLegacyBraceMassKg","frameNodes","frameBeamM","frameMaterialId","frameDamage","frameLegacyMassKg","frameLegacyCostUSD","frameLegacyLayerMassKg","frameLegacyProfile","frameTornLeft","frameTornRight","cppFrameSection","cppPanelLeaf","ciwsAmmoCapacity","gunAmmoType","ciwsMagazineResidueKg"};std::sort(fields.begin(),fields.end());return fields;}();
+const std::vector<std::string> definition_fields=[](){std::vector<std::string> fields={"typeId","size","separationHalf","fuelId","engineId","kkvSizeId","kkvWarheadId","ammo","ammoSlots","cellCount","crewAlive","crewCount","panelCount","rcsDirectionCount","panelRootSign","plateMaterialId","radiatorMaterialId","solarMaterialId","panelFrameMaterialId","solarShape","tankGroupId","tankModel","tankShell","tankMaterial","tankFrame","crewFrame","tankFinish","crewFinish","thermalCircuit","radiatorDeployed","solarDeployed","radiatorDeployment","solarDeployment","frameVisualStyle","frameBraceProfile","frameTaperProfile","frameLegacyBraceMassKg","frameNodes","frameBeamM","frameMaterialId","frameDamage","frameLegacyMassKg","frameLegacyCostUSD","frameLegacyLayerMassKg","frameLegacyProfile","frameTornLeft","frameTornRight","cppFrameSection","cppPanelLeaf","cppTrussDamage","cppTrussSpans","cppFusionRings","cppFusionModules","cppFusionInert","cppFusionDetached","ciwsAmmoCapacity","gunAmmoType","ciwsMagazineResidueKg"};std::sort(fields.begin(),fields.end());return fields;}();
 Json definition_armor(const Json& p){Json result=Json::array();auto it=p.find("armor");if(it!=p.end())for(const auto& layer:*it)result.push_back(Json::array({text(layer,"materialId"),layer.value("thicknessMm",Json(0)),layer.value("gapMm",Json(0))}));return result;}
 bool definition_armor_matches(const Json& saved,const Json& part){
     const auto armor=part.find("armor");if(armor==part.end())return saved.empty();
@@ -106,7 +110,7 @@ bool definition_armor_matches(const Json& saved,const Json& part){
 
 }
 void Catalog::load(std::string d){if(!d.empty()&&d.back()!='/'&&d.back()!='\\')d+='/';Json docs=Json::object();for(auto f:{"parts_52.json","materials_all_with_legacy.json","propulsion.json","blueprints_6.json","locales_zh_en_ru.json","weapons_sensors_ai.json","surface_and_developer.json"})docs[f]=read_json_file(d+f);load_celestial_catalog_file(d+"celestial_bodies.json");load_documents(docs);}
-void Catalog::load_documents(const Json& docs){definition_epoch_=fresh_catalog_epoch();readonly_definitions_.clear();tick_definitions_.clear();persistent_definitions_.clear();definition_cache_.clear();polygon_cache_.clear();parts=indexed(docs.at("parts_52.json"));materials=indexed(docs.at("materials_all_with_legacy.json"));auto p=docs.at("propulsion.json");fuels=indexed(p.at("fuels"));engines=indexed(p.at("engines"));liquids=indexed(p.at("liquids"));presets=docs.at("blueprints_6.json");locales=docs.at("locales_zh_en_ru.json");weapons=docs.at("weapons_sensors_ai.json");surface=docs.at("surface_and_developer.json");require(parts.size()==69&&materials.size()==99&&presets.size()==6,"Incomplete source data");parts["armor-frame"]={{"id","armor-frame"},{"name","装甲框架"},{"category","structure"},{"width",2.5},{"height",1.04},{"dryMassKg",5},{"hp",600},{"armorAllowed",true},{"noGenericFragmentation",true},{"description","独立中空装甲框架；基础端点贴合圆柱舱体后，可向两端挤出、调整直径并添加多层装甲。"}};presets=prepare_default_blueprints(*this,presets);}
+void Catalog::load_documents(const Json& docs){definition_epoch_=fresh_catalog_epoch();readonly_definitions_.clear();tick_definitions_.clear();persistent_definitions_.clear();definition_cache_.clear();polygon_cache_.clear();parts=indexed(docs.at("parts_52.json"));materials=indexed(docs.at("materials_all_with_legacy.json"));auto p=docs.at("propulsion.json");fuels=indexed(p.at("fuels"));engines=indexed(p.at("engines"));liquids=indexed(p.at("liquids"));presets=docs.at("blueprints_6.json");locales=docs.at("locales_zh_en_ru.json");weapons=docs.at("weapons_sensors_ai.json");surface=docs.at("surface_and_developer.json");require(parts.size()==111&&materials.size()==99&&presets.size()==6,"Incomplete source data");parts["armor-frame"]={{"id","armor-frame"},{"name","装甲框架"},{"category","structure"},{"width",2.5},{"height",1.04},{"dryMassKg",5},{"hp",600},{"armorAllowed",true},{"noGenericFragmentation",true},{"description","独立中空装甲框架；基础端点贴合圆柱舱体后，可向两端挤出、调整直径并添加多层装甲。"}};presets=prepare_default_blueprints(*this,presets);}
 void Catalog::begin_tick_cache() const {readonly_definitions_.clear();tick_definitions_.clear();if(definition_cache_.size()>32768){++definition_purges;definition_epoch_=fresh_catalog_epoch();definition_cache_.clear();persistent_definitions_.clear();polygon_cache_.clear();}if(persistent_definitions_.size()>8192)persistent_definitions_.clear();tick_cache_enabled_=true;}
 void Catalog::end_tick_cache() const {tick_cache_enabled_=false;tick_definitions_.clear();readonly_definitions_.clear();}
 void Catalog::prime_readonly_definitions(const Json& parts) const {if(!tick_cache_enabled_)throw std::logic_error("Read-only definitions require an active cache scope");for(const auto& part:parts)if(live(part))readonly_definitions_[&part]=&definition(part);}
@@ -132,10 +136,12 @@ ReadonlyDefinitionPin::~ReadonlyDefinitionPin(){
 }
 const Json& Catalog::definition(const Json& p) const {
     if(tick_cache_enabled_&&!readonly_definitions_.empty()){auto frozen=readonly_definitions_.find(&p);if(frozen!=readonly_definitions_.end())return *frozen->second;}
-    const bool fast_eligible=tick_cache_enabled_&&!is_armor_frame(p)&&!p.contains("kkvSizeId")&&!p.contains("ciwsAmmoCapacity")&&!p.contains("gunAmmoType");
+    const bool fast_eligible=tick_cache_enabled_&&!p.contains("separationHalf")&&!is_armor_frame(p)&&!p.contains("kkvSizeId")&&!p.contains("ciwsAmmoCapacity")&&!p.contains("gunAmmoType")&&
+                             !p.contains("cppTrussDamage")&&!p.contains("cppTrussSpans")&&!p.contains("cppFusionRings")&&!p.contains("cppFusionModules");
     double raw_width=-1,raw_height=-1,ammo=-1,crew=-1,crew_count=-1,solar=-1,radiator=-1;
     if(fast_eligible){static const Json no_size=Json::object();const auto size_it=p.find("size");const auto& size=size_it==p.end()?no_size:*size_it;raw_width=number(size,"width",-1);raw_height=number(size,"height",-1);ammo=number(p,"ammo",-1);crew=number(p,"crewAlive",-1);crew_count=number(p,"crewCount",-1);solar=number(p,"solarDeployment",-1);radiator=number(p,"radiatorDeployment",-1);}
-    if(fast_eligible){auto entry=tick_definitions_.find(&p);if(entry!=tick_definitions_.end()){const auto& hit=entry->second;auto id=p.find("id");if(id!=p.end()&&id->is_string()&&id->get_ref<const std::string&>()==hit.id&&text(p,"typeId")==hit.type&&raw_width==hit.width&&raw_height==hit.height&&ammo==hit.ammo&&crew==hit.crew&&crew_count==hit.crew_count&&solar==hit.solar&&radiator==hit.radiator&&tank_material_id(p,"")==hit.tank_material&&tank_has_frame(p)==hit.tank_frame&&text(p,"radiatorMaterialId","al-white")==hit.radiator_material&&text(p,"solarMaterialId","reference-cell")==hit.solar_material&&text(p,"panelFrameMaterialId","aluminum")==hit.panel_frame_material&&crew_has_frame(p)==hit.crew_frame&&panel_root_sign(p)==hit.panel_root&&rcs_direction_count(p)==hit.rcs_count)return *hit.value;}}
+    if(fast_eligible){auto entry=tick_definitions_.find(&p);if(entry!=tick_definitions_.end()){const auto& hit=entry->second;auto id=p.find("id");if(id!=p.end()&&id->is_string()&&id->get_ref<const std::string&>()==hit.id&&text(p,"typeId")==hit.type&&raw_width==hit.width&&raw_height==hit.height&&ammo==hit.ammo&&crew==hit.crew&&crew_count==hit.crew_count&&solar==hit.solar&&radiator==hit.radiator&&tank_material_id(p,"")==hit.tank_material&&tank_has_frame(p)==hit.tank_frame&&text(p,"radiatorMaterialId","al-white")==hit.radiator_material&&text(p,"solarMaterialId","reference-cell")==hit.solar_material&&text(p,"panelFrameMaterialId","aluminum")==hit.panel_frame_material&&crew_has_frame(p)==hit.crew_frame&&panel_root_sign(p)==hit.panel_root&&rcs_direction_count(p)==hit.rcs_count&&
+            (!hit.value->contains("sphereVariant")||text(p,"fuelId")==text(*hit.value,"fuelId")))return *hit.value;}}
     // Across frames, compare actual static fields before reusing a definition. This
     // avoids serializing unchanged geometry while still noticing direct editor edits.
     if(tick_cache_enabled_){auto entry=persistent_definitions_.find(&p);if(entry!=persistent_definitions_.end()){const auto& saved=entry->second;bool same=saved.fields.size()==definition_fields.size();static const Json absent;
@@ -148,11 +154,55 @@ const Json& Catalog::definition(const Json& p) const {
     auto remember=[&](const Json& value){if(tick_cache_enabled_){PersistentDefinition saved;saved.fields.reserve(definition_fields.size());for(const auto& field:definition_fields){auto it=p.find(field);saved.fields.push_back(it==p.end()?Json():*it);}saved.armor=definition_armor(p);saved.value=&value;persistent_definitions_[&p]=std::move(saved);if(fast_eligible)tick_definitions_[&p]={text(p,"id"),ammo,crew,crew_count,solar,radiator,&value,text(p,"typeId"),raw_width,raw_height,tank_material_id(p,""),tank_has_frame(p),text(p,"radiatorMaterialId","al-white"),text(p,"solarMaterialId","reference-cell"),text(p,"panelFrameMaterialId","aluminum"),crew_has_frame(p),panel_root_sign(p),rcs_direction_count(p)};}};
     const auto cache_key=definition_key(p);auto cached=definition_cache_.find(cache_key);if(cached!=definition_cache_.end()){remember(cached->second);return cached->second;}
     ++definition_builds;const Json& b=lookup(parts,text(p,"typeId"));Json d=b;std::string cat=text(b,"category");double w=number(b,"width"),h=number(b,"height");
-    if(p.contains("size")&&p["size"].is_object()){w=number(p["size"],"width",w);h=number(p["size"],"height",h);}if(flag(b,"fixedLength"))w=number(b,"width");
+    if(p.contains("size")&&p["size"].is_object()&&!b.contains("sphereVariant")&&!b.contains("fusionVariant")){w=number(p["size"],"width",w);h=number(p["size"],"height",h);}if(flag(b,"fixedLength"))w=number(b,"width");
+    if(b.contains("separationMode")&&p.contains("separationHalf")){
+        // Each mating plate stays with its own section. Area scaling below
+        // provides half the original mass and the matching rectangular inertia.
+        if(text(b,"separationMode")=="radial")h*=.5;else w*=.5;
+        d["hp"]=number(b,"hp")*.5;
+        if(b.contains("baseCostUSD"))d["baseCostUSD"]=number(b,"baseCostUSD")*.5;
+    }
     bool panel=number(b,"peakPowerW")>0||cat=="thermal";double scale=w*h/(number(b,"width")*number(b,"height"));
     d["width"]=w;d["height"]=h;d["shape"]="rectangle";d["areaScale"]=scale;d["dryMassKg"]=number(b,"dryMassKg")*scale;
+    if(b.contains("fusionVariant")&&!flag(p,"cppFragment")){
+        // The same projected mass distribution is used before the first
+        // impact and after every split. The profile has open frame bays.
+        d["fusionStockMassKg"]=d.at("dryMassKg");
+        const auto body=fusion_structure_mass(p,d);
+        if(p.contains("cppFusionModules")||p.contains("cppFusionRings"))d["dryMassKg"]=body.mass;
+        d["dryInertiaKgM2"]=body.inertia;
+        d["armorFirstMomentXKgM"]=body.moment_x;
+        d["armorFirstMomentYKgM"]=body.moment_y;
+        d["massCenterOffsetY"]=body.mass>0.?body.moment_y/body.mass:0.;
+    }
+    if(b.contains("trussVariant")&&!flag(p,"cppFragment")){
+        const auto& steel=lookup(materials,"M-06");
+        d["trussStockMassKg"]=number(d,"dryMassKg");
+        d["trussDensity"]=number(steel,"densityKgM3",7900.);
+        d["trussYieldMPa"]=number(steel,"yieldMPa",205.);
+        d["trussTensileMPa"]=number(steel,"tensileMPa",515.);
+        d["trussFailureStrain"]=number(steel,"gameFailureStrain",.02);
+        const auto beam_mass=truss_mass(p,w,h,number(d,"dryMassKg"));
+        d["dryInertiaKgM2"]=beam_mass.inertia;
+        // The mass integrator subtracts firstMoment^2/m from the inertia
+        // about the part origin. The wider end of a reducer is heavier.
+        if((p.contains("cppTrussDamage")||p.contains("cppTrussSpans"))&&beam_mass.mass>0.){
+            d["dryMassKg"]=beam_mass.mass;
+            d["armorFirstMomentXKgM"]=beam_mass.moment_x;
+            d["armorFirstMomentYKgM"]=beam_mass.moment_y;
+            d["massCenterOffsetY"]=beam_mass.moment_y/beam_mass.mass;
+        }else if(truss_kind(p)==TrussKind::Adapter)d["armorFirstMomentXKgM"]=beam_mass.moment_x;
+    }
     for(auto k:{"capacityKg","capacityWh","peakPowerW"})if(b.contains(k))d[k]=number(b,k)*scale;
-    if(cat=="tank"&&text(p,"tankModel")=="capsule"){double v=volume(w,h),base=volume(number(b,"width"),number(b,"height"));double density=liquids.contains(text(p,"fuelId"))?number(liquids[text(p,"fuelId")],"densityKgM3"):1142;d["shape"]="capsule";d["armorSideOnly"]=true;d["tankVolumeM3"]=v;d["capacityKg"]=v*.98*density;d["dryMassKg"]=number(b,"dryMassKg")*surface_proxy(w,h)/surface_proxy(number(b,"width"),number(b,"height"));d["volumeScale"]=v/base;}
+    if(b.contains("sphereVariant")){
+        const auto fuel=text(p,"fuelId",text(b,"defaultFuelId"));
+        require(can_store_liquid(b,fuel),"球形储罐只能分开储存氘或氦-3");
+        const double volume_m3=PI*w*w*w/6;
+        d["shape"]="circle";d["tankVolumeM3"]=volume_m3;d["fuelId"]=fuel;
+        d["capacityKg"]=volume_m3*.90*number(lookup(liquids,fuel),"densityKgM3");
+        d["dryMassKg"]=number(b,"dryMassKg");
+    }
+    else if(cat=="tank"&&text(p,"tankModel")=="capsule"){double v=volume(w,h),base=volume(number(b,"width"),number(b,"height"));double density=liquids.contains(text(p,"fuelId"))?number(liquids[text(p,"fuelId")],"densityKgM3"):1142;d["shape"]="capsule";d["armorSideOnly"]=true;d["tankVolumeM3"]=v;d["capacityKg"]=v*.98*density;d["dryMassKg"]=number(b,"dryMassKg")*surface_proxy(w,h)/surface_proxy(number(b,"width"),number(b,"height"));d["volumeScale"]=v/base;}
     if(cat=="crew"){
         const auto space=crew_habitation(b,w,h);d["shape"]="capsule";d["armorSideOnly"]=true;d["resizable"]=true;d["freeSize"]=true;
         d["crewVolumeM3"]=space.pressurized_volume_m3;d["crewGrossVolumeM3"]=space.gross_volume_m3;
@@ -202,12 +252,12 @@ const Json& Catalog::definition(const Json& p) const {
     }
     if(p.contains("tankGroupId"))d["armorSideOnly"]=true;
     if(cat=="tank"||cat=="crew"){
-        const auto& material=tank_material_spec(tank_material_id(p,cat=="crew"?"metal":"white"));auto protection=text(material,"protectionMaterialId");
+        const auto& material=tank_material_spec(b.contains("sphereVariant")?"metal":tank_material_id(p,cat=="crew"?"metal":"white"));auto protection=text(material,"protectionMaterialId");
         d["tankMaterial"]=material["id"];d["tankMaterialName"]=material["name"];d["tankProtectionMaterialId"]=protection;d["tankProtectionMm"]=number(material,"protectionMm");d["tankProtectionGapMm"]=0;
         d["tankMaterialCostUSD"]=protection.empty()?0:tank_body_protection_mass(d,lookup(materials,protection),number(material,"protectionMm"))*number(lookup(materials,protection),"priceUSDkg",25);
     }
     if(cat=="tank"){
-        const bool framed=tank_has_frame(p);
+        const bool framed=!b.contains("sphereVariant")&&tank_has_frame(p);
         d["tankFrame"]=framed;d["armorAllowed"]=framed;d["tankFrameOffsetM"]=framed?tank_frame_offset(w,h):0;
         double frame_mass=framed?tank_frame_mass(w,h,number(lookup(materials,"M-06"),"densityKgM3",7900)):0;d["tankFrameMassKg"]=frame_mass;d["tankFrameCostUSD"]=frame_mass*number(lookup(materials,"M-06"),"priceUSDkg",25);d["dryMassKg"]=number(d,"dryMassKg")+frame_mass;
     }
@@ -224,7 +274,8 @@ const Json& Catalog::definition(const Json& p) const {
     else if(cat=="engine"){
         const auto& e=engines.at(text(d,"engineId"));if(d.contains("ntrVariant"))d["fuelId"]=text(p,"fuelId",text(d,"fuelId"));const auto& perf=e.at("performance").at(text(d,"fuelId"));
         active=text(d,"engineKind")=="nuclear-thermal"?150:25+.0005*number(perf,"thrustN");circuit="high";demand=.15+number(perf,"thrustN")/1e6;
-        if(d.contains("chemicalVariant")){
+        if(d.contains("chemicalVariant")||d.contains("fusionVariant")){
+            if(d.contains("fusionVariant"))demand=number(b,"crewDemand",demand);
             d["thrustN"]=perf.at("thrustN");d["ispSeconds"]=perf.at("ispSeconds");
             d["massFlowKgS"]=number(d,"thrustN")/(G0*number(d,"ispSeconds"));
             d["jetPowerW"]=.5*number(d,"thrustN")*number(d,"ispSeconds")*G0;
@@ -256,17 +307,28 @@ const Json& Catalog::definition(const Json& p) const {
     else if(cat=="tank"){double service=std::max(0.,number(d,"volumeScale",number(d,"areaScale",1))-1);active=idle=5*service;circuit=service>0?"low":"external";d["tankServiceScale"]=service;}
     else if(cat=="structure"){active=0;circuit="external";}
     double propulsion=0;
-    if(cat=="engine"){auto perf=engines.at(text(d,"engineId")).at("performance").at(text(d,"fuelId"));propulsion=d.contains("ntrVariant")?number(d,"reactorThermalW")*number(d,"structuralHeatFraction"):.0005*.5*number(perf,"thrustN")*number(perf,"ispSeconds")*G0;}
+    if(d.contains("fusionVariant"))propulsion=number(b,"propulsionHeatW");
+    else if(cat=="engine"){auto perf=engines.at(text(d,"engineId")).at("performance").at(text(d,"fuelId"));propulsion=d.contains("ntrVariant")?number(d,"reactorThermalW")*number(d,"structuralHeatFraction"):.0005*.5*number(perf,"thrustN")*number(perf,"ispSeconds")*G0;}
     else if(cat=="rcs"){demand=.01;propulsion=rcs_nozzle_heat_w(d,1);}
     else if(d.contains("generatorKind"))demand=text(d,"generatorKind")=="fission"?.4:.02;
     else if(cat=="weapon"&&!is_laser_definition(d))demand=.08+.025*number(d,"cellCount",1);
     else if(number(d,"peakPowerW")>0)demand=number(d,"panelAreaM2")/600;
     else if(cat=="thermal")demand=number(d,"panelAreaM2")/400;
     else if(cat=="structure")demand=.005+number(d,"dryMassKg")/200000;
+    else if(d.contains("sphereVariant"))demand=number(b,"crewDemand",.15);
     else if(cat=="tank")demand=.015*std::max(1.,number(d,"volumeScale",number(d,"areaScale",1)))+number(d,"dryMassKg")/100000;
+    if(b.contains("fusionVariant")&&flag(p,"cppFusionInert")){
+        propulsion=active=idle=0.;
+        if(flag(p,"cppFusionDetached"))demand=0.;
+        d["thrustN"]=d["massFlowKgS"]=d["jetPowerW"]=0.;
+    }
     d["propulsionHeatW"]=propulsion;d["powerW"]=active;d["idlePowerW"]=idle;d["thermalCircuit"]=circuit;d["electricalHeatFraction"]=heat;d["metabolicHeatW"]=metabolic;d["crewDemand"]=demand;apply_panel_leaf_definition(p,d);auto added=definition_cache_.emplace(cache_key,std::move(d));const auto& value=added.first->second;remember(value);return value;
 }
-Json Catalog::default_part(std::string type,std::string id,double x,double y) const {auto d=lookup(parts,type);Json p={{"id",id},{"typeId",type},{"x",x},{"y",y},{"angle",0}};std::string cat=text(d,"category");if(is_armor_frame(p)){p["frameNodes"]=default_armor_frame_nodes();p["frameBeamM"]=.025;p["frameMaterialId"]="M-06";p["frameVisualStyle"]="ring-longeron";}if(cat=="tank"){p["fuelId"]=text(d,"defaultFuelId","liquid-oxygen");p["tankModel"]="capsule";p["tankFinish"]="white";p["tankMaterial"]="white";p["tankFrame"]=false;p["fuelKg"]=0;auto actual=definition(p);p["fuelKg"]=std::min(number(d,"capacityKg"),number(actual,"capacityKg"));}if(cat=="engine"){p["fuelId"]=d["fuelId"];p["engineId"]=d["engineId"];p["enabled"]=true;}if(cat=="rcs"){p["rcsDirectionCount"]=1;p["enabled"]=true;}if(number(d,"capacityWh")>0)p["chargeWh"]=number(d,"capacityWh");if(cat=="crew"){p["crewCount"]=crew_capacity(d,number(d,"width"),number(d,"height"));p["tankMaterial"]="metal";p["crewFrame"]=false;}if(d.contains("weaponId")){p["kkvSizeId"]=text(d,"weaponId","basic");p["kkvWarheadId"]=text(d,"kkvWarheadId","kinetic");const int slots=text(d,"vlsVariant")=="large-side"?vls_storage_capacity(d,p):1;p["cellCount"]=slots;p["ammo"]=slots;p["ammoSlots"]=Json::array();for(int i=0;i<slots;++i)p["ammoSlots"].push_back(true);}if(d.contains("gunId")){p["ammo"]=number(d,"capacityRounds");p["gunMode"]="manual";if(is_ciws_definition(d)){p["ciwsAmmoCapacity"]=number(d,"capacityRounds");p["gunAmmoType"]="ap";}}if(d.contains("laserId")){p["laserMode"]="manual";p["laserAimAngle"]=number(d,"laserRestAngleDeg")*PI/180;}if(is_infrared_optical_definition(d))p["infraredAimAngle"]=infrared_rest_aim(d);if(cat=="thermal"||number(d,"peakPowerW")>0)p["panelFrameMaterialId"]="aluminum";if(cat=="thermal"){p["thermalCircuit"]="low";p["radiatorMaterialId"]="al-white";p["radiatorDeployed"]=true;}if(number(d,"peakPowerW")>0){p["solarMaterialId"]="reference-cell";p["solarShape"]="rectangle";p["panelCount"]=1;p["solarDeployed"]=true;if(d.contains("defaultEditorSize"))p["size"]=d["defaultEditorSize"];}return p;}
+Json Catalog::default_part(std::string type,std::string id,double x,double y) const {auto d=lookup(parts,type);Json p={{"id",id},{"typeId",type},{"x",x},{"y",y},{"angle",0}};std::string cat=text(d,"category");if(is_armor_frame(p)){p["frameNodes"]=default_armor_frame_nodes();p["frameBeamM"]=.025;p["frameMaterialId"]="M-06";p["frameVisualStyle"]="ring-longeron";}if(d.contains("sphereVariant")){
+        p["fuelId"]=d.at("defaultFuelId");p["tankModel"]="sphere";
+        p["tankFinish"]="metal";p["tankMaterial"]="metal";
+        p["fuelKg"]=number(definition(p),"capacityKg");
+    }else if(cat=="tank"){p["fuelId"]=text(d,"defaultFuelId","liquid-oxygen");p["tankModel"]="capsule";p["tankFinish"]="white";p["tankMaterial"]="white";p["tankFrame"]=false;p["fuelKg"]=0;auto actual=definition(p);p["fuelKg"]=std::min(number(d,"capacityKg"),number(actual,"capacityKg"));}if(cat=="engine"){p["fuelId"]=d["fuelId"];p["engineId"]=d["engineId"];p["enabled"]=true;}if(cat=="rcs"){p["rcsDirectionCount"]=1;p["enabled"]=true;}if(number(d,"capacityWh")>0)p["chargeWh"]=number(d,"capacityWh");if(cat=="crew"){p["crewCount"]=crew_capacity(d,number(d,"width"),number(d,"height"));p["tankMaterial"]="metal";p["crewFrame"]=false;}if(d.contains("weaponId")){p["kkvSizeId"]=text(d,"weaponId","basic");p["kkvWarheadId"]=text(d,"kkvWarheadId","kinetic");const int slots=text(d,"vlsVariant")=="large-side"?vls_storage_capacity(d,p):1;p["cellCount"]=slots;p["ammo"]=slots;p["ammoSlots"]=Json::array();for(int i=0;i<slots;++i)p["ammoSlots"].push_back(true);}if(d.contains("gunId")){p["ammo"]=number(d,"capacityRounds");p["gunMode"]="manual";if(is_ciws_definition(d)){p["ciwsAmmoCapacity"]=number(d,"capacityRounds");p["gunAmmoType"]="ap";}}if(d.contains("laserId")){p["laserMode"]="manual";p["laserAimAngle"]=number(d,"laserRestAngleDeg")*PI/180;}if(is_infrared_optical_definition(d))p["infraredAimAngle"]=infrared_rest_aim(d);if(cat=="thermal"||number(d,"peakPowerW")>0)p["panelFrameMaterialId"]="aluminum";if(cat=="thermal"){p["thermalCircuit"]="low";p["radiatorMaterialId"]="al-white";p["radiatorDeployed"]=true;}if(number(d,"peakPowerW")>0){p["solarMaterialId"]="reference-cell";p["solarShape"]="rectangle";p["panelCount"]=1;p["solarDeployed"]=true;if(d.contains("defaultEditorSize"))p["size"]=d["defaultEditorSize"];}return p;}
 Json Catalog::normalize_blueprint(const Json& in) const {
     auto phase_time=std::chrono::steady_clock::now();std::array<double,5> profile{};auto phase=[&](size_t index){auto now=std::chrono::steady_clock::now();profile[index]=std::chrono::duration<double,std::milli>(now-phase_time).count();phase_time=now;};
     require(in.is_object()&&in.contains("parts")&&in["parts"].is_array()&&in["parts"].size()>=1&&in["parts"].size()<=MAX_BLUEPRINT_PARTS,"Blueprint needs 1-"+std::to_string(MAX_BLUEPRINT_PARTS)+" parts including armor frames");if(in.contains("format"))require(text(in,"format")=="orbital-flight-blueprint","Not a blueprint");if(in.contains("version"))require(in["version"].is_number_integer()&&number(in,"version")>=1&&number(in,"version")<=5,"Unsupported blueprint version");
@@ -275,13 +337,35 @@ Json Catalog::normalize_blueprint(const Json& in) const {
     // Already-normalized designs contain none of the integral vessel fields
     // consumed by migration. Borrow those immutable source parts and create
     // only the validated output copy, while retaining the full legacy path.
-    bool migration=false;for(const auto& part:in["parts"]){auto entry=parts.find(text(part,"typeId"));if(is_armor_frame(part)||entry==parts.end())continue;auto category=text(*entry,"category");if(category!="tank"&&category!="crew")continue;for(auto field:{"armor","tankGroupId","tankShell","tankShellSupport","tankShellMaxRadius","tankFrame","crewFrame"})migration=migration||part.contains(field);}
+    bool migration=false;for(const auto& part:in["parts"]){auto entry=parts.find(text(part,"typeId"));if(is_armor_frame(part)||entry==parts.end())continue;auto category=text(*entry,"category");if(category!="tank"&&category!="crew")continue;
+        if(entry->contains("sphereVariant")){
+            require(!tank_has_frame(part)&&!part.contains("tankGroupId")&&!part.contains("tankShell")&&
+                    (!part.contains("armor")||part["armor"].empty()),"球形储罐不支持圆柱框架和组合装甲");
+            continue;
+        }
+        for(auto field:{"armor","tankGroupId","tankShell","tankShellSupport","tankShellMaxRadius","tankFrame","crewFrame"})migration=migration||part.contains(field);}
     const Json* source=&in["parts"];if(migration){migrated=*source;migrate_legacy_armor_frames(*this,migrated,text(in,"cppLegacyFrameLayoutPolicy")!="preserve-runtime");source=&migrated;}
     out.erase("cppLegacyFrameLayoutPolicy");size_t ordinary_count=0,frame_count=0;for(const auto& part:*source){if(is_armor_frame(part))++frame_count;else ++ordinary_count;}require(ordinary_count+frame_count<=MAX_BLUEPRINT_PARTS,"Blueprint exceeds "+std::to_string(MAX_BLUEPRINT_PARTS)+" total parts including armor frames");std::set<std::string> ids;std::regex valid("^p[\\w-]{0,39}$");
     phase(0);for(size_t source_index=0;source_index<source->size();++source_index){Json raw;if(migration)raw=std::move(migrated[source_index]);else raw=(*source)[source_index];require(raw.is_object(),"Invalid part");clear_automatic_armor_mounts(raw);std::string id=text(raw,"id"),type=text(raw,"typeId");require(std::regex_match(id,valid)&&ids.insert(id).second,"Invalid/duplicate part ID");if(type=="radar-standard")type="radar-phased-panel";const auto& base=lookup(parts,type);raw["typeId"]=type;range(raw,"x",-MAX_BLUEPRINT_COORDINATE_M,MAX_BLUEPRINT_COORDINATE_M,true);range(raw,"y",-MAX_BLUEPRINT_COORDINATE_M,MAX_BLUEPRINT_COORDINATE_M,true);range(raw,"angle",-1e12,1e12,true);raw["angle"]=wrap_angle(number(raw,"angle"));for(auto k:{"mirrored","enabled","solarDeployed","radiatorDeployed","ignoreWeaponRange"})if(raw.contains(k))require(raw[k].is_boolean(),std::string("Invalid flag ")+k);
+        normalize_decals(raw);
+        if(raw.contains("cppFusionModules")||raw.contains("cppFusionWear")||raw.contains("cppFusionEjecta")||raw.contains("cppFusionRings")||raw.contains("cppFusionSplitPending"))validate_fusion_structure(raw,base);
+        if(raw.contains("cppTrussDamage")||raw.contains("cppTrussSpans"))validate_truss_damage(raw,number(base,"width"),number(base,"height"));
         if(is_armor_frame(raw)){normalize_armor_frame(raw);lookup(materials,text(raw,"frameMaterialId","M-06"));}
+        if(raw.contains("separationHalf")||raw.contains("separationSpent")||raw.contains("separationTimeS")){
+            require(base.contains("separationMode")&&flag(raw,"separationSpent")&&raw.contains("separationHalf")&&
+                    raw.at("separationHalf").is_number()&&std::abs(number(raw,"separationHalf"))==1.,"Invalid separator half");
+            raw["separationHalf"]=int(number(raw,"separationHalf"));
+            range(raw,"separationTimeS",0.,1e18);
+        }
         std::string cat=text(base,"category");if(raw.contains("size")){require(raw["size"].is_object(),"Invalid size");bool resize=cat=="crew"||(base.contains("resizable")?flag(base,"resizable"):cat=="tank"||number(base,"capacityWh")>0||number(base,"peakPowerW")>0);require(resize,"Fixed-size part");double minW=flag(base,"freeSize")||cat=="crew"||text(raw,"tankModel")=="capsule"||number(base,"plateDepthM")>0?.05:number(base,"width")*.25,maxW=flag(base,"freeSize")||cat=="crew"||text(raw,"tankModel")=="capsule"||number(base,"plateDepthM")>0?100:number(base,"width")*4;range(raw["size"],"width",minW,maxW,true);range(raw["size"],"height",number(base,"plateDepthM")>0?.005:(flag(base,"freeSize")||cat=="crew"||text(raw,"tankModel")=="capsule"?.05:number(base,"height")*.25),number(base,"plateDepthM")>0?10:(flag(base,"freeSize")||cat=="crew"||text(raw,"tankModel")=="capsule"?100:number(base,"height")*4),true);if(flag(base,"fixedLength"))require(number(raw["size"],"width")==number(base,"width"),"Fixed battery length");}
-        if(cat=="tank"){std::string f=text(raw,"fuelId",text(base,"defaultFuelId"));require(liquids.contains(f)||fuels.contains(f),"Unknown propellant");require(f!="mmh-nto","MMH and NTO require separate liquid tanks");raw["fuelId"]=f;if(!raw.contains("tankModel"))raw["tankModel"]=liquids.contains(f)?"capsule":"legacy";require(text(raw,"tankModel")=="legacy"||text(raw,"tankModel")=="capsule","Invalid tank model");if(text(raw,"tankModel")=="capsule")require(liquids.contains(f),"Capsule tank requires a liquid");if(raw.contains("tankMaterial"))require(raw["tankMaterial"].is_string(),"油箱材质必须是有效选项");auto tank_material=tank_material_id(raw);tank_material_spec(tank_material);raw["tankMaterial"]=tank_material;raw["tankFinish"]=tank_material=="white"||tank_material=="orange"||tank_material=="metal"?tank_material:"metal";
+        if(base.contains("sphereVariant")){
+            const auto fuel=text(raw,"fuelId",text(base,"defaultFuelId"));
+            require(can_store_liquid(base,fuel)&&liquids.contains(fuel),"球形储罐只能分开储存氘或氦-3");
+            require(!raw.contains("tankModel")||text(raw,"tankModel")=="sphere","球形储罐的罐体形状固定");
+            require(!raw.contains("tankMaterial")||text(raw,"tankMaterial")=="metal","球形储罐使用专用罐体");
+            raw["fuelId"]=fuel;raw["tankModel"]="sphere";raw["tankMaterial"]="metal";raw["tankFinish"]="metal";
+        }
+        else if(cat=="tank"){std::string f=text(raw,"fuelId",text(base,"defaultFuelId"));require(liquids.contains(f)||fuels.contains(f),"Unknown propellant");require(f!="mmh-nto","MMH and NTO require separate liquid tanks");require(can_store_liquid(base,f),"氘和氦-3须用专用球形储罐分开储存");raw["fuelId"]=f;if(!raw.contains("tankModel"))raw["tankModel"]=liquids.contains(f)?"capsule":"legacy";require(text(raw,"tankModel")=="legacy"||text(raw,"tankModel")=="capsule","Invalid tank model");if(text(raw,"tankModel")=="capsule")require(liquids.contains(f),"Capsule tank requires a liquid");if(raw.contains("tankMaterial"))require(raw["tankMaterial"].is_string(),"油箱材质必须是有效选项");auto tank_material=tank_material_id(raw);tank_material_spec(tank_material);raw["tankMaterial"]=tank_material;raw["tankFinish"]=tank_material=="white"||tank_material=="orange"||tank_material=="metal"?tank_material:"metal";
             if(raw.contains("tankFrame"))require(raw["tankFrame"].is_boolean(),"油箱框架状态必须是布尔值");
             require(tank_has_frame(raw)||!raw.contains("armor")||!raw["armor"].is_array()||raw["armor"].empty(),"油箱必须先添加框架才能安装装甲；拆框架前请先移除装甲。");}
         if(cat=="rcs"){raw["rcsDirectionCount"]=rcs_direction_count(raw);if(!raw.contains("enabled"))raw["enabled"]=true;}
@@ -340,7 +424,46 @@ Json Catalog::normalize_blueprint(const Json& in) const {
 }
 Json Catalog::normalization_profile()const{return {{"parts",normalization_parts},{"sourcePreparationMs",normalization_ms[0]},{"partValidationMs",normalization_ms[1]},{"shellSyncMs",normalization_ms[2]},{"connectionsMs",normalization_ms[3]},{"frameReferencesMs",normalization_ms[4]},{"definitionEntries",definition_cache_.size()},{"persistentDefinitionEntries",persistent_definitions_.size()},{"definitionBuilds",definition_builds},{"definitionPurges",definition_purges},{"definitionEpoch",definition_epoch_}};}
 Json Catalog::mass_properties(const Json& ps) const {return mass_properties(ps,true);}
-Json Catalog::mass_properties(const Json& ps,bool include_extent) const {double mass=0,dry=0,fuel=0,armor=0,energy=0,capacity=0;Vec2d sum;for(auto& p:ps)if(live(p)){const auto& d=definition(p);double m=number(d,"dryMassKg")+number(p,"fuelKg");auto off=rotate({m>0?number(d,"armorFirstMomentXKgM")/m:0,number(d,"massCenterOffsetY",number(d,"centerOffsetY"))*(flag(p,"mirrored")?-1:1)},number(p,"angle"));sum=sum+(Vec2d{number(p,"x"),number(p,"y")}+off)*m;mass+=m;dry+=number(d,"dryMassKg");fuel+=number(p,"fuelKg");armor+=number(d,"armorMassKg");if(!flag(p,"electronicsFailed")){energy+=number(p,"chargeWh");capacity+=number(d,"capacityWh");}}Vec2d com=mass>0?sum/mass:Vec2d{};double inertia=0,radius=.1;for(auto& p:ps)if(live(p)){const auto& d=definition(p);double m=number(d,"dryMassKg")+number(p,"fuelKg"),first=number(d,"armorFirstMomentXKgM");auto off=rotate({m>0?first/m:0,number(d,"massCenterOffsetY",number(d,"centerOffsetY"))*(flag(p,"mirrored")?-1:1)},number(p,"angle"));auto distance=Vec2d{number(p,"x"),number(p,"y")}+off-com;double own=d.contains("dryInertiaKgM2")?number(d,"dryInertiaKgM2"):(number(d,"coreDryMassKg",number(d,"dryMassKg"))+number(p,"fuelKg"))*(text(d,"shape")=="circle"?sq(number(d,"width"))/8:(sq(number(d,"width"))+sq(number(d,"height")))/12);inertia+=own+number(d,"armorInertia")-first*first/std::max(m,1e-12)-sq(number(d,"armorFirstMomentYKgM"))/std::max(m,1e-12)+m*distance.dot(distance);if(include_extent)for(auto& poly:part_extent_hull(*this,p))for(auto v:poly)radius=std::max(radius,(v-com).length());}double collision_radius=radius;if(include_extent)for(const auto& p:ps)if(live(p))for(const auto& ring:part_collision_geometry(*this,p,true))for(auto q:ring)collision_radius=std::max(collision_radius,(q-com).length());return {{"massKg",mass},{"dryMassKg",dry},{"fuelKg",fuel},{"armorMassKg",armor},{"energyWh",energy},{"capacityWh",capacity},{"com",{{"x",com.x},{"y",com.y}}},{"inertiaKgM2",std::max(1.0,inertia)},{"inertia",std::max(1.0,inertia)},{"radius",radius},{"collisionRadius",collision_radius}};}
+Json Catalog::mass_properties(const Json& ps,bool include_extent) const {
+    // A ruined part retained under the cladding moves with its hull. Its
+    // trapped propellant is carried mass, unavailable to the vehicle's feeds.
+    const auto retained=[](const Json& p){
+        return flag(p,"attached",true)&&(!flag(p,"destroyed")||flag(p,"cppArmorWreck"));
+    };
+    double mass=0,dry=0,fuel=0,armor=0,energy=0,capacity=0;
+    Vec2d sum;
+    for(const auto& p:ps)if(retained(p)){
+        const auto& d=definition(p);
+        const double m=number(d,"dryMassKg")+number(p,"fuelKg");
+        auto off=rotate({m>0?number(d,"armorFirstMomentXKgM")/m:0,
+                         number(d,"massCenterOffsetY",number(d,"centerOffsetY"))*(flag(p,"mirrored")?-1:1)},number(p,"angle"));
+        sum=sum+(Vec2d{number(p,"x"),number(p,"y")}+off)*m;
+        mass+=m;dry+=number(d,"dryMassKg");armor+=number(d,"armorMassKg");
+        if(flag(p,"destroyed"))continue;
+        fuel+=number(p,"fuelKg");
+        if(!flag(p,"electronicsFailed")){energy+=number(p,"chargeWh");capacity+=number(d,"capacityWh");}
+    }
+    const Vec2d com=mass>0?sum/mass:Vec2d{};
+    double inertia=0,radius=.1;
+    for(const auto& p:ps)if(retained(p)){
+        const auto& d=definition(p);
+        const double m=number(d,"dryMassKg")+number(p,"fuelKg"),first=number(d,"armorFirstMomentXKgM");
+        auto off=rotate({m>0?first/m:0,number(d,"massCenterOffsetY",number(d,"centerOffsetY"))*(flag(p,"mirrored")?-1:1)},number(p,"angle"));
+        auto distance=Vec2d{number(p,"x"),number(p,"y")}+off-com;
+        const double own=d.contains("dryInertiaKgM2")?number(d,"dryInertiaKgM2"):
+            (number(d,"coreDryMassKg",number(d,"dryMassKg"))+number(p,"fuelKg"))*
+            (text(d,"shape")=="circle"?sq(number(d,"width"))/8:(sq(number(d,"width"))+sq(number(d,"height")))/12);
+        inertia+=own+number(d,"armorInertia")-first*first/std::max(m,1e-12)-sq(number(d,"armorFirstMomentYKgM"))/std::max(m,1e-12)+m*distance.dot(distance);
+        if(include_extent&&!flag(p,"destroyed"))for(const auto& poly:part_extent_hull(*this,p))
+            for(auto v:poly)radius=std::max(radius,(v-com).length());
+    }
+    double collision_radius=radius;
+    if(include_extent)for(const auto& p:ps)if(live(p))for(const auto& ring:part_collision_geometry(*this,p,true))
+        for(auto q:ring)collision_radius=std::max(collision_radius,(q-com).length());
+    return {{"massKg",mass},{"dryMassKg",dry},{"fuelKg",fuel},{"armorMassKg",armor},
+            {"energyWh",energy},{"capacityWh",capacity},{"com",{{"x",com.x},{"y",com.y}}},
+            {"inertiaKgM2",std::max(1.0,inertia)},{"inertia",std::max(1.0,inertia)},{"radius",radius},{"collisionRadius",collision_radius}};
+}
 std::vector<std::vector<Vec2d>> Catalog::collision_polygons(const Json& p,bool armor) const {return part_collision_geometry(*this,p,armor);}
 double Catalog::separation(const Json& a,const Json& b,bool armor) const {double best=std::numeric_limits<double>::infinity();for(auto& pa:collision_polygons(a,armor))for(auto& pb:collision_polygons(b,armor)){double gap=-std::numeric_limits<double>::infinity();for(auto* poly:{&pa,&pb})for(size_t i=0;i<poly->size();++i){auto e=(*poly)[(i+1)%poly->size()]-(*poly)[i];if(e.length()<1e-12)continue;Vec2d axis{-e.y/e.length(),e.x/e.length()};double amin=1e100,amax=-1e100,bmin=1e100,bmax=-1e100;for(auto q:pa){amin=std::min(amin,q.dot(axis));amax=std::max(amax,q.dot(axis));}for(auto q:pb){bmin=std::min(bmin,q.dot(axis));bmax=std::max(bmax,q.dot(axis));}gap=std::max({gap,bmin-amax,amin-bmax});}best=std::min(best,gap);}return best;}
 namespace {
@@ -364,6 +487,7 @@ std::vector<std::vector<Vec2d>> attachment_interfaces(const Catalog& catalog,con
         const auto& g=radar_geometry(d);mount=rect(-g.mount_half_width,0,g.mount_half_width,std::min(.015,h*.01));
         if(g.top_mount_width>0){auto top=rect(-g.top_mount_width/2,h-.01,g.top_mount_width/2,h);for(auto& q:top){if(flag(p,"mirrored"))q.y=-q.y;q=rotate(q,number(p,"angle"))+Vec2d{number(p,"x"),number(p,"y")};}geometry.push_back(std::move(top));}
     }
+    else if(d.contains("fusionVariant"))return geometry; // No weld across the open truss bays.
     else if(is_ntr_definition(d))mount=ntr_mount_interface(d);
     else if(is_chemical_engine_definition(d))mount=chemical_engine_mount_interface(d);
     else if(category=="engine"||text(d,"generatorKind")=="fission"||number(d,"panelAreaM2")>0||(d.contains("gunId")&&!is_ciws_definition(d))||d.contains("infraredId"))mount=rect(-w/2,cy-h/2,w/2,cy+h/2);
@@ -417,7 +541,7 @@ Json Catalog::connections_uncached(const Json& ps) const {
     for(const auto& group:panel_groups)for(auto it=group.second.begin();it!=group.second.end();++it){auto next=std::next(it);if(next!=group.second.end()&&next->first==it->first+1)candidates.push_back(std::minmax(it->second,next->second));}
     std::sort(candidates.begin(),candidates.end());candidates.erase(std::unique(candidates.begin(),candidates.end()),candidates.end());
     connection_candidates=candidates.size();
-    for(auto pair:candidates){const auto i=pair.first,j=pair.second;if(panel_connection_allowed(ps[i],ps[j])&&(panel_hinge_connected(ps[i],ps[j])||mounting_contact(scoped?*borrowed[i]:interfaces[i],scoped?*borrowed[j]:interfaces[j])))result.push_back(Json::array({text(ps[i],"id"),text(ps[j],"id")}));}
+    for(auto pair:candidates){const auto i=pair.first,j=pair.second;if(ps[i].contains("cppTrussOrigin")&&text(ps[i],"cppTrussOrigin")==text(ps[j],"cppTrussOrigin"))continue;if(ps[i].contains("cppFusionOrigin")&&text(ps[i],"cppFusionOrigin")==text(ps[j],"cppFusionOrigin"))continue;if(panel_connection_allowed(ps[i],ps[j])&&(panel_hinge_connected(ps[i],ps[j])||mounting_contact(scoped?*borrowed[i]:interfaces[i],scoped?*borrowed[j]:interfaces[j])))result.push_back(Json::array({text(ps[i],"id"),text(ps[j],"id")}));}
     // A frame has one mount reference for UI/topology reporting. components()
     // deliberately excludes every frame from graph traversal, so this reference
     // can never weld two otherwise disconnected hulls together.

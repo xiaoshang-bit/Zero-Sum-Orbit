@@ -8,6 +8,10 @@
 #include "radar_geometry.hpp"
 #include "infrared_geometry.hpp"
 #include "ntr_geometry.hpp"
+#include "fusion_geometry.hpp"
+#include "fusion_structure.hpp"
+#include "truss_geometry.hpp"
+#include "saddle_geometry.hpp"
 #include "chemical_engine_collision.hpp"
 #include "chemical_engine_geometry.hpp"
 #include "armor_frame.hpp"
@@ -95,7 +99,7 @@ struct OrdinaryGeometryMemo {
  std::map<Key,Entry> entries;size_t bytes=0,peak_entries=0,peak_bytes=0;uint64_t serial=0,hits=0,builds=0,evictions=0;
  uintptr_t owner=0;uint64_t epoch=0;
  static bool key(const Catalog& catalog,const Json& part,const Json& definition,Key& output){
-  if(flag(part,"cppFragment")||is_armor_frame(part)||is_vls_definition(definition)||definition.contains("gunId")||definition.contains("infraredId")||is_infrared_optical_definition(definition)||is_laser_definition(definition))return false;
+  if(flag(part,"cppFragment")||part.contains("cppTrussDamage")||part.contains("cppTrussSpans")||part.contains("cppFusionModules")||part.contains("cppFusionRings")||is_armor_frame(part)||is_vls_definition(definition)||definition.contains("gunId")||definition.contains("infraredId")||is_infrared_optical_definition(definition)||is_laser_definition(definition))return false;
   std::array<uint64_t,3> pose{};size_t index=0;
   for(auto field:{"x","y","angle"}){double value=number(part,field);if(!std::isfinite(value))return false;std::memcpy(&pose[index++],&value,sizeof(value));}
   // Definition identity already covers dimensions, material, armor thickness,
@@ -303,8 +307,20 @@ Response respond(Rigid& a,Rigid& b,const SurfaceContact& hit){Response out;Vec2d
   Vec2d tangent=perpendicular(hit.normal);relative=Vec2d{(b.s->vx-a.s->vx)*1000,(b.s->vy-a.s->vy)*1000}+perpendicular(rb)*b.s->omega-perpendicular(ra)*a.s->omega;double ta=cross(ra,tangent),tb=cross(rb,tangent),ti=1/a.mass+1/b.mass+ta*ta/a.inertia+tb*tb/b.inertia,j=-relative.dot(tangent)/ti;out.friction=std::clamp(j,-.45*out.normal,.45*out.normal);apply_impulse(a,b,hit.point,tangent*out.friction);
  }return out;
 }
-void mark_damage(Simulation& sim,Rigid& a,Json& p,Rigid& b,const SurfaceContact& contact,const Response& response){if(response.closing<=2.5||a.ship&&flight_cheat(sim.settings,*a.ship,"indestructible"))return;double last=number(p,"cppLastCollisionS",-1e100);if(sim.time-last<.04)return;p["cppLastCollisionS"]=sim.time;const auto& d=sim.catalog->definition(p);double amount=std::pow(response.closing-2.5,2)*.4*std::min(2.,b.mass/a.mass);p["health"]=std::max(0.,number(p,"health",number(d,"hp"))-amount);if(is_armor_frame(p)){Vec2d localHit=rotate(contact.point, -a.s->theta)+a.com-Vec2d{number(p,"x"),number(p,"y")};localHit=rotate(localHit,-number(p,"angle"));if(flag(p,"mirrored"))localHit.y=-localHit.y;armor_frame_damage(p,localHit,std::max(.04,response.closing*.005),std::clamp(amount/std::max(1.,number(d,"hp")),.02,1.));p["health"]=std::max(1.,number(p,"health"));if(geometry_pass){geometry_pass->shapes.erase(&p);++geometry_pass->geometry_revision;}}else if(number(p,"health")<=0){p["destroyed"]=true;p["attached"]=false;}
- Vec2d local=rotate(contact.normal,-a.s->theta-number(p,"angle"));auto face=std::abs(local.x)>std::abs(local.y)?(local.x>0?"front":"back"):(local.y>0?"top":"bottom");double energy=response.energy*b.mass/(a.mass+b.mass);Json mass={{"com",{{"x",a.com.x},{"y",a.com.y}}}};auto incoming=response.incoming*(contact.normal.dot(response.axis)>=0?1.:-1.);auto impact=with_impact_kinematics({{"face",face},{"timeS",sim.time},{"kind","collision"},{"depositedEnergyJ",energy},{"diameterM",std::min(number(d,"width"),number(d,"height"))*.12}},*a.s,p,mass,contact.normal,incoming);auto local_point=rotate(contact.point,-a.s->theta)-Vec2d{number(p,"x")-a.com.x,number(p,"y")-a.com.y};local_point=rotate(local_point,-number(p,"angle"));impact["atM"]=(std::string(face)=="front"||std::string(face)=="back")?local_point.y:local_point.x;record_surface_impact(*sim.catalog,p,impact,energy,response.closing>50?energy:0);p["lastDamageKind"]="collision";
+void mark_damage(Simulation& sim,Rigid& a,Json& p,Rigid& b,const SurfaceContact& contact,const Response& response){if(response.closing<=2.5||a.ship&&flight_cheat(sim.settings,*a.ship,"indestructible"))return;double last=number(p,"cppLastCollisionS",-1e100);if(sim.time-last<.04)return;p["cppLastCollisionS"]=sim.time;const auto& d=sim.catalog->definition(p);double amount=std::pow(response.closing-2.5,2)*.4*std::min(2.,b.mass/a.mass);
+ Vec2d localHit=rotate(contact.point, -a.s->theta)+a.com-Vec2d{number(p,"x"),number(p,"y")};
+ localHit=rotate(localHit,-number(p,"angle"));
+ if(flag(p,"mirrored"))localHit.y=-localHit.y;
+ const Json point={{"x",localHit.x},{"y",localHit.y}};
+ const double hp=std::max(1.,number(d,"hp"));
+ bool opened=false;
+ const bool section=local_part_damage(*sim.catalog,p,{{"kind","collision"},{"positionLocalM",point},{"timeS",sim.time},{"depositedEnergyJ",response.energy*b.mass/(a.mass+b.mass)},
+    {"diameterM",std::min(number(d,"width"),number(d,"height"))*.12}},amount/hp,
+    response.closing>50&&response.energy*b.mass/(a.mass+b.mass)>hp*15,&opened);
+ if(!section)p["health"]=std::max(0.,number(p,"health",hp)-amount);
+ else if(geometry_pass){geometry_pass->shapes.erase(&p);++geometry_pass->geometry_revision;}
+ if(is_armor_frame(p)){armor_frame_damage(p,localHit,std::max(.04,response.closing*.005),std::clamp(amount/std::max(1.,number(d,"hp")),.02,1.));p["health"]=std::max(1.,number(p,"health"));if(geometry_pass){geometry_pass->shapes.erase(&p);++geometry_pass->geometry_revision;}}else if(number(p,"health")<=0){p["destroyed"]=true;p["attached"]=false;}
+ Vec2d local=rotate(contact.normal,-a.s->theta-number(p,"angle"));auto face=std::abs(local.x)>std::abs(local.y)?(local.x>0?"front":"back"):(local.y>0?"top":"bottom");double energy=response.energy*b.mass/(a.mass+b.mass);Json mass={{"com",{{"x",a.com.x},{"y",a.com.y}}}};auto incoming=response.incoming*(contact.normal.dot(response.axis)>=0?1.:-1.);auto impact=with_impact_kinematics({{"face",face},{"timeS",sim.time},{"kind","collision"},{"depositedEnergyJ",energy},{"diameterM",std::min(number(d,"width"),number(d,"height"))*.12}},*a.s,p,mass,contact.normal,incoming);auto local_point=rotate(contact.point,-a.s->theta)-Vec2d{number(p,"x")-a.com.x,number(p,"y")-a.com.y};local_point=rotate(local_point,-number(p,"angle"));impact["positionLocalM"]=point;if(opened)impact["sectionOpened"]=true;impact["atM"]=(std::string(face)=="front"||std::string(face)=="back")?local_point.y:local_point.x;record_surface_impact(*sim.catalog,p,impact,energy,response.closing>50?energy:0);p["lastDamageKind"]="collision";
 }
 double linear_contact_fraction(const Catalog& c,const Json& p,const Rigid& a,const State& a0,const State& a1,const Json& q,const Rigid& b,const State& b0,const State& b1){
  if(std::abs(wrap_angle(a1.theta-a0.theta))+std::abs(wrap_angle(b1.theta-b0.theta))>1e-5)return -1;Vec2d anchor{a0.x,a0.y},motion{((b1.x-b0.x)-(a1.x-a0.x))*1000,((b1.y-b0.y)-(a1.y-a0.y))*1000};const auto& aa=world_shapes(c,p,a,a0,anchor);const auto& bb=world_shapes(c,q,b,b0,anchor);double first=2;
@@ -389,7 +405,7 @@ static CollisionGeometry part_geometry(const Catalog& c,const Json& p,bool armor
  // Typed identity fields avoid allocating and comparing a combined address key.
  using GeometryKey=std::tuple<uintptr_t,uint64_t,uintptr_t,std::array<std::string,3>,bool,int,std::string>;
  std::array<std::string,3> angles{std::to_string(number(p,"gunAimAngle")),std::to_string(number(p,"infraredAimAngle",is_infrared_optical_definition(d)?infrared_rest_aim(d):0.)),std::to_string(number(p,"laserAimAngle",number(d,"laserRestAngleDeg")*PI/180))};
- std::string payload;for(auto f:{"fragmentPolygon","tankShell","tankShellSupport"}){auto value=p.find(f);if(value!=p.end())payload+=value->dump();}
+ std::string payload;for(auto f:{"fragmentPolygon","tankShell","tankShellSupport","cppTrussDamage","cppTrussSpans","cppFusionRings","cppFusionModules"}){auto value=p.find(f);if(value!=p.end())payload+=value->dump();}
  if(is_vls_definition(d))for(auto f:{"vlsHatchFractions","vlsHatchFraction"}){auto value=p.find(f);if(value!=p.end())payload+="|"+std::string(f)+"="+value->dump();}
  GeometryKey key{reinterpret_cast<uintptr_t>(&c),c.definition_epoch(),reinterpret_cast<uintptr_t>(&d),std::move(angles),armor,mode,std::move(payload)};
  thread_local std::map<GeometryKey,CollisionGeometry> cache;CollisionGeometry out;auto found=cache.find(key);if(found!=cache.end())out=found->second;else{
@@ -410,6 +426,8 @@ static CollisionGeometry part_geometry(const Catalog& c,const Json& p,bool armor
      if(simple){if(category=="tank"){double neck=std::min(h*.036,w*.045);for(double sign:{-1.,1.})for(auto q:box(w/2-neck*1.5,-h*.10,w/2,h*.10)){q.x*=sign;body.push_back(q);}}out.push_back(medium_collision_hull(body,16));}
      else{out.push_back(std::move(body));if(category=="tank"){double neck=std::min(h*.036,w*.045);out.push_back(box(-w/2,-h*.10,-w/2+neck*1.5,h*.10));out.push_back(box(w/2-neck*1.5,-h*.10,w/2,h*.10));}}
  }
+ else if(d.contains("sphereVariant"))out.push_back(ellipse(0,0,w/2,h/2,64));
+ else if(d.contains("fusionVariant"))out=(p.contains("cppFusionModules")||p.contains("cppFusionRings"))?fusion_remaining(p,d):fusion_engine_geometry(d);
  else if(is_ntr_definition(d))out=ntr_geometry(d).collision;
  else if(is_chemical_engine_definition(d))out=chemical_engine_collision_geometry(d,!simple);
  else if(category=="engine"){out.push_back({{-w/2,-h*.46},{-w*.04,-h*.12},{-w*.04,h*.12},{-w/2,h*.46}});out.push_back(simple?medium_ellipse(w*.015,0,w*.12,h*.15,24):ellipse(w*.015,0,w*.12,h*.15,24));out.push_back(box(w*.10,-h*.34,w*.5,h*.34));}
@@ -422,6 +440,22 @@ static CollisionGeometry part_geometry(const Catalog& c,const Json& p,bool armor
  }
  else if(d.contains("gunId")){out.push_back(box(-w*.30,-h*.43,w*.30,-h*.27));CollisionRing turret=box(-w*.35,-h*.25,w*.55,h*.40);for(auto& v:turret)v=rotate(v,number(p,"gunAimAngle"));out.push_back(turret);}
  else if(d.contains("infraredId")){out.push_back(box(-w*.30,-h*.48,w*.30,-h*.35));CollisionRing turret=box(-w*.36,-h*.31,w*.405,h*.37);for(auto& v:turret)v=rotate(v,number(p,"infraredAimAngle"));out.push_back(turret);}
+ else if(text(d,"separationMode")=="radial"){
+     const int half=int(number(p,"separationHalf"));
+     const double full=half?h*2:h;
+     for(const auto& bar:saddle_members(w,full)){
+         const auto axis=bar.b-bar.a;
+         const auto n=Vec2d{-axis.y,axis.x}*(.5*bar.gauge/axis.length());
+         for(int side:{-1,1}){
+             if(half&&side!=half)continue;
+             auto at=[&](Vec2d v){return Vec2d{v.x,v.y*side-half*full*.25};};
+             CollisionRing ring{at(bar.a-n),at(bar.b-n),at(bar.b+n),at(bar.a+n)};
+             if(side<0)std::reverse(ring.begin(),ring.end());
+             out.push_back(std::move(ring));
+         }
+     }
+ }
+ else if(d.contains("trussVariant"))out=truss_polygons(p,w,h);
  else if(category=="structure"&&number(d,"plateDepthM")>0)out.push_back(box(-w*.46,cy-h*.48,w*.46,cy+h*.48));
  else if(shape=="circle")out.push_back(simple?medium_ellipse(0,cy,w/2,h/2):ellipse(0,cy,w/2,h/2));else out.push_back(box(-w/2,cy-h/2,w/2,cy+h/2));
  // The frame is part of the tank, including when callers exclude armor. Keep

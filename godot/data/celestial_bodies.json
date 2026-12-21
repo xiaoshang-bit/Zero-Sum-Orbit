@@ -1467,8 +1467,8 @@
                 0.71
               ],
               "materialId": "celestial.haumea",
-              "minimumOrbitAltitudeKm": 30,
-              "defaultOrbitAltitudeKm": 150,
+              "minimumOrbitAltitudeKm": 360,
+              "defaultOrbitAltitudeKm": 450,
               "materialProfileId": "dwarf.haumea",
               "dataSource": "MoonFlight legacy catalog; pending JPL satellite source",
               "elements": {

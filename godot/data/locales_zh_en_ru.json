@@ -1,7 +1,47 @@
 {
+  "UI 风格": [
+    "UI style",
+    "Стиль интерфейса"
+  ],
+  "游戏模式": [
+    "Game modes",
+    "Режимы игры"
+  ],
+  "剧情战役": [
+    "Story campaign",
+    "Сюжетная кампания"
+  ],
+  "自定义战役": [
+    "Custom campaign",
+    "Своя кампания"
+  ],
+  "尚未开放": [
+    "Not yet available",
+    "Пока недоступно"
+  ],
+  "筹备中": [
+    "In development",
+    "В разработке"
+  ],
+  "暂无存档": [
+    "No saved flights",
+    "Нет сохранений"
+  ],
   "零和轨道": [
     "Zero-Sum Orbit",
     "Орбита с нулевой суммой"
+  ],
+  "版本：": [
+    "Version ",
+    "Версия "
+  ],
+  "作者：小尚": [
+    "By 小尚",
+    "Автор 小尚"
+  ],
+  "作者：小尚　搭建：GPT6.1": [
+    "Author 小尚 · Build GPT6.1",
+    "Автор 小尚 · Разработка GPT6.1"
   ],
   "地月系统": [
     "Earth–Moon system",
@@ -4195,6 +4235,14 @@
     "Simplified plumes · retain engine and RCS exhaust",
     "Упрощённые струи · сохранять выхлоп двигателя и RCS"
   ],
+  "聚变喷流增强显示": [
+    "Enhance fusion plumes",
+    "Усиленное отображение термоядерных струй"
+  ],
+  "关闭时接近肉眼所见。开启科学增强后，微弱的喷流更清晰。两种模式的推力和燃耗相同。": [
+    "Off approximates the naked-eye view. Scientific enhancement makes faint plumes easier to see. Thrust and fuel use stay the same.",
+    "При выключенной опции вид близок к наблюдению невооружённым глазом. Научная визуализация делает слабые струи заметнее. Тяга и расход топлива не меняются."
+  ],
   "存档会保存成电脑上的存档文件，之后可从文件载入。": [
     "Savegames are local files that you can load later.",
     "Сохранения записываются в локальные файлы для последующей загрузки."
@@ -5467,7 +5515,7 @@
     "Pilot career · Coming later",
     "Карьера пилота · В разработке"
   ],
-  "自由组装飞船，规划航行或继续已有进度。": [
+  "组装飞船、规划航行或载入存档。": [
     "Build a spacecraft, plan a flight, or resume a saved game.",
     "Соберите корабль, спланируйте полёт или загрузите сохранение."
   ],
@@ -6430,5 +6478,361 @@
   "探测与轨道解算已关闭": [
     "Detection & Orbit Solver Off",
     "Обнаружение и расчёт орбит выкл."
+  ],
+  "概念型引擎": [
+    "Concept engines",
+    "Концепты"
+  ],
+  "概念型引擎 · 3": [
+    "Concept engines · 3",
+    "Концепты · 3"
+  ],
+  "氘 / 氦-3": [
+    "Deuterium / helium-3",
+    "Дейтерий / гелий-3"
+  ],
+  "氘和氦-3 分罐储存，按质量比 2∶3 同时供应，缺少任一工质就会停机。": [
+    "Store deuterium and helium-3 separately. Both are consumed at a 2:3 mass ratio. Loss of either stops thrust.",
+    "Дейтерий и гелий-3 хранятся раздельно и расходуются по массе 2:3. При нехватке одного двигатель глохнет."
+  ],
+  "液氘": [
+    "Liquid D₂",
+    "Жидкий D₂"
+  ],
+  "液氦-3": [
+    "Liquid ³He",
+    "Жидкий ³He"
+  ],
+  "代达罗斯-雷龙": [
+    "Daedalus – Bronto",
+    "Дедал — Бронто"
+  ],
+  "概念型脉冲聚变引擎。参考代达罗斯二级，适合长程巡航。": [
+    "Pulsed fusion cruiser based on the Daedalus second stage.",
+    "Импульсный термоядерный двигатель для дальних перелётов по проекту второй ступени «Дедала»."
+  ],
+  "代达罗斯-泰坦": [
+    "Daedalus – Titan",
+    "Дедал — Титан"
+  ],
+  "重型脉冲聚变引擎。参考代达罗斯一级，适合推进大型舰船。机身球体为内置结构，仍需外接储罐。": [
+    "Heavy pulsed fusion engine based on the Daedalus first stage. The integral spheres do not replace external tanks.",
+    "Тяжёлый импульсный двигатель по проекту первой ступени «Дедала». Встроенные сферы не заменяют внешние баки."
+  ],
+  "磁约束引擎 · Z-Pinch": [
+    "Z-Pinch fusion engine",
+    "Двигатель Z-Pinch"
+  ],
+  "长桁架磁约束脉冲引擎。以 NASA 的 Z-Pinch 概念性能为参考，游戏改用氘和氦-3。": [
+    "Long-truss magnetic pinch drive. Fictional D–³He adaptation of a NASA Z-Pinch concept.",
+    "Магнитный импульсный двигатель. Игровая адаптация проекта NASA Z-Pinch под D–³He."
+  ],
+  "低温球罐，容积利用率 90%。单罐仅装一种工质。在属性中切换液氘或液氦-3，聚变引擎需要两种储罐同时供料。": [
+    "Cryogenic sphere with 90% usable volume. Select D₂ or ³He in Properties. A fusion drive needs a separate tank for each.",
+    "Криогенная сфера с полезным объёмом 90%. Выберите D₂ или ³He в свойствах. Нужен отдельный бак для каждого компонента."
+  ],
+  "小型球形储罐 · 10 m": [
+    "Small sphere · 10 m",
+    "Малый бак · 10 м"
+  ],
+  "中型球形储罐 · 30 m": [
+    "Medium sphere · 30 m",
+    "Средний бак · 30 м"
+  ],
+  "大型球形储罐 · 70 m": [
+    "Large sphere · 70 m",
+    "Большой бак · 70 м"
+  ],
+  "全部组件": [
+    "All parts",
+    "Все детали"
+  ],
+  "选中组件介绍": [
+    "Part details",
+    "О детали"
+  ],
+  "固定尺寸": [
+    "Fixed size",
+    "Фиксированный размер"
+  ],
+  "装甲支撑板": [
+    "Armor support plate",
+    "Опорная плита брони"
+  ],
+  "装甲框架": [
+    "Armor frame",
+    "Каркас брони"
+  ],
+  "磁约束主桁架": [
+    "Z-Pinch main truss",
+    "Ферма «Z-Pinch»"
+  ],
+  "横向钢桁架。默认左端接磁约束引擎，右端可续接同型主桁架，或经磁约束转接架连接 6 米方形钢框架 L。": [
+    "Horizontal steel truss. Connect the Z-Pinch engine on the left. Extend to the right with another matching truss or use the Z-Pinch adapter to fit a 6 m square steel frame L.",
+    "Горизонтальная стальная ферма. Слева установите двигатель «Z-Pinch». Справа добавьте такую же ферму или присоедините квадратную раму L шириной 6 м через переходник «Z-Pinch»."
+  ],
+  "磁约束转接架": [
+    "Z-Pinch adapter",
+    "Переходник «Z-Pinch»"
+  ],
+  "横向收束转接架。默认左侧宽端接磁约束引擎或磁约束主桁架，右侧窄端接 6 米方形钢框架 L。": [
+    "Horizontal tapered adapter. Connect the wide left end to the Z-Pinch engine or its main truss. Fit the narrow right end to a 6 m square steel frame L.",
+    "Горизонтальный переходник. Широкий левый торец стыкуется с двигателем «Z-Pinch» или его фермой, узкий правый — с квадратной рамой L шириной 6 м."
+  ],
+  "泰坦主桁架": [
+    "Titan main truss",
+    "Ферма «Титан»"
+  ],
+  "横向钢桁架。默认左端接代达罗斯-泰坦引擎，右端可续接同型主桁架，或经泰坦转接架连接 6 米方形钢框架 L。": [
+    "Horizontal steel truss. Connect the Titan engine on the left. Extend to the right with another matching truss or use the Titan adapter to fit a 6 m square steel frame L.",
+    "Горизонтальная стальная ферма. Слева установите двигатель «Титан». Справа добавьте такую же ферму или присоедините квадратную раму L шириной 6 м через переходник «Титан»."
+  ],
+  "泰坦转接架": [
+    "Titan adapter",
+    "Переходник «Титан»"
+  ],
+  "横向收束转接架。默认左侧宽端接代达罗斯-泰坦引擎或泰坦主桁架，右侧窄端接 6 米方形钢框架 L。": [
+    "Horizontal tapered adapter. Connect the wide left end to the Titan engine or its main truss. Fit the narrow right end to a 6 m square steel frame L.",
+    "Горизонтальный переходник. Широкий левый торец стыкуется с двигателем «Титан» или его фермой, узкий правый — с квадратной рамой L шириной 6 м."
+  ],
+  "雷龙主桁架": [
+    "Bronto main truss",
+    "Ферма «Бронто»"
+  ],
+  "横向钢桁架。默认左端接代达罗斯-雷龙引擎，右端可续接同型主桁架，或经雷龙转接架连接 6 米方形钢框架 L。": [
+    "Horizontal steel truss. Connect the Bronto engine on the left. Extend to the right with another matching truss or use the Bronto adapter to fit a 6 m square steel frame L.",
+    "Горизонтальная стальная ферма. Слева установите двигатель «Бронто». Справа добавьте такую же ферму или присоедините квадратную раму L шириной 6 м через переходник «Бронто»."
+  ],
+  "雷龙→泰坦转接架": [
+    "Bronto–Titan adapter",
+    "Переходник Бронто–Титан"
+  ],
+  "横向钢架转接。左端 81 米，右端 26.80 米。旋转 180° 可反向连接。": [
+    "Horizontal truss adapter. Left end 81 m, right end 26.80 m. Rotate 180° to reverse.",
+    "Переходная ферма. Слева 81 м, справа 26.80 м. Для обратной установки поверните на 180°."
+  ],
+  "雷龙→磁约束转接架": [
+    "Bronto–Z-Pinch adapter",
+    "Переходник Бронто–Z-Pinch"
+  ],
+  "横向钢架转接。左端 81 米，右端 17.77 米。旋转 180° 可反向连接。": [
+    "Horizontal truss adapter. Left end 81 m, right end 17.77 m. Rotate 180° to reverse.",
+    "Переходная ферма. Слева 81 м, справа 17.77 м. Для обратной установки поверните на 180°."
+  ],
+  "泰坦→磁约束转接架": [
+    "Titan–Z-Pinch adapter",
+    "Переходник Титан–Z-Pinch"
+  ],
+  "横向钢架转接。左端 26.80 米，右端 17.77 米。旋转 180° 可反向连接。": [
+    "Horizontal truss adapter. Left end 26.80 m, right end 17.77 m. Rotate 180° to reverse.",
+    "Переходная ферма. Слева 26.80 м, справа 17.77 м. Для обратной установки поверните на 180°."
+  ],
+  "L→M转接架": [
+    "L–M adapter",
+    "Переходник L–M"
+  ],
+  "横向钢架转接。左端 4 米，右端 2 米。旋转 180° 可反向连接。": [
+    "Horizontal truss adapter. Left end 4 m, right end 2 m. Rotate 180° to reverse.",
+    "Переходная ферма. Слева 4 м, справа 2 м. Для обратной установки поверните на 180°."
+  ],
+  "L→S转接架": [
+    "L–S adapter",
+    "Переходник L–S"
+  ],
+  "横向钢架转接。左端 4 米，右端 1 米。旋转 180° 可反向连接。": [
+    "Horizontal truss adapter. Left end 4 m, right end 1 m. Rotate 180° to reverse.",
+    "Переходная ферма. Слева 4 м, справа 1 м. Для обратной установки поверните на 180°."
+  ],
+  "M→S转接架": [
+    "M–S adapter",
+    "Переходник M–S"
+  ],
+  "横向钢架转接。左端 2 米，右端 1 米。旋转 180° 可反向连接。": [
+    "Horizontal truss adapter. Left end 2 m, right end 1 m. Rotate 180° to reverse.",
+    "Переходная ферма. Слева 2 м, справа 1 м. Для обратной установки поверните на 180°."
+  ],
+  "雷龙转接架": [
+    "Bronto adapter",
+    "Переходник «Бронто»"
+  ],
+  "横向收束转接架。默认左侧宽端接代达罗斯-雷龙引擎或雷龙主桁架，右侧窄端接 6 米方形钢框架 L。": [
+    "Horizontal tapered adapter. Connect the wide left end to the Bronto engine or its main truss. Fit the narrow right end to a 6 m square steel frame L.",
+    "Горизонтальный переходник. Широкий левый торец стыкуется с двигателем «Бронто» или его фермой, узкий правый — с квадратной рамой L шириной 6 м."
+  ],
+  "加固框架 S": [
+    "Reinforced frame S",
+    "Усиленная рама S"
+  ],
+  "加固框架 M": [
+    "Reinforced frame M",
+    "Усиленная рама M"
+  ],
+  "加固框架 L": [
+    "Reinforced frame L",
+    "Усиленная рама L"
+  ],
+  "四根纵梁与四道横管组成的开放式承力框架。上下两端带安装座，可旋转后作为船体延长段。": [
+    "Open frame with four rails and four crossbars. Mounts at the top and bottom let you add hull sections end to end. Rotate the frame to extend the hull sideways.",
+    "Открытая рама из четырёх продольных и четырёх поперечных труб. Крепления сверху и снизу позволяют соединять секции корпуса. Поверните раму для бокового наращивания."
+  ],
+  "方形钢框架 S": [
+    "Square steel frame S",
+    "Квадратная стальная рама S"
+  ],
+  "方形钢框架 M": [
+    "Square steel frame M",
+    "Квадратная стальная рама M"
+  ],
+  "方形钢框架 L": [
+    "Square steel frame L",
+    "Квадратная стальная рама L"
+  ],
+  "宽端框与细交叉斜撑构成开敞的方形钢框架。四面齐平，可直接拼接横梁、分支和设备支架。": [
+    "Open square steel frame with broad end plates and slender cross braces. All four sides sit flush for joining beams, branches and equipment supports.",
+    "Открытая квадратная стальная рама с широкими торцами и тонкими крестообразными раскосами. К четырём плоским сторонам можно крепить балки, ответвления и опоры оборудования."
+  ],
+  "模块化钢梁 S": [
+    "Modular steel girder S",
+    "Модульная стальная балка S"
+  ],
+  "模块化钢梁 M": [
+    "Modular steel girder M",
+    "Модульная стальная балка M"
+  ],
+  "模块化钢梁 L": [
+    "Modular steel girder L",
+    "Модульная стальная балка L"
+  ],
+  "单段开敞钢梁，梁内设交叉斜撑。端框可直接对接，适合搭建短支架和船体分支。": [
+    "Open steel girder with one cross-braced bay. Join the ends directly to build short supports and hull branches.",
+    "Открытая стальная балка с одной секцией крестообразных раскосов. Стыкуйте балки торцами для сборки коротких опор и ответвлений корпуса."
+  ],
+  "加长钢梁 S": [
+    "Extended steel girder S",
+    "Удлинённая стальная балка S"
+  ],
+  "加长钢梁 M": [
+    "Extended steel girder M",
+    "Удлинённая стальная балка M"
+  ],
+  "加长钢梁 L": [
+    "Extended steel girder L",
+    "Удлинённая стальная балка L"
+  ],
+  "一体式开敞长梁，三段均设交叉斜撑。长度相当于三根模块化钢梁，可直接对接标准梁，适合搭建长跨度骨架。": [
+    "One long girder with three open, cross-braced bays. It spans the length of three modular girders and joins directly to standard sections.",
+    "Цельная открытая балка с тремя секциями крестообразных раскосов. По длине равна трём модульным балкам и стыкуется с ними для сборки длинных пролётов."
+  ],
+  "分离器": [
+    "Separators",
+    "Разделители"
+  ],
+  "选择分离器": [
+    "Select separator",
+    "Выбрать разделитель"
+  ],
+  "分离器已失效": [
+    "Separator unavailable",
+    "Разделитель неисправен"
+  ],
+  "分离器已使用": [
+    "Separator already released",
+    "Разделитель уже сработал"
+  ],
+  "分离器两端须连接独立结构": [
+    "Attach a separate section to each face.",
+    "Прикрепите отдельную секцию к каждому торцу."
+  ],
+  "分离器侧面存在连接，请检查装配": [
+    "Remove connections to the rim of the separator.",
+    "Проверьте крепления на боковой поверхности разделителя."
+  ],
+  "两侧仍有其他连接，无法分离": [
+    "Another connection still joins the two sections.",
+    "Секции соединены в обход разделителя."
+  ],
+  "分离结构异常，已取消操作": [
+    "Invalid separation. No changes made.",
+    "Ошибка разделения. Операция отменена."
+  ],
+  "分离完成 · 请重新检查节点预算": [
+    "Separated. Recheck maneuver costs.",
+    "Разделение выполнено. Проверьте запас Δv."
+  ],
+  "侧挂分离器 S": [
+    "S radial decoupler",
+    "Боковой отделитель S"
+  ],
+  "侧挂分离器 M": [
+    "M radial decoupler",
+    "Боковой отделитель M"
+  ],
+  "侧挂分离器 L": [
+    "L radial decoupler",
+    "Боковой отделитель L"
+  ],
+  "磁约束侧挂分离器": [
+    "Z-Pinch radial decoupler",
+    "Боковой отделитель Z-пинч"
+  ],
+  "泰坦侧挂分离器": [
+    "Titan radial decoupler",
+    "Боковой отделитель Титан"
+  ],
+  "雷龙侧挂分离器": [
+    "Bronto radial decoupler",
+    "Боковой отделитель Бронтозавр"
+  ],
+  "侧边分离完成": [
+    "Side pod released",
+    "Боковой модуль отделён"
+  ],
+  "夹在前后两段船体之间。飞行中在左侧「状态」栏操作，分离器从中缝断开，两段各保留一半。": [
+    "Connect two sections end to end. Use Status in flight to split the joint. Each section retains one half.",
+    "Установите между секциями. В полёте разделите их через панель состояния. На каждой останется половина узла."
+  ],
+  "装在船体侧面，用于挂接副油箱或侧舱。飞行中在左侧「状态」栏操作，母船和侧挂载荷各保留一半。": [
+    "Mount a tank or pod on the side of the ship. Use Status in flight to separate. Each side retains half the mount.",
+    "Боковое крепление бака или модуля. Разделение через панель состояния. На каждой стороне останется половина крепления."
+  ],
+  "轴向分离器 S": [
+    "S axial joint",
+    "Осевой отделитель S"
+  ],
+  "轴向分离器 M": [
+    "M axial joint",
+    "Осевой отделитель M"
+  ],
+  "轴向分离器 L": [
+    "L axial joint",
+    "Осевой отделитель L"
+  ],
+  "磁约束轴向分离器": [
+    "Z-Pinch axial joint",
+    "Осевой отделитель Z-пинч"
+  ],
+  "泰坦轴向分离器": [
+    "Titan axial joint",
+    "Осевой отделитель Титан"
+  ],
+  "雷龙轴向分离器": [
+    "Bronto axial joint",
+    "Осевой отделитель Бронтозавр"
+  ],
+  "轴向分离完成": [
+    "Axial separation complete",
+    "Осевое разделение выполнено"
+  ],
+  "执行分离": [
+    "Separate",
+    "Отделить"
+  ],
+  "请在左侧「状态」栏操作分离器。": [
+    "Use the Status panel on the left to separate.",
+    "Для отделения откройте панель состояния слева."
+  ],
+  "选择零件查看状态，或调整该部件的设置。": [
+    "Select a part to view its status or adjust its settings.",
+    "Выберите деталь для просмотра состояния или изменения настроек."
   ]
 }

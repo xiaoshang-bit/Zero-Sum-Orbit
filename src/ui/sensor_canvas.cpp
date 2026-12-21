@@ -9,15 +9,12 @@
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <map>
+#include <optional>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 
 using namespace moonflight;
 namespace godot {
 namespace {
-// Instrument bezels sit outside the PPI and monochrome imaging areas.
-constexpr Color bezel=lunar_palette::color(lunar_palette::background);
-constexpr Color bezel_ink=lunar_palette::color(lunar_palette::text);
-constexpr Color bezel_caption=lunar_palette::color(lunar_palette::muted);
 void draw_inactive_corners(MoonFlightCanvas* view,const Rect2& area){
     const auto left=area.position.x+1,top=area.position.y+1;
     const auto right=area.get_end().x-1,bottom=area.get_end().y-1;
@@ -30,11 +27,32 @@ void draw_inactive_corners(MoonFlightCanvas* view,const Rect2& area){
 String stext(const std::string& s){return String::utf8(s.c_str());}
 std::string raw(const String& s){return s.utf8().get_data();}
 std::string bare(std::string id){if(id.rfind("ship:",0)==0)return id.substr(5);if(id.rfind("missile:",0)==0)return id.substr(8);if(id.rfind("projectile:",0)==0)return id.substr(11);return id;}
+struct ThermalTarget {Ship* ship=nullptr;Json* projectile=nullptr;State state;std::string name;bool valid=false;};
+// Hold a single frozen exposure while paused. Compare the actual frame
+// inputs, including damage/thermal state, rather than guessing which edits
+// can change a pixel. The running path never copies the target for caching.
+struct FrozenInfrared {
+    double time,heading;
+    Json detector,status,source,stats;
+    FrozenInfrared(double t,const ThermalTarget& target,const Json& lens,const Json& signal)
+        :time(t),heading(target.state.theta),detector(lens),status(signal),
+         source(target.ship?target.ship->parts:*target.projectile),
+         stats(target.ship?target.ship->stats:Json()){}
+    bool matches(double t,const ThermalTarget& target,const Json& lens,const Json& signal) const {
+        if(time!=t||heading!=target.state.theta||detector!=lens||status!=signal)return false;
+        if(target.ship)return stats==target.ship->stats&&source==target.ship->parts;
+        return stats.is_null()&&source==*target.projectile;
+    }
+};
 struct SensorCache {
     Ref<Image> infrared_image;
     Ref<ImageTexture> infrared_texture;
     uint64_t last_frame_ms=0;
-    std::string image_target;
+    std::string image_target,image_owner,image_lens;
+    const Simulation* image_world=nullptr;
+    uint64_t image_view=0,image_epoch=0,frame_builds=0,paused_hits=0,paused_builds=0;
+    double image_time=0.;
+    std::optional<FrozenInfrared> frozen;
     int buffer_width=0,buffer_height=0;
     Json radar_hits=Json::array(),infrared_stats=Json::object();
     radar_scope::AutoRange radar_range;
@@ -43,21 +61,20 @@ struct SensorCache {
     Vector2 last_pointer;
 };
 std::map<MoonFlightApp*,SensorCache> caches;
-struct ThermalTarget {Ship* ship=nullptr;Json* projectile=nullptr;State state;std::string name;bool valid=false;};
 ThermalTarget thermal_target(MoonFlightApp* app,std::string key){ThermalTarget out;auto id=bare(key);if(key.rfind("missile:",0)!=0&&key.rfind("projectile:",0)!=0){if(auto* ship=app->sim->ship(id)){if(!ship->crashed){out.ship=ship;out.state=ship->state;auto contact=known_contact(*app->sim,key);out.name=contact.is_object()?text(contact,"name"):"未知接触";out.valid=true;}return out;}}for(auto& p:app->sim->projectiles)if(text(p,"id")==id&&text(p,"status")!="spent"&&text(p,"status")!="expired"){out.projectile=&p;out.state=state_from_json(p.value("state",p.value("s",Json::object())));out.name=text(p,"name",id);out.valid=true;break;}return out;}
 String infrared_reason(MoonFlightApp* app,const std::string& english){static const std::map<std::string,std::string> captions={{"No infrared optical module installed","未安装红外光学模块"},{"No powered infrared camera and radar target","需要正常供电的红外镜头及雷达目标"},{"Infrared lens disabled or failed","红外镜头停用或故障"},{"Infrared control or power unavailable","红外控制或供电不可用"},{"Infrared target occluded by planet","目标被地球或月球遮挡"},{"Lock an enemy or incoming projectile target","请锁定敌方目标或来袭弹体"},{"Target outside infrared mechanical traverse","目标超出红外镜头机械射界"},{"Infrared lens slewing","红外镜头正在转向"},{"Target infrared radiation below detection floor","目标红外辐射低于检测阈值"},{"Infrared image acquired","红外成像在线"}};auto found=captions.find(english);return app->tr_text(found==captions.end()?english:found->second);}
 const Json& infrared_detector(MoonFlightApp* app,const Json& status){
     if(auto* own=app->sim->player())for(const auto& p:own->parts)if(text(p,"id")==text(status,"partId"))return app->catalog->definition(p);
     static const Json fallback={{"resolutionPixels",320},{"irBandMinUm",8.},{"irBandMaxUm",14.},{"irApertureDiameterM",.25},{"irNetdK",.12}};return fallback;
 }
-void make_infrared_frame(MoonFlightApp* app,SensorCache& cache,const ThermalTarget& target,const Json& status,int width,int height){
+void make_infrared_frame(MoonFlightApp* app,SensorCache& cache,const ThermalTarget& target,const Json& detector,const Json& status,int width,int height){
     bool resized=cache.infrared_image.is_null()||cache.buffer_width!=width||cache.buffer_height!=height;
     auto started=Time::get_singleton()->get_ticks_usec();
-    auto options=infrared_imaging_options(infrared_detector(app,status),number(status,"distanceKm"),width,height,app->sim->time);options.signal_quality=number(status,"attenuation",1);
+    auto options=infrared_imaging_options(detector,number(status,"distanceKm"),width,height,app->sim->time);options.signal_quality=number(status,"attenuation",1);
     auto frame=target.ship?infrared_ship_frame(*app->catalog,target.ship->parts,target.ship->stats,target.state.theta,options):infrared_projectile_frame(*target.projectile,target.state.theta,options);
     PackedByteArray bytes;bytes.resize(int64_t(frame.rgba.size()));std::copy(frame.rgba.begin(),frame.rgba.end(),bytes.ptrw());
     cache.buffer_width=width;cache.buffer_height=height;cache.infrared_stats=frame.diagnostics;cache.infrared_stats["renderCpuMs"]=(Time::get_singleton()->get_ticks_usec()-started)/1000.;
-    cache.infrared_stats["renderWidth"]=width;cache.infrared_stats["renderHeight"]=height;cache.infrared_stats["nativeDetectorResolutionPixels"]=number(infrared_detector(app,status),"resolutionPixels",320);cache.infrared_stats["renderRasterScale"]=width/std::clamp(number(infrared_detector(app,status),"resolutionPixels",320),3.,1024.);cache.infrared_stats["softwareRasterLongestSideBudgetPixels"]=1024;
+    cache.infrared_stats["renderWidth"]=width;cache.infrared_stats["renderHeight"]=height;cache.infrared_stats["nativeDetectorResolutionPixels"]=number(detector,"resolutionPixels",320);cache.infrared_stats["renderRasterScale"]=width/std::clamp(number(detector,"resolutionPixels",320),3.,1024.);cache.infrared_stats["softwareRasterLongestSideBudgetPixels"]=1024;
     if(resized)cache.infrared_image=Image::create_from_data(width,height,false,Image::FORMAT_RGBA8,bytes);else cache.infrared_image->set_data(width,height,false,Image::FORMAT_RGBA8,bytes);
     if(resized||cache.infrared_texture.is_null())cache.infrared_texture=ImageTexture::create_from_image(cache.infrared_image);else cache.infrared_texture->update(cache.infrared_image);
 }
@@ -69,6 +86,40 @@ std::pair<int,int> infrared_buffer_size(const Json& detector,Rect2 area){
     // separately stretched a large detector's square image in a tall scope.
     double scale=std::min(1.,1024/std::max(width,height));
     return {std::clamp(int(std::round(width*scale)),3,1024),std::clamp(int(std::round(height*scale)),3,1024)};
+}
+void update_infrared_texture(MoonFlightApp* app,MoonFlightCanvas* view,SensorCache& cache,
+                             const ThermalTarget& target,const Json& status,const Rect2& area){
+    const auto& lens=infrared_detector(app,status);
+    const auto [width,height]=infrared_buffer_size(lens,area);
+    const auto& sim=*app->sim;
+    const auto key=text(status,"targetId",sim.target_id),lens_id=text(status,"partId");
+    const auto now=Time::get_singleton()->get_ticks_msec();
+    const bool same=cache.infrared_texture.is_valid()&&cache.image_world==&sim&&
+        cache.image_view==view->get_instance_id()&&cache.image_epoch==app->catalog->definition_epoch()&&
+        cache.image_target==key&&cache.image_lens==lens_id&&cache.image_owner==sim.player_id&&
+        cache.buffer_width==width&&cache.buffer_height==height&&sim.time>=cache.image_time;
+    const bool frozen_hit=sim.paused&&same&&cache.frozen&&cache.frozen->matches(sim.time,target,lens,status);
+    const bool rebuild=sim.paused?!frozen_hit:(!same||cache.frozen.has_value()||now-cache.last_frame_ms>=100);
+    if(frozen_hit)++cache.paused_hits;
+    if(rebuild){
+        make_infrared_frame(app,cache,target,lens,status,width,height);
+        ++cache.frame_builds;
+        if(sim.paused){
+            cache.frozen.emplace(sim.time,target,lens,status);
+            ++cache.paused_builds;
+        }else cache.frozen.reset();
+        cache.last_frame_ms=now;cache.image_time=sim.time;cache.image_world=&sim;
+        cache.image_view=view->get_instance_id();cache.image_epoch=app->catalog->definition_epoch();
+        cache.image_lens=lens_id;cache.image_owner=sim.player_id;cache.image_target=key;
+        // Full per-surface diagnostics only change on a new exposure.
+        const auto stats=stext(cache.infrared_stats.dump());
+        view->set_meta("infrared_stats",stats);app->set_meta("infrared_stats",stats);
+    }
+    const Json record={{"signal",true},{"targetId",key},{"lensId",lens_id},{"paused",sim.paused},
+        {"frameBuilds",cache.frame_builds},{"pausedBuilds",cache.paused_builds},{"pausedHits",cache.paused_hits},
+        {"frameTimeS",cache.image_time},{"pausedHit",frozen_hit},{"rebuilt",rebuild},
+        {"rasterMs",rebuild?number(cache.infrared_stats,"renderCpuMs"):0.}};
+    app->set_meta("infrared_frame_stats",stext(record.dump()));
 }
 double zoom(MoonFlightApp* app){return app->has_meta("sensor_ir_zoom")?std::clamp(double(app->get_meta("sensor_ir_zoom")),1.,8.):1;}
 Vector2 pan(MoonFlightApp* app){return app->has_meta("sensor_ir_pan")?Vector2(app->get_meta("sensor_ir_pan")):Vector2();}
@@ -108,6 +159,12 @@ Json radar_scope_diagnostics(MoonFlightApp* app){return radar_scope::diagnostics
 void reset_radar_scope_state(MoonFlightApp* app){auto& cache=caches[app];cache.radar_range={};cache.radar_frame={};cache.radar_hits=Json::array();if(app)app->set_meta("radar_scope_stats",stext(radar_scope::diagnostics(cache.radar_frame).dump()));}
 
 void MoonFlightApp::draw_sensor_scope(MoonFlightCanvas* view,String context){
+    // Scopes stay dark in both themes. Only the inset bezel takes the blueprint
+    // tint, keeping monochrome readings and radar contact colors unchanged.
+    const bool sun=lunar_palette::second_sun();
+    const Color bezel=lunar_palette::color(sun?"#153845":lunar_palette::background);
+    const Color bezel_ink=lunar_palette::color(sun?"#fffdf5":lunar_palette::text);
+    const Color bezel_caption=lunar_palette::color(sun?"#c8dfe3":lunar_palette::muted);
     if(!sim||!catalog||!sim->player())return;auto& cache=caches[this];auto size=view->get_size();view->set_clip_contents(true);view->draw_rect(Rect2({},size),bezel);auto* own=sim->player();
     try{
         if(context=="radar_scope"){
@@ -159,11 +216,24 @@ void MoonFlightApp::draw_sensor_scope(MoonFlightCanvas* view,String context){
             if(frame.stale_count)footer+=stext(" · 旧接触 ")+String::num_int64(frame.stale_count);
             if(size.y>=180)view->draw_string(ui_font,{9,size.y-6},footer,HORIZONTAL_ALIGNMENT_LEFT,size.x-18,10,Color(.59,.69,.64));return;
         }
-        if(context!="infrared_scope")return;set_meta("sensor_infrared_canvas",view);const auto status=own->runtime.value("infrared",Json::object());auto area=infrared_area(size);auto target=thermal_target(this,text(status,"targetId",sim->target_id));bool signal=flag(status,"signal")&&target.valid;auto reason=infrared_reason(this,text(status,"reason","No infrared optical module installed"));view->draw_rect(area,Color(.008,.008,.008));view->draw_string(ui_font,{10,20},reason,HORIZONTAL_ALIGNMENT_LEFT,size.x-20,12,bezel_ink);
-        if(signal){auto [width,height]=infrared_buffer_size(infrared_detector(this,status),area);auto now=Time::get_singleton()->get_ticks_msec();auto key=text(status,"targetId");if(cache.infrared_texture.is_null()||cache.image_target!=key||cache.buffer_width!=width||cache.buffer_height!=height||now-cache.last_frame_ms>=100){make_infrared_frame(this,cache,target,status,width,height);cache.last_frame_ms=now;cache.image_target=key;}clamp_pan(this,area);auto z=zoom(this);Vector2 image_size=area.size*float(z),image_origin=area.get_center()-image_size*.5+pan(this);view->set_texture_filter(CanvasItem::TEXTURE_FILTER_LINEAR);view->draw_texture_rect(cache.infrared_texture,Rect2(image_origin,image_size),false);
-            view->set_meta("infrared_stats",stext(cache.infrared_stats.dump()));set_meta("infrared_stats",stext(cache.infrared_stats.dump()));
+        if(context!="infrared_scope")return;set_meta("sensor_infrared_canvas",view);const auto status=own->runtime.value("infrared",Json::object());auto area=infrared_area(size);
+        const auto target=flag(status,"signal")?thermal_target(this,text(status,"targetId",sim->target_id)):ThermalTarget{};
+        const bool signal=target.valid;
+        auto reason=infrared_reason(this,text(status,"reason","No infrared optical module installed"));view->draw_rect(area,Color(.008,.008,.008));view->draw_string(ui_font,{10,20},reason,HORIZONTAL_ALIGNMENT_LEFT,size.x-20,12,bezel_ink);
+        if(signal){
+            update_infrared_texture(this,view,cache,target,status,area);
+            // Pan and digital zoom always use the current pointer state.
+            clamp_pan(this,area);auto z=zoom(this);Vector2 image_size=area.size*float(z),image_origin=area.get_center()-image_size*.5+pan(this);view->set_texture_filter(CanvasItem::TEXTURE_FILTER_LINEAR);view->draw_texture_rect(cache.infrared_texture,Rect2(image_origin,image_size),false);
             Vector2 center=area.get_center();for(float sign:{-1.f,1.f}){view->draw_line(center+Vector2(sign*8,0),center+Vector2(sign*17,0),Color(.55,.55,.55));view->draw_line(center+Vector2(0,sign*8),center+Vector2(0,sign*17),Color(.55,.55,.55));}
-        }else{draw_inactive_corners(view,area);view->draw_string(ui_font,area.get_center()-Vector2(36,-4),"NO SIGNAL",HORIZONTAL_ALIGNMENT_LEFT,-1,13,bezel_caption);}
+        }else{
+            cache.frozen.reset();cache.image_world=nullptr;
+            if(has_meta("infrared_stats"))remove_meta("infrared_stats");
+            if(view->has_meta("infrared_stats"))view->remove_meta("infrared_stats");
+            const Json record={{"signal",false},{"paused",sim->paused},{"pausedHit",false},{"rebuilt",false},
+                {"frameBuilds",cache.frame_builds},{"pausedBuilds",cache.paused_builds},{"pausedHits",cache.paused_hits}};
+            set_meta("infrared_frame_stats",stext(record.dump()));
+            draw_inactive_corners(view,area);view->draw_string(ui_font,area.get_center()-Vector2(36,-4),"NO SIGNAL",HORIZONTAL_ALIGNMENT_LEFT,-1,13,bezel_caption);
+        }
         // Keep zoomed imagery inside the image area. A single quiet status line
         // replaces the old zoom buttons and duplicated operation instructions.
         view->draw_rect(Rect2({0,0},{size.x,31}),bezel);view->draw_string(ui_font,{10,20},signal?stext(target.name).left(18):reason,HORIZONTAL_ALIGNMENT_LEFT,size.x-20,12,bezel_ink);

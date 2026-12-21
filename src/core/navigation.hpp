@@ -10,10 +10,18 @@ Json& maneuver_plan(Ship& ship);
 Json normalize_maneuver_plan(const Json& raw,State current);
 Json maneuver_export_plan(const Simulation& simulation,const Ship& ship);
 void navigation_restore_plan(Simulation& simulation);
-Json maneuver_add_node(Simulation&,double time,const std::string& parent_id="");Json maneuver_edit_node(Simulation&,const std::string& id,const Json& values);
+Json maneuver_add_node(Simulation&,double time,const std::string& parent_id="");
+bool maneuver_node_editable(const Simulation&,const std::string& id);
+Json maneuver_edit_node(Simulation&,const std::string& id,const Json& values);
+void maneuver_commit_future_vectors(Simulation&,const Json& burn);
 void maneuver_delete_node(Simulation&,const std::string& id);
 void maneuver_roll_window(Simulation&);
 Json maneuver_preview(Simulation&,bool force=false);
+// For the HUD only. Full execution checks still use maneuver_preview().
+struct ManeuverForecast {
+    Json data=Json::object(),burn=Json::object();
+};
+ManeuverForecast maneuver_hud_forecast(Simulation&,bool force=false);
 // Generic catalog target, patched-conic estimate and staged finite-thrust
 // execution. Starting a transfer never writes position, velocity or fuel.
 Json interplanetary_transfer_plan(Simulation&,const std::string& target);
@@ -27,7 +35,14 @@ Json lunar_navigation_forecast(const Json& request,double horizon_s=604800,int p
 Json plan_lunar_periapsis(Simulation&);
 Json plan_lunar_capture(Simulation&,double minimum_altitude_km=100,bool circularize=true);
 void maneuver_execute(Simulation&);
-void maneuver_manual_align(Simulation&,const std::string& id);
+void maneuver_manual_align(Simulation&,const std::string& id,bool reverse=false);
+// Player-authored node times are ignition epochs. Solver-generated
+// rendezvous and capture windows still use their own centered timestamps.
+double maneuver_ignition(const Json& plan,const Json& node,double seconds);
+// Time left to coast before a required turn or ignition. Zero while turning.
+double maneuver_coast_seconds(const Simulation&,const Ship&,const Json& plan,const Json& node);
+void apply_maneuver_sites(Json& preview,const Json& prediction);
+Json maneuver_burn_preview(const Simulation&,const Ship&,const Json& preview);
 void maneuver_stop(Simulation&,const std::string& reason="手动停止 · 保留节点");
 Json manual_maneuver_control(Simulation&,Ship&,double dt);
 void record_manual_maneuver_impulse(Simulation&,Ship&,Vec2d acceleration_km_s2,double dt);

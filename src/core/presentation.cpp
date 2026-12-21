@@ -1,5 +1,6 @@
 #include "presentation.hpp"
 #include "ntr_geometry.hpp"
+#include "fusion_geometry.hpp"
 #include "chemical_engine_geometry.hpp"
 #include "rcs_geometry.hpp"
 #include "panels.hpp"
@@ -24,7 +25,7 @@ Json demand_budget(const Catalog& c,const Json& parts,bool actual,double generat
         // still one load per unit. This is a conservative hardware upper bound,
         // not a claim that every maneuver fires all (including opposing) mouths.
         double propulsion=number(d,"propulsionHeatW")*(cat=="rcs"?double(nozzles):1.);
-        double power=actual?number(p,"lastElectricalW"):enabled?number(d,d.contains("ntrVariant")?"controlPowerW":"powerW"):0,heat=actual?number(p,"lastWasteHeatW"):power*number(d,"electricalHeatFraction",1)+number(d,"metabolicHeatW")+(enabled?propulsion-number(d,"electricalExhaustPowerW")*nozzles:0);
+        double power=actual?number(p,"lastElectricalW"):enabled?number(d,d.contains("ntrVariant")||d.contains("fusionVariant")?"controlPowerW":"powerW"):0,heat=actual?number(p,"lastWasteHeatW"):power*number(d,"electricalHeatFraction",1)+number(d,"metabolicHeatW")+(enabled?propulsion-number(d,"electricalExhaustPowerW")*nozzles:0);
         if(d.contains("laserVariant")){
             // Resource integration records idle/IR heat, while the continuous
             // weapon step records actual source/servo heat and power. Combine
@@ -57,7 +58,7 @@ Json demand_budget(const Catalog& c,const Json& parts,bool actual,double generat
 }
 Json exhaust_outlet(const Catalog& c,const Json& p,int index){
     const auto& d=c.definition(p);double w=number(d,"width"),h=number(d,"height"),reflection=flag(p,"mirrored")?-1:1;Vec2d local;double direction=PI,radius=h*.46;
-    if(index<0){local={-w/2,0};if(is_ntr_definition(d))radius=ntr_outlet_radius(d);else if(is_chemical_engine_definition(d)){const auto outlets=chemical_engine_outlets(d);if(!outlets.empty()){local=outlets.front().center;radius=outlets.front().radius;}}}else{
+    if(index<0){local={-w/2,0};if(d.contains("fusionVariant"))radius=fusion_outlet_radius(d);else if(is_ntr_definition(d))radius=ntr_outlet_radius(d);else if(is_chemical_engine_definition(d)){const auto outlets=chemical_engine_outlets(d);if(!outlets.empty()){local=outlets.front().center;radius=outlets.front().radius;}}}else{
         if(!d.contains("nozzleAngles")||index>=int(d["nozzleAngles"].size())||index<0)throw std::invalid_argument("Invalid exhaust nozzle");direction=d["nozzleAngles"][size_t(index)].get<double>()+PI;radius=std::min(w,h)*.155;local={std::cos(direction)*w/2,std::sin(direction)*h/2};
         if(is_rcs_definition(d)){const auto& ports=rcs_geometry(d).nozzles;if(size_t(index)>=ports.size())throw std::invalid_argument("Invalid authored RCS nozzle");const auto& port=ports[size_t(index)];local=port.outlet;radius=port.outlet_radius;direction=port.force_angle+PI;}
         else if(text(d,"category")=="rcs"){local=Vec2d{std::cos(direction),std::sin(direction)}*(std::min(w,h)*.48);radius=std::min(w,h)*.15;}
@@ -73,7 +74,7 @@ Json main_engine_exhaust_outlets(const Catalog& c,const Json& p){
 }
 Json exhaust_appearance(const std::string& fuel,double throttle,double pressure,double radius,bool main){
     struct Profile{const char* core;const char* middle;const char* edge;double opacity,exposure,spread;};
-    static const std::map<std::string,Profile> profiles={{"lox-rp1",{"#fff2c6","#ffc071","#f47c3a",.8,1.25,1.05}},{"lox-methane",{"#e5efff","#a8b5ef","#858adb",.43,2.05,1}},{"lox-hydrogen",{"#dde9ff","#bed5ee","#9ab2d4",.13,5.6,1.15}},{"ntr-hydrogen",{"#e3edfa","#bbcbdc","#90a8bc",.095,6.8,1.2}},{"ntr-methane",{"#edf0ff","#b9b2ef","#9686d2",.25,2.5,1.16}},{"ntr-water",{"#e4e8eb","#b4bec7","#8396a5",.035,4.0,1.05}},{"ntr-nitrogen",{"#e0e7f0","#acb9cb","#7c90a5",.018,4.4,1.10}},{"ntr-decane",{"#e4e4e9","#bab9c5","#8a91a1",.075,3.0,1.08}}};
+    static const std::map<std::string,Profile> profiles={{"d-he3",{"#fff7ff","#a6d7ff","#7662d6",.32,4.,1.05}},{"lox-rp1",{"#fff2c6","#ffc071","#f47c3a",.8,1.25,1.05}},{"lox-methane",{"#e5efff","#a8b5ef","#858adb",.43,2.05,1}},{"lox-hydrogen",{"#dde9ff","#bed5ee","#9ab2d4",.13,5.6,1.15}},{"ntr-hydrogen",{"#e3edfa","#bbcbdc","#90a8bc",.095,6.8,1.2}},{"ntr-methane",{"#edf0ff","#b9b2ef","#9686d2",.25,2.5,1.16}},{"ntr-water",{"#e4e8eb","#b4bec7","#8396a5",.035,4.0,1.05}},{"ntr-nitrogen",{"#e0e7f0","#acb9cb","#7c90a5",.018,4.4,1.10}},{"ntr-decane",{"#e4e4e9","#bab9c5","#8a91a1",.075,3.0,1.08}}};
     // This is a restrained qualitative visible-light palette, not a measured
     // exhaust spectrum or a brown atmospheric NO2 leak/cloud simulation.
     static const Profile hypergolic={"#fff0d8","#d6bb9d","#a59685",.20,2.2,1.12};

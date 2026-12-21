@@ -4,7 +4,10 @@
 #include "assembly_palette_selftest.hpp"
 #include "part_visual_cache.hpp"
 #include "core/combat_benchmark.hpp"
-#include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/classes/image_texture.hpp>
+#include <algorithm>
+#include <future>
+#include <chrono>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/image.hpp>
@@ -20,113 +23,112 @@ void MoonFlightApp::apply_render_preferences(){
     // A settings change invalidates authored surface geometry once. Rotation
     // and ordinary frames continue to reuse the bounded mesh cache.
     clear_part_visual_cache();clear_designer_visual_cache();
-    planet_texture_levels.clear();planet_texture_lru.clear();planet_texture_entry_bytes.clear();planet_texture_loading.clear();planet_texture_resident_bytes=0;
+    prepare_planet_fields();
     apply_frame_policy();
     if(canvas)canvas->queue_redraw();
 }
 
-Ref<Texture2D> MoonFlightApp::planet_texture(const std::string& body_id,double radius){
-    const auto quality=text(preferences,"textureQuality","auto");
-    // 16384² source / runtime tier: 8192 = 2x, 4096 = 4x, 2048 = 8x.
-    // Autoload only a tier that can actually be resolved; fall back to the
-    // next lower level if a body has no authored high-resolution layer.
-    int level=8;
-    if(quality!="low"){
-        if(radius>560.)level=2;
-        else if(radius>180.)level=4;
-        if(quality=="5x"&&radius>320.)level=2;
+// ORB2 stores a small whole-disk preview followed by the high-resolution
+// WebP field. Only the active close-ups need a full-resolution GPU image.
+struct SurfaceAtlas {
+    struct Layer { uint32_t preview=0,detail=0; size_t bytes=0; uint64_t touch=0; };
+    std::map<std::string,Layer> layers;
+    std::set<std::string> failed;
+    std::future<Ref<Image>> decode;
+    std::string loading;
+    uint64_t clock=0;
+};
+namespace {
+String atlas_path(const std::string& id){
+    return String("res://data/orbit/")+String::utf8(id.c_str())+".orb";
+}
+Ref<Image> decode_surface(const PackedByteArray& data,bool grey){
+    Ref<Image> im;im.instantiate();
+    if(im->load_webp_from_buffer(data)!=OK||im->get_width()!=im->get_height()||im->get_width()>4096)return {};
+    im->convert(grey?Image::FORMAT_R8:Image::FORMAT_RGBA8);
+    if(im->generate_mipmaps()!=OK)return {};
+    return im;
+}
+void map_upload(MoonFlightApp& app,const std::string& key,Ref<Image> image){
+    const auto bytes=size_t(image->get_data_size());
+    auto& atlas=*app.surface_atlas;
+    // Previews are permanent. Evict only the least recently used detailed
+    // layers. The largest active set is Earth's surface, lights and clouds.
+    while(app.planet_texture_resident_bytes+bytes>app.planet_texture_budget_bytes){
+        auto victim=atlas.layers.end();
+        for(auto it=atlas.layers.begin();it!=atlas.layers.end();++it)
+            if(it->second.bytes&&(victim==atlas.layers.end()||it->second.touch<victim->second.touch))victim=it;
+        if(victim==atlas.layers.end())break;
+        app.planet_texture_levels.erase(victim->first);
+        app.planet_texture_resident_bytes-=victim->second.bytes;
+        victim->second.bytes=0;
     }
-    // Profiles may name an asset stem ("earth") or an authored LOD file
-    // ("earth_8x"). Normalize both forms before selecting the runtime LOD;
-    // otherwise the latter would incorrectly request earth_8x_8x.png.
-    std::string stem=body_id;
-    for(const auto suffix:{std::string("_1x"),std::string("_2x"),std::string("_4x"),std::string("_8x")})
-        if(stem.size()>suffix.size()&&stem.compare(stem.size()-suffix.size(),suffix.size(),suffix)==0){stem.erase(stem.size()-suffix.size());break;}
-    const auto texture_bytes=[](const Ref<Texture2D>& texture)->size_t{
-        if(texture.is_null())return 0;
-        const uint64_t pixels=uint64_t(texture->get_width())*uint64_t(texture->get_height());
-        // Authored 4x/2x imports generate mipmaps; account for the +1/3
-        // mip chain so the LRU budget reflects real GPU residency.
-        return size_t(std::min<uint64_t>(pixels*16u/3u,uint64_t(std::numeric_limits<size_t>::max())));
-    };
-    auto evict=[&](){
-        while(!planet_texture_lru.empty()&&(planet_texture_lru.size()>planet_texture_budget||planet_texture_resident_bytes>planet_texture_budget_bytes)){
-            const auto old=planet_texture_lru.front();planet_texture_lru.pop_front();
-            const auto bytes=planet_texture_entry_bytes.find(old);
-            if(bytes!=planet_texture_entry_bytes.end()){planet_texture_resident_bytes-=std::min(planet_texture_resident_bytes,bytes->second);planet_texture_entry_bytes.erase(bytes);}
-            planet_texture_levels.erase(old);
-        }
-    };
-    auto touch=[&](const std::string& id,const Ref<Texture2D>& texture){
-        planet_texture_lru.erase(std::remove(planet_texture_lru.begin(),planet_texture_lru.end(),id),planet_texture_lru.end());
-        planet_texture_lru.push_back(id);
-        const auto bytes=texture_bytes(texture);
-        auto entry=planet_texture_entry_bytes.find(id);
-        if(entry==planet_texture_entry_bytes.end())planet_texture_entry_bytes.emplace(id,bytes);
-        else{planet_texture_resident_bytes-=std::min(planet_texture_resident_bytes,entry->second);entry->second=bytes;}
-        planet_texture_resident_bytes+=bytes;
-        evict();
-    };
-    const auto path_for=[](const std::string& candidate){return String::utf8(("res://assets/planets/"+candidate+".png").c_str());};
-    const auto load_existing=[&](const std::string& candidate){
-        const String path=path_for(candidate);
-        // Check the virtual resource table before loading. This keeps
-        // procedural-only bodies from emitting a missing-resource error on
-        // every redraw while preserving imported PCK resources.
-        if(!ResourceLoader::get_singleton()->exists(path,"Texture2D"))return Ref<Texture2D>();
-        Ref<Texture2D> result=ResourceLoader::get_singleton()->load(path);
-        return result;
-    };
-    const auto begin_load=[&](const std::string& candidate){
-        if(planet_texture_loading.count(candidate))return;
-        const String path=path_for(candidate);
-        if(!ResourceLoader::get_singleton()->exists(path,"Texture2D"))return;
-        // Decode/read on a worker and let the render loop keep the previous
-        // tier until it is ready. Synchronous 8K loads were the visible hitch
-        // when crossing a zoom threshold.
-        const auto error=ResourceLoader::get_singleton()->load_threaded_request(path,"Texture2D",true);
-        if(error==OK)planet_texture_loading.insert(candidate);
-    };
-    const auto take_loaded=[&](const std::string& candidate){
-        if(!planet_texture_loading.count(candidate))return Ref<Texture2D>();
-        const auto path=path_for(candidate);
-        const auto status=ResourceLoader::get_singleton()->load_threaded_get_status(path);
-        if(status==ResourceLoader::THREAD_LOAD_FAILED||status==ResourceLoader::THREAD_LOAD_INVALID_RESOURCE){planet_texture_loading.erase(candidate);return Ref<Texture2D>();}
-        if(status!=ResourceLoader::THREAD_LOAD_LOADED)return Ref<Texture2D>();
-        Ref<Resource> resource=ResourceLoader::get_singleton()->load_threaded_get(path);
-        Ref<Texture2D> texture=resource;
-        planet_texture_loading.erase(candidate);
-        if(texture.is_valid()){planet_texture_levels.emplace(candidate,texture);touch(candidate,texture);}
-        return texture;
-    };
-    // Preload one tier before it becomes active. The thresholds here are
-    // deliberately lower than the draw thresholds, so the first close-up frame
-    // already has a decoded texture instead of stalling the render thread.
-    if(quality!="low"){
-        if(radius>140.)begin_load(stem+"_4x");
-        if(radius>440.)begin_load(stem+"_2x");
+    app.planet_texture_levels[key]=ImageTexture::create_from_image(image);
+    app.planet_texture_resident_bytes+=bytes;
+    if(key.front()!='@')atlas.layers.at(key).bytes=bytes;
+}
+}
+void MoonFlightApp::finish_planet_load(){
+    if(!surface_atlas||!planet_texture_pending)return;
+    auto& a=*surface_atlas;
+    if(a.decode.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+    auto image=a.decode.get();
+    if(image.is_valid())map_upload(*this,a.loading,image);
+    else{
+        UtilityFunctions::push_error("Surface detail decode failed: ",atlas_path(a.loading));
+        a.failed.insert(a.loading);
     }
-    for(const int candidate:{level,4,8}){
-        if(candidate<level)continue;
-        const auto key=stem+"_"+std::to_string(candidate)+"x";
-        auto found=planet_texture_levels.find(key);
-        if(found!=planet_texture_levels.end()){touch(key,found->second);return found->second;}
-        if(candidate==8){
-            // The 2K fallback is small and already decoded; keep it synchronous
-            // so a body never disappears while a high-resolution tier loads.
-            auto texture=load_existing(key);
-            if(texture.is_valid()){planet_texture_levels.emplace(key,texture);touch(key,texture);return texture;}
-            continue;
-        }
-        // High-resolution tiers never block the draw. Start/continue the
-        // threaded request and use the next lower tier until it finishes.
-        auto texture=take_loaded(key);
-        if(texture.is_valid())return texture;
-        begin_load(key);
-    }
-    return Ref<Texture2D>();
+    a.loading.clear();planet_texture_pending=0;
+    if(canvas)canvas->queue_redraw();
 }
 
+Ref<Texture2D> MoonFlightApp::planet_texture(const std::string& id,double radius){
+    if(!surface_atlas)return {};
+    auto& a=*surface_atlas;
+    auto entry=a.layers.find(id);
+    if(entry==a.layers.end())return {};
+    auto& field=entry->second;
+    field.touch=++a.clock;
+    if(field.bytes)return planet_texture_levels.at(id);
+    if(radius>=92.&&planet_texture_pending==0&&!a.failed.count(id)&&text(preferences,"textureQuality","auto")!="low"){
+        // The worker owns the encoded bytes and its own Image. RenderingServer
+        // and the app cache are accessed only from the main thread.
+        auto file=FileAccess::open(atlas_path(id),FileAccess::READ);
+        if(file.is_valid()){
+            file->seek(12ull+field.preview);
+            const auto data=file->get_buffer(field.detail);
+            const bool grey=(id=="earth_night"||id=="earth_clouds");
+            a.loading=id;
+            a.decode=std::async(std::launch::async,[data,grey]{return decode_surface(data,grey);});
+            planet_texture_pending=1;
+        }else a.failed.insert(id);
+    }
+    return planet_texture_levels.at("@"+id);
+}
+void MoonFlightApp::prepare_planet_fields(){
+    surface_atlas=std::make_shared<SurfaceAtlas>();
+    planet_texture_levels.clear();
+    planet_texture_resident_bytes=0;
+    planet_texture_pending=0;
+    for(const std::string id:{"sun","venus","jupiter","saturn","uranus","neptune","earth","earth_night",
+            "earth_clouds","moon","mercury","mars","ceres","pluto","phobos","deimos","io","europa",
+            "ganymede","callisto","titan","enceladus","triton","charon"}){
+        auto file=FileAccess::open(atlas_path(id),FileAccess::READ);
+        if(file.is_null()||file->get_32()!=0x3242524fu){
+            UtilityFunctions::push_error("Missing ORB2 field: ",atlas_path(id));continue;
+        }
+        const uint32_t preview=file->get_32(),detail=file->get_32();
+        if(!preview||!detail||preview>2*1024*1024||detail>32*1024*1024||file->get_length()!=12ull+preview+detail){
+            UtilityFunctions::push_error("Invalid surface field length: ",atlas_path(id));continue;
+        }
+        Ref<Image> im=decode_surface(file->get_buffer(preview),id=="earth_night"||id=="earth_clouds");
+        if(im.is_null()){UtilityFunctions::push_error("Invalid surface preview: ",atlas_path(id));continue;}
+        surface_atlas->layers[id]={preview,detail};
+        map_upload(*this,"@"+id,im);
+    }
+    earth_texture=planet_texture("earth",0.);
+    moon_texture=planet_texture("moon",0.);
+}
 void MoonFlightApp::capture_ui_frame(){
     // Explicit development capture only. The automatic probe never reads back
     // GPU pixels or writes screenshots during ordinary play.
@@ -153,6 +155,15 @@ void MoonFlightApp::capture_ui_frame(){
     if(canvas)result["selectionDrawCounts"]={{"rcsSelectedParts",number(canvas->effect_counts,"rcsSelectedParts")},{"rcsSelectedOutlineRings",number(canvas->effect_counts,"rcsSelectedOutlineRings")},{"selectedOutlineRings",number(canvas->effect_counts,"selectedOutlineRings")}};
     const auto palette_state=assembly_palette_capture_state(this);if(!palette_state.empty())result["fixtureVerification"]=palette_state;
     if(has_meta("map_friendly_orbit_styles"))result["friendlyOrbitStyles"]=Json::parse(std::string(String(get_meta("map_friendly_orbit_styles")).utf8().get_data()));
+    if(has_meta("burn_preview_stats")&&sim&&sim->player()&&map_view&&!sim->nodes.empty()){
+        auto& report=result["burnPreview"];
+        report=Json::parse(std::string(String(get_meta("burn_preview_stats")).utf8().get_data()));
+        const auto& ship=*sim->player();
+        const auto plan=ship.runtime.value("maneuverPlan",Json::object());
+        report["executing"]=sim->executing;report["holdAngle"]=ship.hold_angle;
+        report["alignId"]=text(plan,"alignId");report["reverse"]=flag(plan,"alignReverse");
+        report["mode"]=sim->mode;report["engineLatched"]=sim->engine_latched;
+    }
     if(has_meta("orbit_display_stats")){result["orbitDisplay"]=Json::parse(std::string(String(get_meta("orbit_display_stats")).utf8().get_data()));if(sim&&sim->player()){result["orbitDisplay"]["physicalState"]=state_to_json(sim->player()->state);result["orbitDisplay"]["actualEngineJets"]=sim->player()->runtime.value("lastEngineJets",Json::array());result["orbitDisplay"]["engineLatched"]=sim->engine_latched;}}
     if(has_meta("effects_stats"))result["effects"]=Json::parse(std::string(String(get_meta("effects_stats")).utf8().get_data()));
     if(result.contains("fixtureVerification")){
@@ -160,6 +171,9 @@ void MoonFlightApp::capture_ui_frame(){
         if(fixture.rfind("fragment-materials",0)==0||fixture.rfind("impact-surface",0)==0)result["partVisualCache"]=part_visual_cache_stats();
     }
     if(has_meta("infrared_stats"))result["infrared"]=Json::parse(std::string(String(get_meta("infrared_stats")).utf8().get_data()));
+    if(has_meta("infrared_frame_stats"))result["infraredFrame"]=Json::parse(std::string(String(get_meta("infrared_frame_stats")).utf8().get_data()));
+    for(const auto* key:{"infrared_scope","radar_scope"})if(canvas_draw_timings.contains(key))
+        result["sensorDrawTimings"][key]=canvas_draw_timings.at(key);
     if(has_meta("radar_scope_stats"))result["radarScope"]=Json::parse(std::string(String(get_meta("radar_scope_stats")).utf8().get_data()));
     if(has_meta("sensor_radar_canvas"))if(auto* scope=Object::cast_to<Control>(get_meta("sensor_radar_canvas").get_validated_object())){auto at=scope->get_global_position();result["radarScope"]["screen"]["globalX"]=at.x;result["radarScope"]["screen"]["globalY"]=at.y;}
     result["radarScopeMenu"]={{"visible",false}};

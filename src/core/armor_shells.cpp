@@ -1,3 +1,4 @@
+#include "decal_catalog.hpp"
 #include "catalog.hpp"
 #include "tank_materials.hpp"
 #include "crew_model.hpp"
@@ -48,17 +49,18 @@ Json Catalog::cost_estimate(const Json& ps) const {
     // Layer samples mutate in place; they must not reuse the simulation's
     // immutable-per-tick shortcut while accumulating each layer's own price.
     struct CostCacheScope {bool& enabled;bool previous;explicit CostCacheScope(bool& value):enabled(value),previous(value){enabled=false;}~CostCacheScope(){enabled=previous;}} cache_scope(tick_cache_enabled_);
-    double core=0,armor=0,fuel=0,tank_material=0,tank_frame=0,crew_frame=0,independent_frame=0;
+    double core=0,armor=0,fuel=0,decals=0,tank_material=0,tank_frame=0,crew_frame=0,independent_frame=0;
     static const std::map<std::string,double> rates{{"tank",18},{"engine",220},{"crew",120},{"power",90},{"thermal",45},{"rcs",260},{"control",500},{"sensor",800},{"weapon",450},{"structure",12}},liquid_rates{{"liquid-oxygen",.3},{"kerosene",1.5},{"liquid-methane",1},{"liquid-hydrogen",6}};
     for(const auto& p:ps){
+        decals+=part_decal_cost(p);
         const auto& d=definition(p);auto cat=text(d,"category");double rate=rates.count(cat)?rates.at(cat):30;
         if(number(d,"plateDepthM")>0)rate=number(materials.at(text(p,"plateMaterialId","M-14")),"priceUSDkg",25);
-        if(is_armor_frame(p))independent_frame+=number(d,"frameMaterialCostUSD");else if((d.contains("ntrVariant")||d.contains("chemicalVariant")||d.contains("rcsVariant")||d.contains("batteryVariant")||d.contains("ciwsVariant")||d.contains("vlsVariant")||text(d,"generatorKind")=="rtg")&&number(d,"baseCostUSD")>0)core+=number(d,"baseCostUSD");else core+=(number(d,"coreDryMassKg",number(d,"dryMassKg"))-number(d,"tankFrameMassKg")-number(d,"crewFrameMassKg"))*rate;
+        if(is_armor_frame(p))independent_frame+=number(d,"frameMaterialCostUSD");else if((d.contains("fusionVariant")||d.contains("sphereVariant")||d.contains("ntrVariant")||d.contains("chemicalVariant")||d.contains("rcsVariant")||d.contains("batteryVariant")||d.contains("ciwsVariant")||d.contains("vlsVariant")||text(d,"generatorKind")=="rtg")&&number(d,"baseCostUSD")>0)core+=number(d,"baseCostUSD");else core+=(number(d,"coreDryMassKg",number(d,"dryMassKg"))-number(d,"tankFrameMassKg")-number(d,"crewFrameMassKg"))*rate;
         tank_material+=number(d,"tankMaterialCostUSD");tank_frame+=number(d,"tankFrameCostUSD");crew_frame+=number(d,"crewFrameCostUSD");
         auto sample=p;sample["armor"]=Json::array();double previous=0;
         for(const auto& l:p.value("armor",Json::array())){sample["armor"].push_back(l);double mass=number(definition(sample),"armorMassKg");armor+=(mass-previous)*number(materials.at(text(l,"materialId")),"priceUSDkg",25);previous=mass;}
         auto id=text(p,"fuelId");double liquid_price=liquid_rates.count(id)?liquid_rates.at(id):2;if(liquids.contains(id))liquid_price=number(liquids.at(id),"priceUSDkg",liquid_price);fuel+=std::max(0.,number(p,"fuelKg"))*liquid_price;
     }
-    return {{"coreUSD",core},{"armorUSD",armor},{"fuelUSD",fuel},{"tankMaterialUSD",tank_material},{"tankFrameUSD",tank_frame},{"crewFrameUSD",crew_frame},{"frameUSD",independent_frame},{"totalUSD",core+armor+fuel+tank_material+tank_frame+crew_frame+independent_frame}};
+    return {{"coreUSD",core},{"armorUSD",armor},{"fuelUSD",fuel},{"tankMaterialUSD",tank_material},{"tankFrameUSD",tank_frame},{"crewFrameUSD",crew_frame},{"frameUSD",independent_frame},{"decalUSD",decals},{"totalUSD",core+armor+fuel+tank_material+tank_frame+crew_frame+independent_frame+decals}};
 }
 }

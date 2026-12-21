@@ -3,6 +3,7 @@
 #include "core/flight_zoom_motion.hpp"
 #include "ui/flight_optical_frame.hpp"
 #include <future>
+#include <memory>
 #include <atomic>
 #include <set>
 #include "core/catalog.hpp"
@@ -28,7 +29,7 @@
 #include <deque>
 #include <set>
 
-namespace moonflight {class Catalog;class Simulation;class BlueprintEditor;class PartProjectEditor;class LaboratorySession;}
+namespace moonflight {class HtmlOpening;class Catalog;class Simulation;class BlueprintEditor;class PartProjectEditor;class LaboratorySession;}
 namespace godot {
 void celestial_planet_cleanup();
 void clear_part_visual_cache();
@@ -107,23 +108,16 @@ public:
     std::unique_ptr<DebugOverlayState> debug_overlay;
     Ref<Font> ui_font;
     Ref<Font> menu_title_font;
-    Ref<Texture2D> earth_texture,moon_texture,earth_clouds_texture;
+    Ref<Texture2D> earth_texture,moon_texture;
     Vector2 celestial_pointer;
     bool celestial_pointer_valid=false;
     std::map<std::string,Ref<Texture2D>> planet_texture_levels;
-    std::deque<std::string> planet_texture_lru;
-    std::map<std::string,size_t> planet_texture_entry_bytes;
-    std::set<std::string> planet_texture_loading;
+    void prepare_planet_fields();
     size_t planet_texture_resident_bytes=0;
-    // Keep the 14 reference bodies plus Earth night/cloud and Saturn ring
-    // layers resident, but bound the high-resolution tiers by actual bytes.
-    // 900 MiB allows an 8K planet (with mips) plus several 4K/2K layers while
-    // preventing a full-map sweep from retaining every 8K texture at once.
-    size_t planet_texture_budget=24;
-    // Earth alone needs three 8K layers (surface, night, clouds) at extreme
-    // close range.  A 2 GiB budget holds that working set plus other 4K/2K
-    // bodies without reloading the same 8K texture every frame.
-    size_t planet_texture_budget_bytes=2048ull*1024ull*1024ull;
+    std::shared_ptr<struct SurfaceAtlas> surface_atlas;
+    int planet_texture_pending=0;
+    void finish_planet_load();
+    static constexpr size_t planet_texture_budget=48, planet_texture_budget_bytes=224ull*1024ull*1024ull;
     Control *screen=nullptr,*hud=nullptr,*drawer=nullptr;
     MoonFlightCanvas *canvas=nullptr;
     Label *status_label=nullptr,*telemetry=nullptr,*selection_label=nullptr,*runtime_label=nullptr,*flight_detail=nullptr;
@@ -167,6 +161,7 @@ public:
     double last_process_ms=0,last_nonphysics_ms=0,last_telemetry_update_ms=0,last_demand_charts_ms=0;
     double preview_redraw_timer=0,health_timer=0,resize_timer=0;
     bool resize_pending=false,window_focused=true,benchmark_redraw=false;
+    std::shared_ptr<moonflight::HtmlOpening> html_opening;
     bool startup_loading=false;
     int startup_stage=0,startup_presented_frames=0;
     size_t startup_preload_index=0;
@@ -233,6 +228,13 @@ public:
     void build_flight();
     void update_flight_hud();
     void update_flight_coast_warp();
+    bool proxy_pilot_available() const;
+    bool proxy_warp_interruptible() const;
+    void interrupt_proxy_coast();
+    void release_proxy_input();
+    bool proxy_input_action(const std::string& command);
+    double pilot_throttle=1.;
+    bool pilot_slider_held=false, pilot_trim_powered=false, pilot_button_burn=false;
     void build_flight_control_panel(Control* parent);
     void build_flight_sensor_windows();
     void build_flight_drawer();
@@ -339,7 +341,8 @@ public:
     void draw_sensor_scope(MoonFlightCanvas* view,String context);
     void sensor_scope_input(MoonFlightCanvas* view,String context,const Ref<InputEvent>& event);
     void canvas_input(MoonFlightCanvas* view,String context,const Ref<InputEvent>& event);
-    void draw_ship(MoonFlightCanvas* view,const moonflight::Json& parts,Vector2 center,double scale,double angle,bool selected=false,const moonflight::State* lighting_state=nullptr,const moonflight::Vec2d* precise_center=nullptr);
+    enum class ShipPass { All, Interior, Exterior };
+    void draw_ship(MoonFlightCanvas* view,const moonflight::Json& parts,Vector2 center,double scale,double angle,bool selected=false,const moonflight::State* lighting_state=nullptr,const moonflight::Vec2d* precise_center=nullptr,ShipPass pass=ShipPass::All);
     void draw_part_detail(MoonFlightCanvas* view,const moonflight::Json& part,Vector2 center,double scale,double ship_angle,bool frame_rear=false,const moonflight::Vec2d* precise_center=nullptr);
     String tr_text(const std::string& text) const;
     String unit_value(double value,const std::string& unit,int digits=2) const;

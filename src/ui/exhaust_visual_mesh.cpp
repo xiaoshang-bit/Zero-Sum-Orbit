@@ -1,6 +1,8 @@
 #include "exhaust_visual_mesh.hpp"
-#include "authored_plume_mesh_model.hpp"
+#include "fusion_plume.hpp"
+#include "core/fusion_geometry.hpp"
 #include "tank_surface_shader.hpp"
+#include "core/presentation.hpp"
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
@@ -23,6 +25,18 @@ void reserve_bytes(size_t wanted,const CacheEntry* keep=nullptr){
   if(oldest==frames.end())break;cache_bytes-=oldest->second.bytes;frames.erase(oldest);++evictions;
  }
  if(wanted>cache_budget-cache_bytes)throw std::runtime_error("Authored editor plume frame exceeds CPU/GPU cache budget");
+}
+// Static normalized meshes are shared between all examples of the same
+// nozzle, independent of camera, time, throttle and physical mounting.
+CacheEntry& fusion_sample(const Json& look,bool simple){
+ const auto key=std::make_tuple(text(look,"referenceProfileId"),int64_t(-1-int(simple)-2*int(flag(look,"enhanced"))));
+ auto found=frames.find(key);
+ if(found!=frames.end()){found->second.used=++serial;++hits;return found->second;}
+ CacheEntry value;value.model=fusion_plume_model(look,simple);
+ value.source_vertices=value.model.vertices.size();
+ value.bytes=value.cpu_bytes=value.model.vertices.capacity()*sizeof(AuthoredPlumeVertex)+1024;
+ value.used=++serial;reserve_bytes(value.bytes);cache_bytes+=value.bytes;++builds;
+ return frames.emplace(key,std::move(value)).first->second;
 }
 CacheEntry& sample(const std::string& id,double time){
  const auto& profile=reference_exhaust_document().at("profiles").at(id);const auto key=std::make_tuple(id,reference_plume_phase(profile,time));auto found=frames.find(key);
@@ -55,7 +69,23 @@ const Ref<ArrayMesh>& upload(CacheEntry& entry){
 Ref<ArrayMesh> inspection_mesh(const std::vector<Vector3>& points,const std::vector<Color>& colors){Ref<ArrayMesh> mesh;if(points.empty())return mesh;PackedVector3Array p;PackedColorArray c;p.resize(points.size());c.resize(colors.size());std::copy(points.begin(),points.end(),p.ptrw());std::copy(colors.begin(),colors.end(),c.ptrw());Array arrays;arrays.resize(Mesh::ARRAY_MAX);arrays[Mesh::ARRAY_VERTEX]=p;arrays[Mesh::ARRAY_COLOR]=c;mesh.instantiate();mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES,arrays);return mesh;}
 }
 const Json& reference_exhaust_document(){static const Json document=[](){auto raw=FileAccess::get_file_as_string("res://data/exhaust_plumes.json");if(raw.is_empty())throw std::runtime_error("Authored exhaust resource is missing");auto d=Json::parse(raw.utf8().get_data());validate_reference_plumes(d);return d;}();return document;}
-Json reference_exhaust_look(const std::string& fuel,bool main){const auto id=reference_plume_route(reference_exhaust_document(),fuel,main);if(id.empty())throw std::runtime_error("No authored exhaust program for "+fuel);return {{"referenceProfileId",id}};}
+Json reference_exhaust_look(const std::string& fuel,bool main,const Json& def,double exposure_seconds){
+ if(main&&fuel=="d-he3"){
+    const auto variant=text(def,"fusionVariant");
+    const bool pinch=variant=="z-pinch";
+    const double radius=fusion_outlet_radius(def);
+    const double speed=G0*number(def,"ispSeconds");
+    const double density=speed>0.?number(def,"massFlowKgS")/(PI*radius*radius*speed):0.;
+    return {{"referenceProfileId","fusion-"+variant},{"exitDensityKgM3",density},{"magnetic",true},
+            {"lengthDiameters",number(def,"width")/(2.*radius)},
+            {"pulseHz",number(def,"referencePulseHz",pinch?10.:250.)},{"exposureSeconds",exposure_seconds},
+            {"halfAngleDeg",pinch?17.:variant=="titan"?10.:8.},
+            {"exposure",pinch?.086:variant=="titan"?.061:.044}};
+ }
+ const auto id=reference_plume_route(reference_exhaust_document(),fuel,main);
+ if(id.empty())throw std::runtime_error("No authored exhaust program for "+fuel);
+ return {{"referenceProfileId",id}};
+}
 Json reference_exhaust_cache_stats(){size_t cpu=0,gpu=0,unique=0;for(const auto& item:frames){cpu+=item.second.cpu_bytes;gpu+=item.second.gpu_bytes;unique+=item.second.unique_vertices;}return {{"entries",frames.size()},{"bytes",cache_bytes},{"cpuBytes",cpu},{"gpuBytesEstimated",gpu},{"budgetBytes",cache_budget},{"entryLimit",entry_limit},{"playbackFPS",30},{"fullSamples",32},{"simpleSamples",32},{"forcedPhaseCount",false},{"sampleBuilds",builds},{"cacheHits",hits},{"gpuUploads",uploads},{"gpuMeshHits",mesh_hits},{"evictions",evictions},{"uniqueGpuVertices",unique},{"perThrottleMeshRebuilds",0},{"originalEditorCompositor",true},{"analyticDensityReevaluation",false},{"colorStorage","original editor UNORM8 values via CUSTOM1 float4"},{"placement","shared original editor frame; GPU vertex throttle warp, physical outlet similarity transform"}};}
 Json warm_reference_exhaust_step(int maximum_frames){
  if(warm_jobs.empty())for(const auto& item:reference_exhaust_document().at("profiles").items()){const int count=std::clamp(int(std::ceil(number(item.value().at("plume"),"loopSeconds")*30))+1,1,12);for(int i=0;i<count;++i)warm_jobs.emplace_back(item.key(),double(i)/30);}
@@ -64,22 +94,26 @@ Json warm_reference_exhaust_step(int maximum_frames){
 }
 void clear_reference_exhaust_cache(){frames.clear();warm_jobs.clear();cache_bytes=warm_cursor=0;serial=builds=hits=uploads=mesh_hits=evictions=0;}
 Json draw_reference_exhaust_jets(CanvasItem* view,const std::vector<ExhaustVisualJet>& jets,double time,double scale,const Transform2D& parent,bool simple,std::vector<Ref<ArrayMesh>>* keepalive){
- if(!view||!std::isfinite(time)||!std::isfinite(scale)||scale<=0)throw std::invalid_argument("Invalid authored exhaust canvas, time or scale");(void)simple;
+ if(!view||!std::isfinite(time)||!std::isfinite(scale)||scale<=0)throw std::invalid_argument("Invalid authored exhaust canvas, time or scale");
  const auto before=uploads;Json stats={{"requestedJets",jets.size()},{"drawnJets",0},{"skippedOff",0},{"subpixel",0},{"emptyFrames",0},{"verticesSubmitted",0},{"worldVerticesBuilt",0},{"authoredSubmissions",Json::array()},{"originalEditorCompositor",true}};
- for(const auto& jet:jets){const auto response=plume_throttle_response(jet.level);if(!response.active){stats["skippedOff"]=number(stats,"skippedOff")+1;continue;}
+ for(const auto& jet:jets){
+  const bool magnetic=flag(jet.look,"magnetic");
+  const auto response=magnetic?fusion_plume_response(jet.look,jet.level,time):plume_throttle_response(jet.level);if(!response.active){stats["skippedOff"]=number(stats,"skippedOff")+1;continue;}
   const double x=number(jet.outlet,"x"),y=number(jet.outlet,"y"),angle=number(jet.outlet,"angle"),radius=number(jet.outlet,"radius");if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(angle)||!std::isfinite(radius)||radius<=0)throw std::invalid_argument("Invalid physical exhaust outlet");
-  const auto id=text(jet.look,"referenceProfileId");auto& entry=sample(id,time);const auto& mesh=upload(entry);if(mesh.is_null()){stats["emptyFrames"]=number(stats,"emptyFrames")+1;continue;}
+  const auto id=text(jet.look,"referenceProfileId");auto& entry=magnetic?fusion_sample(jet.look,simple):sample(id,time);const auto& mesh=upload(entry);if(mesh.is_null()){stats["emptyFrames"]=number(stats,"emptyFrames")+1;continue;}
   Transform2D local(float(-angle),Vector2(float(x*scale),float(-y*scale)));const float factor=float(reference_plume_scale(entry.model.root,jet.outlet)*scale);local[0]*=factor;local[1]*=factor;
   const auto material=tank_surface_canvas_shader();if(view->get_material().ptr()!=material.ptr())view->set_material(material);if(keepalive)keepalive->push_back(mesh);view->draw_mesh(mesh,Ref<Texture2D>(),parent*local,Color(float(response.level),1,1,1));
   stats["drawnJets"]=number(stats,"drawnJets")+1;stats["verticesSubmitted"]=number(stats,"verticesSubmitted")+entry.source_vertices;
-  if(stats["authoredSubmissions"].size()<32)stats["authoredSubmissions"].push_back({{"profileId",id},{"level",response.level},{"axialScale",response.axial_scale},{"spreadScale",response.spread_scale},{"opacityScale",response.opacity_scale},{"rootWidthScale",1.},{"sourceSampleTimeS",reference_plume_sample_time(time)},{"sourceVertices",entry.source_vertices},{"uniqueGpuVertices",entry.unique_vertices},{"meshRID",mesh->get_rid().get_id()}});
+  if(stats["authoredSubmissions"].size()<32)stats["authoredSubmissions"].push_back({{"profileId",id},{"enhanced",flag(jet.look,"enhanced")},{"pulseHz",number(jet.look,"pulseHz")},{"exitDensityKgM3",number(jet.look,"exitDensityKgM3")},{"level",response.level},{"axialScale",response.axial_scale},{"spreadScale",response.spread_scale},{"opacityScale",response.opacity_scale},{"rootWidthScale",1.},{"sourceSampleTimeS",magnetic?time:reference_plume_sample_time(time)},{"sourceVertices",entry.source_vertices},{"uniqueGpuVertices",entry.unique_vertices},{"meshRID",mesh->get_rid().get_id()}});
  }
  stats["gpuUploads"]=uploads-before;stats["cache"]=reference_exhaust_cache_stats();return stats;
 }
 Ref<ArrayMesh> build_exhaust_visual_mesh(const std::vector<ExhaustVisualJet>& jets,double time,double scale,bool simple){
- (void)simple;std::vector<Vector3> points;std::vector<Color> colors;
- for(const auto& jet:jets){const auto response=plume_throttle_response(jet.level);if(!response.active)continue;const auto id=text(jet.look,"referenceProfileId");const auto& entry=sample(id,time);AuthoredPlumeModel sampled;const auto* model=&entry.model;
-  if(model->vertices.empty()&&entry.source_vertices){sampled=authored_plume_model(reference_exhaust_document().at("profiles").at(id),reference_plume_sample_time(time),32);model=&sampled;}
+ std::vector<Vector3> points;std::vector<Color> colors;
+ for(const auto& jet:jets){
+  const bool magnetic=flag(jet.look,"magnetic");
+  const auto response=magnetic?fusion_plume_response(jet.look,jet.level,time):plume_throttle_response(jet.level);if(!response.active)continue;const auto id=text(jet.look,"referenceProfileId");const auto& entry=magnetic?fusion_sample(jet.look,simple):sample(id,time);AuthoredPlumeModel sampled;const auto* model=&entry.model;
+  if(model->vertices.empty()&&entry.source_vertices){sampled=magnetic?fusion_plume_model(jet.look,simple):authored_plume_model(reference_exhaust_document().at("profiles").at(id),reference_plume_sample_time(time),32);model=&sampled;}
   for(const auto& v:model->vertices){const auto at=reference_plume_position(authored_plume_transport(v,response),model->root,jet.outlet);points.push_back({float(at.x*scale),float(-at.y*scale),0});colors.push_back({v.color[0],v.color[1],v.color[2],float(plume_throttle_alpha(v.color[3],response))});}
  }return inspection_mesh(points,colors);
 }

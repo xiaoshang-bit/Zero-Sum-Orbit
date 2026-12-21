@@ -1,6 +1,7 @@
 #include "core/celestial_transfer.hpp"
 #include "core/celestial_system.hpp"
 #include "core/navigation.hpp"
+#include "core/orbit_map_coast.hpp"
 #include "core/systems.hpp"
 #include "core/version.hpp"
 #include <chrono>
@@ -85,6 +86,8 @@ void solar_node(Catalog& c){
     check(maneuver_export_plan(restored,*restored.player())==exported,"Solar authored plan including anchors survives save restore exactly");
     const auto drive=sim.drive(*sim.player());const auto vector=preview["nodes"][0]["vector"];
     sim.player()->state.theta=wrap_angle(std::atan2(number(vector,"y"),number(vector,"x"))-std::atan2(number(drive,"fy"),number(drive,"fx")));sim.player()->hold_angle=sim.player()->state.theta;
+    const auto burn=maneuver_burn_preview(sim,*sim.player(),preview);
+    const auto& predicted=burn.at("legs").front();
     const auto before_start=state_to_json(sim.player()->state);const auto fuel_before=fuel(*sim.player());
     maneuver_execute(sim);check(sim.executing&&state_to_json(sim.player()->state)==before_start&&fuel(*sim.player())==fuel_before,"Enabling solar node execution does not teleport or consume fuel instantly");
     const auto coast_initial=sim.player()->state;bool fired=false;double peak_flow=0,peak_thrust=0;
@@ -92,6 +95,8 @@ void solar_node(Catalog& c){
         sim.advance(.05);peak_flow=std::max(peak_flow,number(sim.player()->runtime,"lastMassFlowKgS"));peak_thrust=std::max(peak_thrust,number(sim.player()->runtime,"lastNetThrustN"));
         fired=fired||!sim.player()->runtime.value("lastEngineJets",Json::array()).empty();deadline();
     }
+    check(number(predicted,"start")>0&&number(predicted,"end")>number(predicted,"start")&&
+          std::abs(number(predicted,"end")-sim.time)<1.,"Short guidance finishes within one second of predicted cutoff");
     check(fired&&peak_flow>0&&peak_thrust>0,"Solar node executes real engine jets, mass flow and finite thrust");
     check(!sim.executing&&text(sim.nodes[0],"state")=="done","Short solar manual node actually completes without months of simulated coast");
     const double fuel_used=fuel_before-fuel(*sim.player()),delivered=std::hypot(number(sim.nodes[0],"deliveredX"),number(sim.nodes[0],"deliveredY"));
@@ -157,6 +162,134 @@ void transfer_start(Catalog& c){
     check(mission_equal,"Active celestial mission restores target, phase, remaining impulse and plan exactly");
     check(restored_executing,"Restoring retained inactive manual nodes must not clear an active celestial mission's execution state");
 }
+void departure_map(Catalog& c){
+    const auto earth=body("earth",0);
+    const auto soi=celestial_soi_radius("earth");
+    const auto source=circular_state("earth",400.,0.);
+    const double r=earth.r+400.;
+    // Both orbits are elliptic in an isolated two-body calculation. Only
+    // the second reaches the SOI, before returning to Earth in that model.
+    for(double ratio:{.95,1.05}){
+        auto start=source;
+        start.vy=earth.vy+std::sqrt(earth.mu*(2/r-2/(r+ratio*soi)));
+        const auto el=orbital_elements(start,"earth");
+        auto leg=planned_map_coast(start,"earth",INFINITY);
+        check(!leg.path.impacted&&leg.exits_soi==(ratio>1.)&&leg.path.closed==(ratio<1.),"Bound orbit clipped only if apogee reaches the SOI");
+        if(ratio<1.){
+            near(leg.end.t,number(el,"period"),.01,"Complete long-period ellipse retained");
+        }else{
+            check(leg.end.t<number(el,"toApo"),"First outbound crossing precedes apoapsis");
+            auto truncated=planned_map_coast(start,"earth",leg.end.t*.25);
+            check(!truncated.exits_soi&&!truncated.path.closed,"An earlier burn caps the map before escape");
+            near(truncated.end.t,leg.end.t*.25,.001,"Intermediate leg ends at the next maneuver epoch");
+            const auto time=leg.end.t+86400.*15;
+            const auto picked=planned_coast_state_at(start,time);
+            const auto solar=conic_state_at(leg.end,time,celestial_root_id());
+            near(std::hypot(picked.x-solar.x,picked.y-solar.y),0.,.001,"Solar picking and the map use the same patched coast");
+        }
+    }
+    auto sim=flight(c);place(sim,circular_state("earth",400.,.35));
+    const auto initial=state_to_json(sim.player()->state);
+    const double fuel_before=fuel(*sim.player());
+    const auto node=maneuver_add_node(sim,500.);
+    maneuver_edit_node(sim,text(node,"id"),{{"prograde",3000.}});
+    const auto preview=maneuver_preview(sim,true);
+    const auto& segments=preview.at("displaySegments");
+    check(segments.size()==2&&flag(segments.back(),"closed"),"400 km / 3000 m/s returns a closed post-burn segment");
+    const auto end=number(segments.back(),"endTime");
+    check(end>3*86400&&number(preview,"end")<7200,"Map independently covers the full multi-day period");
+    check(state_to_json(sim.player()->state)==initial&&fuel(*sim.player())==fuel_before,"Preview leaves physical state and fuel unchanged");
+    evidence.push_back({{"case","departure-map"},{"numericalEndS",number(preview,"end")},{"mapEndS",end}});
+}
+void finite_node_map(Catalog& c){
+    auto sim=flight(c);
+    place(sim,circular_state("earth",400.,.35));
+    auto& ship=*sim.player();
+    auto node=maneuver_add_node(sim,1900.);
+    auto id=text(node,"id");
+    auto temporary=maneuver_preview(sim,true);
+    check(maneuver_burn_preview(sim,ship,temporary).at("legs").empty(),"Temporary location has no artificial thrust");
+    maneuver_edit_node(sim,id,{{"prograde",3500.}});
+    const auto impulse=maneuver_preview(sim,true);
+    const auto initial=state_to_json(ship.state),plan=maneuver_plan(ship);
+    const double before=fuel(ship);
+    const auto prediction=maneuver_burn_preview(sim,ship,impulse);
+    const auto hud=maneuver_hud_forecast(sim,true);
+    check(hud.burn==prediction,"Shared HUD and full prediction agree on every powered and coast sample");
+    check(!hud.data.contains("displayPoints")&&!hud.data.contains("displaySegments")&&!hud.data.contains("points"),
+        "The visible powered route retains no duplicate impulse path");
+    check(hud.data.at("power")==impulse.at("power")&&hud.data.at("unsafe")==impulse.at("unsafe"),
+        "Map optimization preserves power and safety checks");
+    const auto& leg=prediction.at("legs").at(0);
+    const auto& track=leg.at("points");
+    const auto first=state_from_json(track.front()),last=state_from_json(track.back());
+    check(first.t==1900&&last.t>1900&&track.size()>100,"Powered arc starts at the selected node");
+    check(state_to_json(first)==impulse.at("nodes").front().at("before"),"First planned sample is the unmodified inertial node state");
+    const auto startSim=sim.time;
+    auto ai=flight(c);place(ai,ship.state);
+    const auto site=maneuver_add_node(ai,1900.);
+    maneuver_edit_node(ai,text(site,"id"),{{"prograde",3500.}});
+    maneuver_execute(ai);
+    auto& pilot=*ai.player();
+    pilot.hold_angle=pilot.state.theta=std::atan2(number(impulse["nodes"][0]["vector"],"y"),number(impulse["nodes"][0]["vector"],"x"));
+    pilot.state.omega=0;
+    for(double clock:{startSim,500.,1200.,1899.99}){
+        ai.time=pilot.state.t=clock;
+        check(number(manual_maneuver_control(ai,pilot,.01),"throttle")==0.,"AI cannot apply thrust before the node even when aligned");
+    }
+    ai.time=pilot.state.t=1900.;
+    check(number(manual_maneuver_control(ai,pilot,.01),"throttle")>0.,"AI commands thrust at the node when already aligned");
+    near(first.t,1900.,1e-6,"Ignition epoch is independent of burn duration");
+    near(last.t-first.t,number(impulse.at("nodes").front(),"seconds"),1e-5,"Powered time agrees with the engine and RCS budget");
+    check(leg.at("coast").front().at("start")==state_to_json(last),"The cutoff position and velocity are the start of the coast");
+    Json integrated={{"finiteThrust",true},{"nodes",Json::array({{{"id",id},{"committed",true},{"reachable",true},
+        {"seconds",last.t-first.t},{"point",{{"t",(first.t+last.t)*.5}}}}})},{"points",track}};
+    const auto route=maneuver_burn_preview(sim,ship,integrated);
+    check(route.at("legs").front().at("points")==track,"Already integrated burn samples are reused without a second impulse");
+    check(state_to_json(ship.state)==initial&&plan==maneuver_plan(ship)&&before==fuel(ship)&&!sim.executing,"Displaying powered flight never consumes fuel or starts execution");
+    // Independent fine-step quadrature with mass derived from the fuel budget.
+    auto sample=first;
+    const double m0=number(ship.stats,"massKg"),duration=last.t-first.t,used=number(leg,"fuelKg");
+    const double flow=used/duration,velocity=3500./std::log(m0/(m0-used));
+    const auto& v=impulse.at("nodes").front().at("remaining");
+    const Vec2d direction{number(v,"x")/3500.,number(v,"y")/3500.};
+    while(sample.t<last.t-1e-8)sample=rk4_thrust(sample,std::min(1.,last.t-sample.t),[&](double t){
+        return direction*(velocity*flow/(m0-flow*(t-first.t))/1000.);
+    });
+    const double error=std::hypot(last.x-sample.x,last.y-sample.y);
+    check(error<.01,"Predicted cutoff stays within 10 m of a one-second reference integration");
+    const auto ideal=conic_state_at(state_from_json(impulse.at("nodes").front().at("after")),last.t,"earth");
+    check(std::hypot(ideal.x-last.x,ideal.y-last.y)>100.,"Long finite burn visibly differs from applying all delta-v instantly");
+    maneuver_edit_node(sim,id,{{"time",500.}});
+    const auto late=maneuver_burn_preview(sim,ship,maneuver_preview(sim,true));
+    near(number(late.at("legs").front(),"start"),500.,1e-6,"Long burns cannot move the prediction ahead of the selected node");
+    maneuver_edit_node(sim,id,{{"time",2.},{"radial",2500.},{"prograde",0.}});
+    auto immediate=maneuver_burn_preview(sim,ship,maneuver_preview(sim,true));
+    check(flag(immediate["legs"][0],"late")&&number(immediate["legs"][0],"start")==2.,"Insufficient alignment time is reported without moving the node");
+    maneuver_edit_node(sim,id,{{"time",500.}});
+    maneuver_edit_node(sim,id,{{"prograde",10.},{"radial",0.}});
+    maneuver_manual_align(sim,id);
+    const double forward=ship.hold_angle;
+    navigation_manual_takeover(sim,"manual throttle");
+    near(wrap_angle(ship.hold_angle-forward),0,1e-8,"Throttle does not lose the commanded maneuver heading");
+    maneuver_manual_align(sim,id,true);
+    near(std::abs(wrap_angle(ship.hold_angle-forward)),PI,1e-8,"Anti-maneuver points exactly opposite the commanded thrust axis");
+    check(!sim.engine_latched&&!sim.executing&&before==fuel(ship),"Both heading locks leave ignition manual");
+    maneuver_edit_node(sim,id,{{"prograde",5.}});
+    auto next=maneuver_add_node(sim,1800.,id);
+    maneuver_edit_node(sim,text(next,"id"),{{"prograde",8.},{"radial",2.}});
+    auto multi=maneuver_burn_preview(sim,ship,maneuver_preview(sim,true));
+    check(maneuver_hud_forecast(sim).burn==multi,"Editing a later node replaces both the coast and powered HUD samples");
+    const auto third=maneuver_add_node(sim,13000.,text(next,"id"));
+    maneuver_edit_node(sim,text(third,"id"),{{"prograde",12.},{"radial",1.}});
+    const auto detailed=maneuver_preview(sim,true);
+    const auto three=maneuver_hud_forecast(sim);
+    check(three.burn.at("legs").size()==3&&three.burn==maneuver_burn_preview(sim,ship,detailed)&&
+        three.data.at("power")==detailed.at("power"),"Three-node HUD matches the detailed flight planner");
+    check(multi.at("legs").size()==2,"Two committed nodes produce two powered legs");
+    near(number(multi["legs"][0]["coast"].back(),"endTime"),number(multi["legs"][1],"start"),.01,"Coast ends at the next ignition");
+    evidence.push_back({{"case","finite-node-map"},{"samples",track.size()},{"ignition",first.t},{"cutoff",last.t},{"cutoffErrorMeters",error*1000},{"fuelKg",used}});
+}
 void finite_preview(Catalog& c){
     auto sim=flight(c);Ship target=*sim.player();target.id="p-solar-nav-target";target.name="Controlled friendly navigation target";target.faction="friendly";target.state.x+=1.;sim.ships.push_back(target);sim.target_id="ship:"+target.id;
     auto first=maneuver_add_node(sim,40.);maneuver_edit_node(sim,text(first,"id"),{{"prograde",2.}});
@@ -179,7 +312,7 @@ int main(int argc,char** argv){
         {"scope","Controlled reconstructed core fixtures: short actual solar flight/SOI handoff/finite burns, analytic render metadata, transactional starts and save restore. No GUI, full interplanetary arrival, performance or FPS claim."}};
     try{
         Catalog catalog;catalog.load(data);
-        const std::vector<std::pair<std::string,void(*)(Catalog&)>> cases={{"solar-coast",solar_coast},{"earth-soi-exit",soi_exit},{"solar-node",solar_node},{"earth-transfer-estimates",transfer_estimates},{"celestial-transfer-start",transfer_start},{"finite-preview",finite_preview}};
+        const std::vector<std::pair<std::string,void(*)(Catalog&)>> cases={{"solar-coast",solar_coast},{"departure-map",departure_map},{"finite-node-map",finite_node_map},{"earth-soi-exit",soi_exit},{"solar-node",solar_node},{"earth-transfer-estimates",transfer_estimates},{"celestial-transfer-start",transfer_start},{"finite-preview",finite_preview}};
         for(const auto& item:cases)if(selected.empty()||selected==item.first){
             Json row={{"case",item.first},{"passed",false}};const int before=assertions;
             try{deadline();item.second(catalog);row["passed"]=true;}catch(const std::exception& e){row["error"]=e.what();}

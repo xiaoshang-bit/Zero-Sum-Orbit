@@ -1,6 +1,7 @@
 #include "combat_fixtures.hpp"
 #include "private_fleet_fixtures.hpp"
 #include "core/combat_benchmark.hpp"
+#include "core/debris.hpp"
 #include "godot/app.hpp"
 #include <godot_cpp/classes/os.hpp>
 #include <algorithm>
@@ -16,6 +17,29 @@ void start(MoonFlightApp& app,const std::string& id){
     app.camera=overview?Vec2d{distance*500,0}:Vec2d{};app.ship_scale=overview?std::min(.4,1150./(distance*1000+300.)):35.;
     if(!overview)if(const auto* own=app.sim->player())for(const auto& part:own->parts)if(text(part,"id")==own->id){const auto com=own->stats.value("com",Json::object());app.camera=rotate(Vec2d{number(part,"x")-number(com,"x"),number(part,"y")-number(com,"y")},own->state.theta);break;}
     app.sim->settings["combatBenchmark"]["renderView"]=overview?"both-ships-overview":"player-impact-closeup";
+    // Identical post-combat load for both observation points. No changes to
+    // ordinary missions or existing benchmark views.
+    for(int i=0;i+1<args.size();++i)if(args[i]=="--benchmark-view"){
+        const String view=args[i+1];
+        if(view!="enemy-paused"&&view!="player-paused"&&view!="enemy-live"&&view!="player-live")continue;
+        auto& world=*app.sim;
+        auto* player=world.player();auto* enemy=world.ship("p-bench-e0-root");
+        if(!player||!enemy)throw std::runtime_error("Missing observation target");
+        auto& at=view.begins_with("enemy")?enemy->state:player->state;
+        app.camera={(at.x-player->state.x)*1000.,(at.y-player->state.y)*1000.};
+        app.ship_scale=2.108;
+        world.paused=view.ends_with("paused");
+        for(int j=0;j<2;++j){
+            Ship spent;spent.id="bench-spent-"+std::to_string(j);spent.faction="neutral";
+            spent.state=player->state;spent.state.y+=1.5+j*.2;
+            auto p=app.catalog->default_part("tank-large",spent.id);
+            p["fuelKg"]=0.;spent.parts=Json::array({p});world.refresh_ship_stats(spent);
+            spent.parts[0]["destroyed"]=true;
+            emit_destroyed_debris(world,spent,spent.stats);
+        }
+        world.settings["combatBenchmark"]["renderView"]=std::string(view.utf8().get_data());
+        break;
+    }
     app.sim->settings["combatBenchmark"]["renderCameraInitialOffsetM"]={{"x",app.camera.x},{"y",app.camera.y}};
     app.sim->settings["combatBenchmark"]["renderScalePixelsPerMetre"]=app.ship_scale;
     for(int i=0;i<args.size();++i)if(args[i]=="--profile-combat")app.sim->settings["profileCombatSystems"]=true;

@@ -25,7 +25,7 @@ Json flight_engine_operating_status(const MoonFlightApp& app){
     for(const auto& part:ship.parts)if(live(part)){const auto& d=catalog.definition(part);if(number(d,"capacityKg")>0)propellants[text(part,"fuelId",text(d,"defaultFuelId"))]+=std::max(0.,number(part,"fuelKg"));}
     const bool infinite_fuel=flight_cheat(sim.settings,ship,"infiniteFuel"),infinite_power=flight_cheat(sim.settings,ship,"infiniteElectricity");
     const double generation=number(ship.runtime,"generationW"),energy=number(ship.stats,"energyWh"),base_power=number(ship.runtime,"basePowerW")+number(ship.runtime,"externalPowerW");
-    const bool proxy=friendly_ai_proxy_enabled(ship);const double throttle=proxy?std::clamp(number(ship.runtime,"commandThrottle"),0.,1.):sim.throttle;
+    const bool proxy=friendly_ai_proxy_enabled(ship)&&!sim.pilot_override();const double throttle=proxy?std::clamp(number(ship.runtime,"lastAppliedThrottle",number(ship.runtime,"commandThrottle")),0.,1.):sim.throttle;
     const bool controlled=sim.controllable(ship);Json engines=Json::array();int eligible=0;double requested_power=0;
     for(const auto& part:ship.parts){const auto& d=catalog.definition(part);if(text(d,"category")!="engine")continue;
         const auto fuel=text(part,"fuelId",text(d,"fuelId"));Json recipe={{fuel,1.}};auto spec=catalog.fuels.find(fuel);if(propellants[fuel]<=1e-8&&spec!=catalog.fuels.end())recipe=spec->value("recipe",recipe);

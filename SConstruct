@@ -41,5 +41,9 @@ sources = Glob('src/core/*.cpp') + Glob('src/godot/*.cpp') + [source for source 
 geometry_env=env.Clone()
 geometry_env.Append(CPPPATH=['third_party/clipper2/include'])
 sources += geometry_env.SharedObject(['src/ui/shadow_union_backend.cpp','third_party/clipper2/src/clipper.engine.cpp','third_party/polypartition/polypartition.cpp'])
+# Only the loader is linked. The animation itself lives in the offline PCK.
+if env['platform'] == 'windows':
+    env.Append(LIBS=[env.File('third_party/webview2/WebView2LoaderStatic.lib'),
+                     'ole32', 'oleaut32', 'shlwapi', 'version', 'user32'])
 library = env.SharedLibrary('godot/bin/moonflight' + env['suffix'] + env['SHLIBSUFFIX'], source=sources)
 Default(library)

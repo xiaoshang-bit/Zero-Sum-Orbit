@@ -1,4 +1,5 @@
 #include "lunar_palette.hpp"
+#include "lunar_ui.hpp"
 #include "godot/app.hpp"
 #include "lunar_slots.hpp"
 #include "key_bindings.hpp"
@@ -37,10 +38,10 @@ const char* draft_key = "settings_draft_json";
 
 Json defaults() {
     return {{"showOrbit",true},{"showKkvOrbits",true},{"showApsides",true},{"showSoi",true},
-        {"simplePlumes",false},{"showShadows",true},{"showParticles",true},
+        {"simplePlumes",false},{"enhancedFusionPlumes",false},{"showShadows",true},{"showParticles",true},
         {"showTelemetry",true},{"showPerformance",false},{"showPartBoxes",false},
         {"infiniteFuel",false},{"infiniteElectricity",false},{"indestructible",false},
-        {"neverOverheat",false},{"graphicsPreset","high"},{"celestialEffects","high"},
+        {"neverOverheat",false},{"uiStyle","tranquility"},{"graphicsPreset","high"},{"celestialEffects","high"},
         {"materialDetail","high"},{"patternScale",.5},
         {"materialReflection","normal"},{"renderScale",1.0},{"textureQuality","auto"},
         {"webgpuNormals",false},{"language","zh-CN"},{"currency","CNY"},
@@ -71,6 +72,8 @@ Json read_draft(MoonFlightApp* app) {
             }
         }
     }
+    if(text(result,"uiStyle")!="second_sun")result["uiStyle"]="tranquility";
+    result["enhancedFusionPlumes"]=flag(result,"enhancedFusionPlumes",false);
     return result;
 }
 void write_draft(MoonFlightApp* app,const Json& draft) { app->set_meta(draft_key,s(draft.dump())); }
@@ -90,6 +93,13 @@ void style_button(Button* button,bool primary=false) {
     button->add_theme_stylebox_override("focus",box("#00000000",lunar_palette::cream,7,2,6));
     button->add_theme_stylebox_override("disabled",box(lunar_palette::panel,lunar_palette::edge_soft,7,1,6));
     button->add_theme_color_override("font_disabled_color",Color::html(lunar_palette::subdued));
+    if(primary && lunar_palette::second_sun()){
+        button->add_theme_stylebox_override("normal",box(lunar_palette::selected,"#ffffff",12,2,6));
+        button->add_theme_stylebox_override("hover",box("#d54d3d","#ffffff",12,2,6));
+        button->add_theme_stylebox_override("pressed",box("#ae382e","#ffffff",12,2,6));
+        for(auto state:{"font_color","font_hover_color","font_pressed_color","font_focus_color"})
+            button->add_theme_color_override(state,Color(1,1,1));
+    }
 }
 Label* paragraph(MoonFlightApp* app,Control* parent,const std::string& value,int font=14,const char* color=lunar_palette::muted) {
     auto* item=app->label(parent,s(value),font);
@@ -108,7 +118,7 @@ VBoxContainer* card(Control* parent,bool graphics=false) {
     auto* surface=memnew(PanelContainer);parent->add_child(surface);
     surface->set_h_size_flags(Control::SIZE_EXPAND_FILL);if(graphics)surface->set_custom_minimum_size({0,423});
     surface->set_v_size_flags(Control::SIZE_FILL);
-    surface->add_theme_stylebox_override("panel",box("#1b1b1af8",lunar_palette::edge,10,1,graphics?16:24));
+    surface->add_theme_stylebox_override("panel",box(lunar_palette::second_sun()?lunar_palette::panel:"#1b1b1af8",lunar_palette::edge,10,1,graphics?16:24));
     auto* content=memnew(VBoxContainer);surface->add_child(content);content->add_theme_constant_override("separation",12);
     content->set_h_size_flags(Control::SIZE_EXPAND_FILL);return content;
 }
@@ -131,20 +141,30 @@ const std::map<std::string,Choices>& choice_fields() {
         {"speedUnit",{{"auto","自动"},{"m/s","m/s"},{"km/s","km/s"},{"km/h","km/h"}}},
         {"temperatureUnit",{{"K","K"},{"°C","°C"},{"°F","°F"}}},
         {"language",{{"zh-CN","简体中文"},{"en","English"},{"ru","Русский"}}},
+        {"uiStyle",{{"tranquility","静海协议（TRANQUILITY PROTOCOL）"},{"second_sun","第二太阳（SECOND SUN）"}}},
         {"graphicsPreset",{{"low","流畅 · 低画质"},{"medium","均衡 · 中画质"},{"high","精细 · 高画质（推荐）"},{"ultra","极高 · 全效果"},{"custom","自定义"}}},
         {"celestialEffects",{{"off","关闭 · 静态星球"},{"standard","标准 · 适度动态"},{"high","精细 · 完整云层与日冕动效"}}},
         {"materialDetail",{{"low","节省 · 远景与低配置"},{"standard","标准 · 平衡细节与性能"},{"high","精细 · 推荐"},{"ultra","极细 · 放大观察表面"}}},
         {"patternScale",{{"0.125","很疏 · 大图案"},{"0.25","疏 · 容易辨认"},{"0.5","标准"},{"1","密 · 小图案"},{"2","很密 · 细纹理"}}},
         {"materialReflection",{{"soft","柔和 · 表面更粗糙"},{"normal","按零件材质"},{"strong","明显 · 表面更光滑"}}},
         {"renderScale",{{"0.75","流畅 · 降低渲染精度"},{"1","屏幕原生 · 推荐"},{"1.25","更清晰 · 增加渲染精度"}}},
-        {"textureQuality",{{"auto","自动 · 随地图缩放调整"},{"low","节省 · 低配置"},{"high","精细 · 近景材质"},{"5x","超清 · 5倍程序细节"}}},
+        {"textureQuality",{{"auto","自动 · 随地图缩放调整"},{"low","节省 · 低配置"},{"high","精细 · 近景材质"},{"5x","超清 · 增强程序细节"}}},
         {"maxFPS",{{"60","60 FPS"},{"100","100 FPS"},{"120","120 FPS"},{"144","144 FPS"},{"165","165 FPS"},{"240","240 FPS"}}}
     };return fields;
+}
+// Each option previews its own colors, independent of the currently applied theme.
+Ref<ImageTexture> style_swatch(bool sun) {
+    const auto palette=lunar_palette::scheme(sun);
+    const char* colors[]={sun?palette.edge:palette.field,palette.selected,
+                          sun?palette.surface:palette.subdued,sun?palette.panel:palette.text};
+    auto image=Image::create_empty(44,14,false,Image::FORMAT_RGBA8);
+    for(int i=0;i<4;++i)image->fill_rect(Rect2i(i*11,0,11,14),Color::html(colors[i]));
+    return ImageTexture::create_from_image(image);
 }
 OptionButton* select(MoonFlightApp* app,Control* parent,const Json& draft,const std::string& title,const std::string& key,float available) {
     auto* row=memnew(HBoxContainer);parent->add_child(row);row->add_theme_constant_override("separation",16);
     row->set_custom_minimum_size({0,40});
-    bool narrow=available<390;
+    bool narrow=available<(key=="uiStyle"?540:390);
     if(narrow) { parent->remove_child(row);memdelete(row);row=nullptr;paragraph(app,parent,title,14,lunar_palette::text); }
     else { auto* caption=paragraph(app,row,title,14,lunar_palette::text);caption->set_h_size_flags(Control::SIZE_FILL);caption->set_custom_minimum_size({150,40});caption->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER); }
     auto* item=app->option(row?static_cast<Control*>(row):parent,"settings/"+s(key));
@@ -152,7 +172,9 @@ OptionButton* select(MoonFlightApp* app,Control* parent,const Json& draft,const 
     item->add_theme_stylebox_override("normal",box(lunar_palette::field,lunar_palette::edge,6,1,8));
     const auto& values=choice_fields().at(key);
     for(size_t i=0;i<values.size();++i) {
-        item->add_item(app->tr_text(values[i].title));
+        if(key=="uiStyle")
+            item->add_icon_item(style_swatch(std::string(values[i].value)=="second_sun"),s(values[i].title));
+        else item->add_item(app->tr_text(values[i].title));
         bool selected=(key=="patternScale"||key=="renderScale"||key=="maxFPS"||key=="armorSoundVolume"||key=="musicVolume")
             ? std::abs(number(draft,key)-std::stod(values[i].value))<1e-6
             : text(draft,key)==values[i].value;
@@ -162,7 +184,13 @@ OptionButton* select(MoonFlightApp* app,Control* parent,const Json& draft,const 
 }
 Ref<ImageTexture> check_icon(bool selected,bool disabled){
     auto image=Image::create_empty(22,22,false,Image::FORMAT_RGBA8);image->fill(Color(0,0,0,0));
-    for(int y=2;y<20;++y)for(int x=2;x<20;++x){bool border=x<4||x>=18||y<4||y>=18;Color fill=selected?(disabled?Color(.36,.36,.34):Color(.61,.59,.54)):Color(.08,.08,.075);image->set_pixel(x,y,border?(disabled?Color(.60,.59,.56):Color(.90,.88,.83)):fill);}
+    const bool sun=lunar_palette::second_sun();
+    const Color fill=sun?Color::html(selected?(disabled?lunar_palette::subdued:lunar_palette::edge):lunar_palette::field):
+        (selected?(disabled?Color(.36,.36,.34):Color(.61,.59,.54)):Color(.08,.08,.075));
+    const Color border=sun?Color::html(disabled?lunar_palette::subdued:lunar_palette::edge):
+        (disabled?Color(.60,.59,.56):Color(.90,.88,.83));
+    image->fill_rect(Rect2i(2,2,18,18),border);
+    image->fill_rect(Rect2i(4,4,14,14),fill);
     if(selected)for(int y=5;y<=16;++y)for(int x=5;x<=17;++x)if((x<=10&&std::abs(y-(x+3))<=1)||(x>=9&&std::abs(y-(23-x))<=1))image->set_pixel(x,y,disabled?Color(.78,.77,.74):Color(.99,.98,.95));
     return ImageTexture::create_from_image(image);
 }
@@ -171,7 +199,7 @@ CheckBox* check(MoonFlightApp* app,Control* parent,const Json& draft,const std::
     item->set_custom_minimum_size({0,34});item->add_theme_font_size_override("font_size",14);
     item->add_theme_constant_override("h_separation",10);for(bool selected:{false,true})for(bool disabled:{false,true})item->add_theme_icon_override(String(selected?"checked":"unchecked")+(disabled?"_disabled":""),check_icon(selected,disabled));
     auto focus=box("#00000000",lunar_palette::cream,4);item->add_theme_stylebox_override("focus",focus);
-    item->add_theme_color_override("font_disabled_color",Color(.65,.64,.61));
+    item->add_theme_color_override("font_disabled_color",lunar_palette::second_sun()?Color::html(lunar_palette::muted):Color(.65,.64,.61));
     item->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
     item->add_theme_color_override("font_color",Color::html(lunar_palette::text));item->set_focus_mode(Control::FOCUS_ALL);
     item->set_pressed_no_signal(flag(draft,key));
@@ -210,6 +238,7 @@ void MoonFlightApp::build_settings() {
     auto* code=label(head,"SYSTEM   /   CONFIGURATION",11);place(code,{pad+118,0},{size.x-pad-300,header_h});code->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);code->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
     const float back_h=compact?40.f:48.f,back_y=compact?10.f:12.f;
     auto* back=command(this,head,"返回","settings_back",{110,back_h});place(back,{size.x-135,back_y},{110,back_h});
+    if(lunar_palette::second_sun())style_button(back,true);
     back->add_theme_font_size_override("font_size",compact?15:17);
     std::string active=bytes(String(get_meta("settings_tab",String("basic"))));
     const std::array<std::pair<const char*,const char*>,6> tabs={{{"basic","基础设置"},{"game","游戏"},{"language","语言"},{"graphics","画面与画质"},{"controls","键盘操作"},{"sound","声音"}}};
@@ -218,8 +247,7 @@ void MoonFlightApp::build_settings() {
         tab->set_name("SettingsTab_"+String(tabs[i].first));place(tab,{size.x*float(i)/tabs.size(),header_h},{size.x/tabs.size(),tabs_h});
         tab->add_theme_font_size_override("font_size",int(std::clamp(size.x*.013f,15.f,20.f)));
         auto normal=box(active==tabs[i].first?lunar_palette::surface:lunar_palette::panel,lunar_palette::edge,0,0,0);
-        normal->set_border_width(SIDE_BOTTOM,1);
-        if(active==tabs[i].first){normal->set_border_width(SIDE_BOTTOM,3);normal->set_border_color(Color::html(lunar_palette::cream));}
+        if(active==tabs[i].first)normal->set_bg_color(Color::html(lunar_palette::selected));
         tab->add_theme_stylebox_override("normal",normal);tab->set_toggle_mode(true);tab->set_pressed_no_signal(active==tabs[i].first);
         tab->add_theme_stylebox_override("pressed",normal);
         Ref<StyleBoxFlat> hover=normal->duplicate();hover->set_bg_color(Color::html(active==tabs[i].first?lunar_palette::selected:lunar_palette::hover));
@@ -238,6 +266,7 @@ void MoonFlightApp::build_settings() {
     if(active=="graphics") {
         auto* top=actions(content);auto* caption=heading(this,top,"画面与画质设置");caption->set_h_size_flags(Control::SIZE_EXPAND_FILL);
         command(this,top,"切换全屏","settings_fullscreen",{84,30});command(this,top,"恢复画面默认","settings_reset_graphics",{110,30});
+        select(this,content,values,"UI 风格","uiStyle",width);
         select(this,content,values,"画质预设","graphicsPreset",width);
         auto* grid=memnew(GridContainer);content->add_child(grid);grid->set_columns(width>720?2:1);grid->add_theme_constant_override("h_separation",16);grid->add_theme_constant_override("v_separation",16);
         const float card_width=(width-(grid->get_columns()==2?16:0))/grid->get_columns()-32;
@@ -256,6 +285,8 @@ void MoonFlightApp::build_settings() {
         select(this,effects,values,"星球大气与动态效果","celestialEffects",card_width);
         check(this,effects,values,"太阳光照、零件阴影与高光","showShadows");
         check(this,effects,values,"简化尾焰效果 · 保留主发动机和 RCS 喷流","simplePlumes");
+        check(this,effects,values,"聚变喷流增强显示","enhancedFusionPlumes");
+        paragraph(this,effects,"关闭时接近肉眼所见。开启科学增强后，微弱的喷流更清晰。两种模式的推力和燃耗相同。",12);
         check(this,effects,values,"尾焰粒子、碎屑与灼烧效果","showParticles");
         check(this,effects,values,"交互时显示碰撞轮廓与质心","showPartBoxes");
         paragraph(this,effects,"流畅模式降低画面采样；建造界面保持清晰显示，视角缩放不改变实际零件尺寸。",12);
@@ -369,7 +400,7 @@ bool MoonFlightApp::settings_option(int64_t index,String field) {
     return true;
 }
 void MoonFlightApp::settings_toggle(bool enabled,String key) {
-    static const std::set<std::string> allowed={"showOrbit","showKkvOrbits","showApsides","showSoi","simplePlumes","showShadows","showParticles","showTelemetry","showPerformance","showPartBoxes","infiniteFuel","infiniteElectricity","indestructible","neverOverheat","musicEnabled","armorSounds"};
+    static const std::set<std::string> allowed={"showOrbit","showKkvOrbits","showApsides","showSoi","simplePlumes","enhancedFusionPlumes","showShadows","showParticles","showTelemetry","showPerformance","showPartBoxes","infiniteFuel","infiniteElectricity","indestructible","neverOverheat","musicEnabled","armorSounds"};
     const auto k=bytes(key);
     if(!allowed.count(k))return;auto values=read_draft(this);values[k]=enabled;
     if(k=="simplePlumes"||k=="showShadows"||k=="showParticles")values["graphicsPreset"]="custom";
@@ -415,6 +446,7 @@ bool MoonFlightApp::settings_action(String value) {
             if(!catalog->weapons.at("difficulties").contains(text(values,key)))values[key]="normal";
         values["aiDifficulty"]=text(values,"enemyAiDifficulty","normal");
         preferences=values;language=s(text(values,"language","zh-CN"));
+        apply_ui_style(this,text(preferences,"uiStyle","tranquility")=="second_sun");
         set_ai_difficulty(*sim,"friendly",text(values,"friendlyAiDifficulty","normal"));
         set_ai_difficulty(*sim,"enemy",text(values,"enemyAiDifficulty","normal"));
         sim->difficulty=text(values,"enemyAiDifficulty","normal");
@@ -424,7 +456,7 @@ bool MoonFlightApp::settings_action(String value) {
         feedback(this,"设置已应用。");rebuild();return true;
     }
     if(name=="settings_reset_graphics") {
-        const auto original=defaults();for(const auto* key:{"graphicsPreset","celestialEffects","materialDetail","patternScale","materialReflection","renderScale","textureQuality","simplePlumes","showShadows","showParticles","webgpuNormals","showPartBoxes"})values[key]=original.at(key);
+        const auto original=defaults();for(const auto* key:{"uiStyle","graphicsPreset","celestialEffects","materialDetail","patternScale","materialReflection","renderScale","textureQuality","simplePlumes","enhancedFusionPlumes","showShadows","showParticles","webgpuNormals","showPartBoxes"})values[key]=original.at(key);
         write_draft(this,values);feedback(this,"画面与材质选项已恢复默认，点击应用生效。");rebuild();return true;
     }
     if(name=="settings_back") {remove_meta("settings_rebind_action");remove_meta(draft_key);remove_meta("settings_feedback");String origin=get_meta("settings_origin",String("menu"));navigate(origin=="settings"?String("menu"):origin);return true;}

@@ -52,16 +52,53 @@ Coverage coverage(const std::vector<std::vector<Vec2d>>& rings,int width,int hei
     for(int y=0;y<out.h;++y)for(int sample=0;sample<4;++sample){double scan=out.y0+y+(sample+.5)/4.;spans.clear();for(const auto& ring:rings){crosses.clear();for(size_t i=0,j=ring.size()-1;i<ring.size();j=i++){auto a=ring[j],b=ring[i];if((a.y>scan)!=(b.y>scan))crosses.push_back(a.x+(b.x-a.x)*(scan-a.y)/(b.y-a.y));}std::sort(crosses.begin(),crosses.end());for(size_t i=0;i+1<crosses.size();i+=2)spans.push_back({crosses[i],crosses[i+1]});}std::sort(spans.begin(),spans.end());for(size_t i=0;i<spans.size();++i){double lo=spans[i].first,hi=spans[i].second;while(i+1<spans.size()&&spans[i+1].first<=hi){hi=std::max(hi,spans[++i].second);}for(int x=std::max(out.x0,int(std::floor(lo)));x<std::min(out.x0+out.w,int(std::ceil(hi)));++x)out.value[size_t(y)*out.w+x-out.x0]+=float(std::max(0.,std::min(hi,x+1.)-std::max(lo,double(x)))*.25);}}
     return out;
 }
-void box_blur(std::vector<float>& pixels,int w,int h,int radius,double fraction,bool horizontal){
-    std::vector<float> output(pixels.size());int lines=horizontal?h:w,length=horizontal?w:h;double divisor=2*radius+1.+2*fraction;
-    for(int line=0;line<lines;++line){auto index=[&](int x){return horizontal?size_t(line)*w+x:size_t(x)*w+line;};double total=0;for(int x=0;x<=std::min(radius,length-1);++x)total+=pixels[index(x)];for(int x=0;x<length;++x){double fringe=0;if(x-radius-1>=0)fringe+=pixels[index(x-radius-1)];if(x+radius+1<length)fringe+=pixels[index(x+radius+1)];output[index(x)]=float((total+fraction*fringe)/divisor);if(x-radius>=0)total-=pixels[index(x-radius)];if(x+radius+1<length)total+=pixels[index(x+radius+1)];}}pixels.swap(output);
-}
+// Fractional-edge box filter, separable in detector coordinates. Maintain
+// every column sum together so a vertical pass also reads contiguous rows.
+// Each pixel keeps the original order of double additions, subtractions
+// and float rounding. Only one scratch image is needed for all six passes.
 void optical_psf(std::vector<float>& pixels,int w,int h,double sigma){
-    // Fractional-edge running-sum boxes preserve exact kernel normalization
-    // and variance continuously, avoiding integer-radius jumps while O(pixels).
-    double variance=sigma*sigma/3;int radius=std::max(0,int(std::floor((std::sqrt(12*variance+1)-1)/2)));double sum_squares=radius*(radius+1.)*(2*radius+1.)/3;
-    double fraction=std::clamp((variance*(2*radius+1)-sum_squares)/(2*((radius+1.)*(radius+1.)-variance)),0.,1.);
-    for(int i=0;i<3;++i){box_blur(pixels,w,h,radius,fraction,true);box_blur(pixels,w,h,radius,fraction,false);}
+    if(w<=0||h<=0)return;
+    const double variance=sigma*sigma/3;
+    const int radius=std::max(0,int(std::floor((std::sqrt(12*variance+1)-1)/2)));
+    const double sum_squares=radius*(radius+1.)*(2*radius+1.)/3;
+    const double fraction=std::clamp((variance*(2*radius+1)-sum_squares)/(2*((radius+1.)*(radius+1.)-variance)),0.,1.);
+    const double divisor=2*radius+1.+2*fraction;
+    std::vector<float> temp(pixels.size());
+    std::vector<double> sums(w);
+    const std::vector<float> zeros(w,0.f);
+    for(int pass=0;pass<3;++pass){
+        for(int y=0;y<h;++y){
+            const auto* in=pixels.data()+size_t(y)*w;
+            auto* out=temp.data()+size_t(y)*w;
+            double total=0.;
+            for(int x=0;x<=std::min(radius,w-1);++x)total+=in[x];
+            for(int x=0;x<w;++x){
+                const double next=x+radius+1<w?in[x+radius+1]:0.;
+                const double prev=x>radius?in[x-radius-1]:0.;
+                out[x]=float((total+fraction*(prev+next))/divisor);
+                if(x>=radius)total-=in[x-radius];
+                total+=next;
+            }
+        }
+        std::fill(sums.begin(),sums.end(),0.);
+        auto row=[&](int y)->const float*{return y>=0&&y<h?temp.data()+size_t(y)*w:zeros.data();};
+        for(int y=0;y<=std::min(radius,h-1);++y){
+            const auto* in=row(y);
+            for(int x=0;x<w;++x)sums[x]+=in[x];
+        }
+        for(int y=0;y<h;++y){
+            const auto* prev=row(y-radius-1);
+            const auto* next=row(y+radius+1);
+            const auto* drop=row(y-radius);
+            auto* out=pixels.data()+size_t(y)*w;
+            for(int x=0;x<w;++x){
+                const double fringe=double(prev[x])+next[x];
+                out[x]=float((sums[x]+fraction*fringe)/divisor);
+                sums[x]-=drop[x];
+                sums[x]+=next[x];
+            }
+        }
+    }
 }
 
 struct PanelMask {

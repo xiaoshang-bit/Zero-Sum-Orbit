@@ -2,6 +2,7 @@
 #include "part_limits.hpp"
 #include "tank_materials.hpp"
 #include "crew_model.hpp"
+#include <map>
 #include <set>
 #include <stdexcept>
 #include <limits>
@@ -91,6 +92,16 @@ Json clipped_frame(const Catalog& c,const Json& original,double lo,double hi,boo
         for(const auto& n:original.at("frameNodes"))if(std::abs(number(n,"x")-x)<1e-8){node=n;if((left_torn&&x==lo)||(right_torn&&x==hi))node["frameHoopShare"]=number(n,"frameHoopShare",flag(n,"frameCut")?0:1)*.5;break;}return node;};
     nodes.push_back(station(lo));for(auto q:profile)if(q.x>lo+1e-8&&q.x<hi-1e-8)nodes.push_back(station(q.x));nodes.push_back(station(hi));
     p["frameNodes"]=nodes;if(p.contains("frameLegacyProfile")){auto shell=layer_profile(original);double shell_lo=left_torn?std::max(lo,shell.front().x):shell.front().x,shell_hi=right_torn?std::min(hi,shell.back().x):shell.back().x;Json clipped_shell=Json::array();if(shell_hi>shell_lo){clipped_shell.push_back({{"x",shell_lo},{"r",radius_at(shell,shell_lo)}});for(auto q:shell)if(q.x>shell_lo&&q.x<shell_hi)clipped_shell.push_back({{"x",q.x},{"r",q.y}});clipped_shell.push_back({{"x",shell_hi},{"r",radius_at(shell,shell_hi)}});}p["frameLegacyProfile"]=clipped_shell;}p["frameTornLeft"]=left_torn;p["frameTornRight"]=right_torn;p["frameDetachedSection"]=true;p["cppFrameSection"]=true;
+    // Sections keep the original material coordinate system. A cut which
+    // crosses a tear belongs to both sections, clipped at their new ends.
+    if(auto sites=p.find("cppFrameOpenings");sites!=p.end()){
+        Json visible=Json::array();
+        for(const auto& cut:*sites){
+            const double x=number(cut,"x"),reach=1.35*number(cut,"radiusM");
+            if(x+reach>=lo&&x-reach<=hi)visible.push_back(cut);
+        }
+        *sites=std::move(visible);
+    }
     auto full_intact=original;full_intact.erase("frameDamage");auto clipped_intact=p;clipped_intact.erase("frameDamage");
     const auto full=c.definition(full_intact),clipped=c.definition(clipped_intact);
     double raw=number(full,"frameRawBaseMassKg"),raw_part=number(clipped,"frameRawBaseMassKg");
@@ -102,6 +113,47 @@ Json clipped_frame(const Catalog& c,const Json& original,double lo,double hi,boo
 }
 }
 bool armor_frame_host_eligible(const Catalog& c,const Json& p){return cylindrical(c,p);}
+
+void distribute_armor_wrecks(const Json& original,std::vector<Json>& groups,size_t fallback_index){
+    const auto wreck=[](const Json& p){return flag(p,"cppArmorWreck")&&flag(p,"destroyed")&&flag(p,"attached",true);};
+    if(groups.empty()||std::none_of(original.begin(),original.end(),wreck))return;
+    require(fallback_index<groups.size(),"固定残骸缺少所属船体");
+    struct Carrier {size_t group,part;double lo,hi;};
+    // Use indices, since appending a wreck can move every other part in its group.
+    std::map<std::string,std::vector<Carrier>> sections;
+    std::set<std::string> assigned;
+    for(size_t g=0;g<groups.size();++g)for(size_t i=0;i<groups[g].size();++i){
+        auto& frame=groups[g][i];
+        if(wreck(frame))assigned.insert(text(frame,"id"));
+        if(!is_armor_frame(frame)||!alive(frame))continue;
+        const auto owner=text(frame,"cppWreckSourceFrameId",text(frame,"id"));
+        frame.erase("cppWreckSourceFrameId");
+        const auto profile=armor_frame_profile(frame);
+        if(!profile.empty())sections[owner].push_back({g,i,profile.front().x,profile.back().x});
+    }
+    for(const auto& part:original){
+        if(!wreck(part)||!assigned.insert(text(part,"id")).second)continue;
+        const auto owner=text(part,"cppWreckFrameId");
+        auto target=fallback_index;
+        auto frame_id=owner;
+        double best=std::numeric_limits<double>::infinity();
+        // A torn frame retains its material coordinates. Select one section by
+        // wreck centre, resolving an exact seam in favour of the original ID.
+        auto found=sections.find(owner);
+        if(found!=sections.end())for(const auto& section:found->second){
+            const auto& frame=groups[section.group][section.part];
+            const double x=local(frame,{number(part,"x"),number(part,"y")}).x;
+            const double distance=std::abs(x-std::clamp(x,section.lo,section.hi));
+            const auto id=text(frame,"id");
+            if(distance<best||(distance==best&&id==owner)){
+                best=distance;target=section.group;frame_id=id;
+            }
+        }
+        auto copy=part;
+        copy["cppWreckFrameId"]=frame_id;
+        groups[target].push_back(std::move(copy));
+    }
+}
 bool is_armor_frame(const Json& p){return text(p,"typeId")=="armor-frame";}
 Json default_armor_frame_nodes(double length,double diameter){return Json::array({{{"x",-length/2},{"r",diameter/2},{"base",true}},{{"x",length/2},{"r",diameter/2},{"base",true}}});}
 std::vector<Vec2d> armor_frame_profile(const Json& p){std::vector<Vec2d> out;for(const auto& n:p.value("frameNodes",default_armor_frame_nodes()))out.push_back({number(n,"x"),number(n,"r")});return out;}
@@ -126,7 +178,7 @@ std::string armor_frame_anchor(const Catalog& c,const Json& frame,const Json& pa
         if(!legacy_mount&&!cylindrical(c,host))continue;const auto& d=c.definition(host);double w=number(d,"width"),r=number(d,"height")/2;if(std::abs(std::sin(angle))>1e-5||std::abs(center.y)>tolerance)continue;if(std::abs(bases[0].x-(center.x-w/2))<=tolerance&&std::abs(bases[1].x-(center.x+w/2))<=tolerance&&std::abs(bases[0].y-r)<=tolerance+frame_beam&&std::abs(bases[1].y-r)<=tolerance+frame_beam)return host_id;
     }return {};
 }
-void fit_armor_frame(const Catalog& c,Json& frame,const Json& host){require(is_armor_frame(frame)&&cylindrical(c,host),"基础框架只能贴合圆柱形油箱、乘员舱或设备");const auto& d=c.definition(host);frame["x"]=number(host,"x");frame["y"]=number(host,"y");frame["angle"]=number(host,"angle");frame["mirrored"]=flag(host,"mirrored");frame["frameNodes"]=default_armor_frame_nodes(number(d,"width"),number(d,"height"));changed(frame);frame["frameHostId"]=text(host,"id");frame.erase("frameLegacyRectangularMount");frame.erase("frameDamage");frame.erase("frameDetachedSection");}
+void fit_armor_frame(const Catalog& c,Json& frame,const Json& host){require(is_armor_frame(frame)&&cylindrical(c,host),"基础框架只能贴合圆柱形油箱、乘员舱或设备");const auto& d=c.definition(host);frame["x"]=number(host,"x");frame["y"]=number(host,"y");frame["angle"]=number(host,"angle");frame["mirrored"]=flag(host,"mirrored");frame["frameNodes"]=default_armor_frame_nodes(number(d,"width"),number(d,"height"));changed(frame);frame["frameHostId"]=text(host,"id");frame.erase("frameLegacyRectangularMount");frame.erase("frameDamage");frame.erase("cppFrameOpenings");frame.erase("frameDetachedSection");}
 void edit_armor_frame(const Catalog& c,Json& frame,const Json& parts,const std::string& command,const Json& args){require(is_armor_frame(frame),"请选择独立装甲框架");require(!flag(frame,"cppFrameSection"),"断裂的框架段不能继续挤出，请更换完整框架");if(command=="style"){auto style=text(args,"style");require(style=="ring-longeron"||style=="diagonal-brace","请选择普通环肋纵梁或高强度交叉斜撑");frame["frameVisualStyle"]=style;return;}if(command=="fit"){for(const auto& host:parts)if(text(host,"id")==text(args,"hostId")){fit_armor_frame(c,frame,host);return;}throw std::invalid_argument("贴合目标不存在");}auto& nodes=frame["frameNodes"];if(command=="set"||command=="drag"){double index=number(args,"index",-1),diameter=number(args,"diameterM",NAN);require(index>=0&&index==std::floor(index)&&index<double(nodes.size())&&std::isfinite(diameter)&&diameter>=0&&diameter<=100,"无效端点或直径");if(command=="drag"){require(!armor_frame_anchor(c,frame,parts).empty(),"先拖动框架贴合圆柱零件，再调整端点");require(!flag(nodes[size_t(index)],"base"),"基础贴合点固定；使用外侧＋手柄延伸轮廓");double x=number(args,"xM",NAN);require(std::isfinite(x)&&x>=-250&&x<=250,"无效端点位置");double lo=index>0?number(nodes[size_t(index)-1],"x")+.002:-250,hi=index+1<double(nodes.size())?number(nodes[size_t(index)+1],"x")-.002:250;require(x>=lo&&x<=hi,"端点不能越过相邻端点");nodes[size_t(index)]["x"]=x;}nodes[size_t(index)]["r"]=diameter/2;}
 else if(command=="extrude"){require(!armor_frame_anchor(c,frame,parts).empty(),"先将两个基础端点贴紧同一圆柱零件的两侧，才能挤出");require(nodes.size()<64,"框架端点已达到 64 个");double side=number(args,"side"),length=number(args,"lengthM",1),diameter=number(args,"diameterM",NAN);require((side==-1||side==1)&&std::isfinite(length)&&length>=.01&&length<=100,"挤出长度为 0.01 至 100 米");const auto& end=side<0?nodes.front():nodes.back();if(!std::isfinite(diameter))diameter=2*number(end,"r");require(diameter>=0&&diameter<=100,"端点直径为 0 至 100 米");Json next={{"x",number(end,"x")+side*length},{"r",diameter/2},{"base",false}};if(side<0)nodes.insert(nodes.begin(),next);else nodes.push_back(next);}
 else if(command=="remove"){double side=number(args,"side");require(side==-1||side==1,"请选择框架的前端或后端");size_t index=side<0?0:nodes.size()-1;require(!flag(nodes[index],"base"),"两个基础端点不能删除；只能删除最外端的挤出端点");nodes.erase(nodes.begin()+index);}
@@ -168,12 +220,72 @@ void configure_armor_frame_definition(const Catalog& c,const Json& p,Json& d){
     d["frameMechanicalLoadFactor"]=load_factor;d["frameRawMassKg"]=raw.mass+raw_braces.mass;d["frameRawLayerMassKg"]=raw_layers;d["frameLayerMassKg"]=layer_masses;
 }
 
+const Json& armor_frame_openings(const Json& p){
+    static const Json empty=Json::array();
+    if(auto it=p.find("cppFrameOpenings");it!=p.end())return *it;
+    if(auto it=p.find("cppImpactSites");it!=p.end())return *it;
+    return empty;
+}
+
+namespace {
+// The structural solver groups damage along x, including opposite edges
+// at its span limit. Never use those moving intervals as aperture geometry.
+// Keep the material centre, side and original lip shape stable on repeat hits.
+void remember_plate_cut(Json& p,Vec2d hit,double radius,bool melt,int lost,bool rail){
+    if((lost<=0&&!rail)||!std::isfinite(radius)||radius<=0.)return;
+    radius=std::clamp(radius,.00001,100.);
+    if(flag(p,"mirrored"))hit.y=-hit.y; // same convention as cppImpactSites
+    if(!p.contains("cppFrameOpenings"))p["cppFrameOpenings"]=Json::array();
+    auto& cuts=p["cppFrameOpenings"];
+    Json* closest=nullptr;
+    double best=std::numeric_limits<double>::infinity();
+    for(auto& cut:cuts){
+        if((number(cut,"y")<0.)!=(hit.y<0.))continue;
+        const double distance=std::hypot(hit.x-number(cut,"x"),hit.y-number(cut,"y"));
+        if(distance<best&&distance<.5*std::min(radius,number(cut,"radiusM"))){
+            closest=&cut;best=distance;
+        }
+    }
+    if(closest){
+        auto& cut=*closest;
+        cut["radiusM"]=std::max(radius,number(cut,"radiusM"));
+        cut["layersLost"]=std::max(lost,int(number(cut,"layersLost")));
+        cut["frameLost"]=rail||flag(cut,"frameLost");
+    }else if(cuts.size()<armor_opening_limit){
+        // Saturation freezes new detail, never the wear model or growth
+        // of existing holes. In particular it must never heal an old hole.
+        cuts.push_back({{"x",hit.x},{"y",hit.y},{"radiusM",radius},{"kind",melt?"laser":"impact"},
+                        {"layersLost",lost},{"frameLost",rail},{"frameLocal",true},{"penetrated",true}});
+    }
+}
+}
+
+void preserve_legacy_frame_openings(Json& p){
+    if(p.contains("cppFrameOpenings")||!p.contains("frameDamage")||!p.contains("cppImpactSites"))return;
+    // Before the first new contact, retain only the surviving old points
+    // that were actually visible on at least one layer or the rail.
+    for(const auto& site:p.at("cppImpactSites")){
+        if(!flag(site,"frameLocal")||!flag(site,"penetrated"))continue;
+        const Vec2d hit{number(site,"x"),number(site,"y")*(flag(p,"mirrored")?-1.:1.)};
+        int lost=0;
+        bool rail=false;
+        for(const auto& span:p.at("frameDamage")){
+            if(hit.x<number(span,"fromM")||hit.x>number(span,"toM")||number(span,"side")*hit.y<0.)continue;
+            lost=std::max(lost,int(number(span,"layersLost")));
+            rail=rail||flag(span,"frameLost");
+        }
+        remember_plate_cut(p,hit,number(site,"radiusM"),text(site,"kind")=="laser",lost,rail);
+    }
+}
+
 int armor_frame_layers_lost(const Json& p,Vec2d hit){int count=0,side=hit.y<0?-1:1;for(const auto& w:p.value("frameDamage",Json::array()))if(hit.x>=number(w,"fromM")&&hit.x<=number(w,"toM")&&(number(w,"side")==0||number(w,"side")==side))count=std::max(count,int(number(w,"layersLost")));return count;}
-void armor_frame_damage(Json& p,Vec2d hit,double radius,double severity,bool thermal,bool erode_rail,double rail_load_factor){
+void armor_frame_damage(Json& p,Vec2d hit,double radius,double severity,bool thermal,bool erode_rail,double rail_load_factor,FrameContactArt art){
     if(!is_armor_frame(p)||!std::isfinite(hit.x)||!std::isfinite(hit.y)||!std::isfinite(radius)||!std::isfinite(severity)||severity<=0)return;
+    const double art_radius=art.radius_m>0.?art.radius_m:radius;
     auto profile=armor_frame_profile(p);radius=std::clamp(radius,.02,500.);double rail_severity=std::min(1.,severity/std::max(1.,rail_load_factor));severity=std::clamp(severity,0.,1.);
     auto shell=layer_profile(p);double a=std::max(std::min(profile.front().x,shell.front().x),hit.x-radius),b=std::min(std::max(profile.back().x,shell.back().x),hit.x+radius);if(b-a<1e-8)return;
     int side=thermal?0:hit.y<0?-1:1;size_t count=p.value("armor",Json::array()).size();
+    preserve_legacy_frame_openings(p);
     if(!p.contains("frameDamage"))p["frameDamage"]=Json::array();auto& records=p["frameDamage"];
     Json combined=Json::array();double erosion=severity,rail_erosion=erode_rail?rail_severity:0;
     for(const auto& old:records){
@@ -185,15 +297,53 @@ void armor_frame_damage(Json& p,Vec2d hit,double radius,double severity,bool the
         }else combined.push_back(old);
     }
     Json wound={{"fromM",a},{"toM",b},{"side",side},{"erosion",erosion},{"layersLost",int(std::floor(erosion*count+1e-9))},{"railErosion",rail_erosion},{"frameLost",rail_erosion>=1.-1e-9},{"thermal",thermal}};
-    // Coalesce the nearest record only at the bounded storage limit. Retain
-    // accumulated erosion rather than silently dropping continued heating.
-    if(combined.size()>=64){size_t nearest=0;double best=1e100;for(size_t i=0;i<combined.size();++i){double distance=std::abs((number(combined[i],"fromM")+number(combined[i],"toM"))/2-hit.x);if(distance<best){best=distance;nearest=i;}}
-        auto& old=combined[nearest];old["fromM"]=std::min(a,number(old,"fromM"));old["toM"]=std::max(b,number(old,"toM"));old["side"]=0;old["erosion"]=std::max(erosion,number(old,"erosion"));old["railErosion"]=std::max(rail_erosion,number(old,"railErosion"));old["layersLost"]=std::max(int(number(wound,"layersLost")),int(number(old,"layersLost")));old["frameLost"]=flag(old,"frameLost")||flag(wound,"frameLost");
-    }else combined.push_back(std::move(wound));records=std::move(combined);
+    if(!thermal){
+        hit.x=std::clamp(hit.x,profile.front().x,profile.back().x);
+        remember_plate_cut(p,hit,art_radius,art.melt,int(number(wound,"layersLost")),flag(wound,"frameLost"));
+    }
+    combined.push_back(std::move(wound));
+    if(combined.size()>64){
+        // Compact only the structural spans. Joining opposite sides into a
+        // side=0 wound incorrectly removed still-intact material behind a hit.
+        struct Interval{size_t index;int side;double lo,hi;};
+        std::vector<Interval> order;
+        for(size_t i=0;i<combined.size();++i){
+            const auto& w=combined[i];
+            order.push_back({i,int(number(w,"side")),number(w,"fromM"),number(w,"toM")});
+        }
+        std::sort(order.begin(),order.end(),[](const Interval& l,const Interval& r){
+            if(l.side!=r.side)return l.side<r.side;
+            return l.lo==r.lo?l.index<r.index:l.lo<r.lo;
+        });
+        // At most three sides, so a same-side pair always exists.
+        double best=std::numeric_limits<double>::infinity();
+        size_t keep=0,drop=0;
+        for(size_t i=1;i<order.size();++i){
+            const auto& left=order[i-1];const auto& right=order[i];
+            if(left.side==right.side&&right.lo-left.hi<best){
+                best=right.lo-left.hi;keep=left.index;drop=right.index;
+            }
+        }
+        auto& left=combined[keep];const auto& right=combined[drop];
+        left["toM"]=std::max(number(left,"toM"),number(right,"toM"));
+        const int lost=std::max(int(number(left,"layersLost")),int(number(right,"layersLost")));
+        const bool rail=flag(left,"frameLost")||flag(right,"frameLost");
+        left["layersLost"]=lost;left["frameLost"]=rail;
+        left["erosion"]=std::max({number(left,"erosion"),number(right,"erosion"),count?double(lost)/count:0.});
+        left["railErosion"]=std::max({number(left,"railErosion"),number(right,"railErosion"),rail?1.:0.});
+        combined.erase(combined.begin()+drop);
+    }
+    records=std::move(combined);
 }
 
 void migrate_legacy_armor_frames_impl(const Catalog& c,Json& parts){bool legacy=false;for(const auto& p:parts)if(!is_armor_frame(p)&&(tank_has_frame(p)||crew_has_frame(p))){legacy=true;break;}if(legacy)c.sync_armor_shells(parts,true);Json additions=Json::array();for(auto& p:parts){if(is_armor_frame(p)||!c.parts.contains(text(p,"typeId")))continue;auto category=text(c.parts.at(text(p,"typeId")),"category");if(category!="tank"&&category!="crew")continue;for(auto field:{"tankFrame","crewFrame"})if(p.contains(field))require(p[field].is_boolean(),"旧框架状态必须是布尔值");bool framed=category=="tank"?tank_has_frame(p):crew_has_frame(p);bool armored=p.contains("armor")&&p["armor"].is_array()&&!p["armor"].empty();require(framed||!armored,"旧存档的装甲缺少支撑框架");if(framed||armored){auto d=c.definition(p);auto frame=c.default_part("armor-frame",unique_id(parts,text(p,"id"),"legacy-frame"));frame["x"]=number(p,"x");frame["y"]=number(p,"y");frame["angle"]=number(p,"angle");frame["mirrored"]=flag(p,"mirrored");double padding=number(d,"tankFrameOffsetM")+number(d,"crewFrameOffsetM");frame["frameNodes"]=default_armor_frame_nodes(number(d,"width"),number(d,"height"));frame["frameHostId"]=text(p,"id");if(category=="tank"&&text(p,"tankModel")=="legacy")frame["frameLegacyRectangularMount"]=true;frame["frameLegacyMassKg"]=number(d,"tankFrameMassKg")+number(d,"crewFrameMassKg");frame["frameLegacyCostUSD"]=number(d,"tankFrameCostUSD")+number(d,"crewFrameCostUSD");if(armored){frame["armor"]=p["armor"];Json profile=p.value("tankShell",Json::array());if(profile.size()<2)profile=Json::array({{{"x",-number(d,"width")/2-padding},{"r",number(d,"height")/2+padding}},{{"x",number(d,"width")/2+padding},{"r",number(d,"height")/2+padding}}});frame["frameLegacyProfile"]=profile;Json masses=Json::array(),sample=p;sample["armor"]=Json::array();double previous=0;for(const auto& layer:p["armor"]){sample["armor"].push_back(layer);double mass=number(c.definition(sample),"armorMassKg");masses.push_back(mass-previous);previous=mass;}frame["frameLegacyLayerMassKg"]=masses;}for(auto field:{"health","temperatureK","destroyed","attached"})if(p.contains(field))frame[field]=p[field];if(frame.contains("health"))frame["health"]=std::min(600.,number(frame,"health"));additions.push_back(std::move(frame));}for(auto field:{"armor","tankGroupId","tankShell","tankShellSupport","tankShellMaxRadius","tankFrame","crewFrame"})p.erase(field);}for(auto& p:additions)parts.push_back(std::move(p));}
 void distribute_armor_frames(const Catalog& c,const Json& parts,std::vector<Json>& groups){for(const auto& frame:parts){if(!is_armor_frame(frame)||!alive(frame))continue;auto profile=armor_frame_profile(frame);struct Section{size_t group;double lo,hi;};std::vector<Section> candidates;std::string anchor=armor_frame_anchor(c,frame,parts);std::set<std::string> protected_ids;for(const auto& id:frame.value("frameProtectedIds",Json::array()))if(id.is_string())protected_ids.insert(id.get<std::string>());if(protected_ids.empty()&&!anchor.empty()){for(size_t group_index=0;group_index<groups.size();++group_index){bool owns=false;for(const auto& p:groups[group_index])owns=owns||text(p,"id")==anchor;if(owns){groups[group_index].push_back(frame);break;}}continue;}if(anchor.empty()&&text(frame,"frameHostId").empty()&&!flag(frame,"cppFrameSection")){groups.push_back(Json::array({frame}));continue;}for(size_t index=0;index<groups.size();++index){double lo=1e100,hi=-1e100;bool inside=false;for(const auto& p:groups[index]){if(is_armor_frame(p)||!alive(p)||(!protected_ids.empty()&&!protected_ids.count(text(p,"id"))))continue;auto q=local(frame,{number(p,"x"),number(p,"y")});const auto& d=c.definition(p);double radius=number(d,"height")/2,width=number(d,"width");bool host=text(p,"id")==anchor;bool enclosed=q.x+width/2>=profile.front().x&&q.x-width/2<=profile.back().x&&std::abs(q.y)+std::min(radius,.01)<=radius_at(profile,std::clamp(q.x,profile.front().x,profile.back().x))+.03;if(host||enclosed){inside=true;lo=std::min(lo,q.x-width/2);hi=std::max(hi,q.x+width/2);}}if(inside)candidates.push_back({index,lo,hi});}if(candidates.empty()){groups.push_back(Json::array({frame}));continue;}std::sort(candidates.begin(),candidates.end(),[](auto a,auto b){return a.lo<b.lo;});if(candidates.size()==1){groups[candidates[0].group].push_back(frame);continue;}Json reference=frame;
+    // Temporary lineage for the runtime split. Ordinary cuts produce no new
+    // metadata. The wreck distributor consumes this before the hull is saved.
+    const auto source_id=text(frame,"id");
+    if(std::any_of(parts.begin(),parts.end(),[&](const Json& p){
+        return flag(p,"cppArmorWreck")&&text(p,"cppWreckFrameId")==source_id;
+    }))reference["cppWreckSourceFrameId"]=source_id;
     if(!reference.contains("frameLegacyMassKg")){auto intact=frame;intact.erase("frameDamage");auto definition=c.definition(intact);reference["frameLegacyMassKg"]=number(definition,"frameBaseMassKg");reference["frameLegacyCostUSD"]=number(definition,"frameBaseMaterialCostUSD");if(number(definition,"frameBraceMassKg")>0)reference["frameLegacyBraceMassKg"]=number(definition,"frameBraceMassKg");}
     if(!reference.contains("frameLegacyLayerMassKg")){Json masses=Json::array(),sample=frame;sample.erase("frameDamage");sample["armor"]=Json::array();double previous=0;for(const auto& layer:frame.value("armor",Json::array())){sample["armor"].push_back(layer);double current=number(c.definition(sample),"armorMassKg");masses.push_back(current-previous);previous=current;}reference["frameLegacyLayerMassKg"]=masses;}
     for(size_t i=0;i<candidates.size();++i){double lo=i?std::clamp((candidates[i-1].hi+candidates[i].lo)/2,profile.front().x,profile.back().x):profile.front().x;double hi=i+1<candidates.size()?std::clamp((candidates[i].hi+candidates[i+1].lo)/2,profile.front().x,profile.back().x):profile.back().x;if(hi-lo<=.001)continue;auto section=clipped_frame(c,reference,lo,hi,i>0,i+1<candidates.size());if(i){auto suffix="-tear"+std::to_string(i);section["id"]=unique_id(parts,text(frame,"id"),suffix+"|"+Json::array({lo,hi}).dump());}groups[candidates[i].group].push_back(std::move(section));}}}

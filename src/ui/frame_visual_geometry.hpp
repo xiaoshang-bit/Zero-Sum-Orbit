@@ -16,6 +16,7 @@ FrameMaterialSample frame_material_sample(const Json&,int layer,Vec2d point,doub
 // Convex, stable, jagged projected openings bounded by the physical damage span.
 // -1 requests severed steel; 0..N-1 request the corresponding armor layer.
 std::vector<std::vector<Vec2d>> frame_visual_openings(const Json&,int layer);
+void frame_visual_torn_edge(std::vector<Vec2d>& ring,const Json& part,const std::vector<Vec2d>& profile,double length);
 bool frame_visual_cover_contains(const Json&,Vec2d frame_local_point);
 // A single immutable mesh-construction pass owns this parsed material profile.
 // It retains the original scalar formulas and cumulative addition order.

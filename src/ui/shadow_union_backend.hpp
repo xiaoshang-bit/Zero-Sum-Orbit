@@ -25,6 +25,8 @@ bool shadow_fragment_region(const ShadowRegion& carrier,const ShadowRing& fragme
 bool shadow_region_triangles(const ShadowRegion& region,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure);
 bool shadow_intersection_triangles(const ShadowRegion& region,const ShadowRing& receiver,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure,bool repair_cast_contours=false);
 bool shadow_subtract_triangles(const ShadowRing& subject,const ShadowRegion& subtract,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure);
+// Same polygon difference with a bounded scan conversion for perforated armor.
+bool armor_subtract_triangles(const ShadowRing& subject,const ShadowRegion& subtract,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure);
 bool shadow_region_intersection_triangles(const ShadowRegion& a,const ShadowRegion& b,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure,bool repair_cast_contours=false);
 bool shadow_feather_strip(const ShadowRing& contour,size_t edge,double scale,ShadowFeather& strip);
 float shadow_feather_weight(const ShadowFeather& strip,ShadowPoint point);

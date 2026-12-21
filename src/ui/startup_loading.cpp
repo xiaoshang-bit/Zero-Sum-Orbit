@@ -1,4 +1,5 @@
 #include "lunar_palette.hpp"
+#include "shang_hong_intro.hpp"
 #include "godot/app.hpp"
 #include "core/version.hpp"
 #include "core/armor_frame.hpp"
@@ -100,14 +101,17 @@ void MoonFlightApp::begin_startup_loading(){
     Ref<StyleBoxFlat> background;background.instantiate();background->set_bg_color(Color::html(lunar_palette::background));overlay->add_theme_stylebox_override("panel",background);
     Ref<SystemFont> font;font.instantiate();PackedStringArray names;names.push_back("Microsoft YaHei UI");font->set_font_names(names);
     auto* overline=label(overlay,"ZERO-SUM ORBIT   /   FLIGHT SYSTEMS",12);overline->set_name("StartupSystemId");overline->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);overline->add_theme_color_override("font_color",Color::html(lunar_palette::cream));
-    auto* title=label(overlay,u(APP_NAME),38);title->set_name("StartupLoadingTitle");title->add_theme_font_override("font",font);title->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+    auto* title=label(overlay,u(APP_NAME),38);title->set_name("StartupLoadingTitle");if(lunar_palette::second_sun())title->add_theme_color_override("font_color",Color::html(lunar_palette::text));title->add_theme_font_override("font",font);title->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
     startup_status=label(overlay,u("正在启动……"),15);startup_status->set_name("StartupLoadingStatus");startup_status->add_theme_font_override("font",font);startup_status->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
     startup_progress=memnew(ProgressBar);overlay->add_child(startup_progress);startup_progress->set_name("StartupLoadingProgress");startup_progress->set_max(100);startup_progress->set_show_percentage(false);startup_progress->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
     startup_status->add_theme_color_override("font_color",Color::html(lunar_palette::muted));
     for(auto style:{"background","fill"}){Ref<StyleBoxFlat> box;box.instantiate();box->set_bg_color(Color::html(String(style)=="fill"?lunar_palette::fill:lunar_palette::edge_soft));box->set_corner_radius_all(3);startup_progress->add_theme_stylebox_override(style,box);}
+    shang_hong::attach(*this);
     progress(*this,0,u("正在启动……"));set_process(true);
 }
 void MoonFlightApp::process_startup_loading(){
+    const bool playing=shang_hong::advance(*this);
+    if(startup_stage==5 && playing)return;
     const auto size=get_size();const float width=std::min(480.f,std::max(240.f,size.x-80));
     if(auto* overline=Object::cast_to<Control>(startup_overlay->find_child("StartupSystemId",false,false)))place(overline,{(size.x-width)/2,size.y*.44f-87},{width,24});
     if(auto* title=Object::cast_to<Control>(startup_overlay->find_child("StartupLoadingTitle",false,false)))place(title,{(size.x-width)/2,size.y*.44f-58},{width,52});
@@ -115,6 +119,9 @@ void MoonFlightApp::process_startup_loading(){
     try{
         if(startup_stage==0){if(++startup_presented_frames<2)return;progress(*this,5,u("正在读取零件、材料与舰船数据"));startup_stage=1;return;}
         if(startup_stage==1){
+            // Present the first pulse before a cold driver's synchronous
+            // material compilation. Skip and automation bypass this gate.
+            if(playing && !bool(get_meta("opening_first_pulse",false)))return;
             initialize_runtime();if(!bool(get_meta("runtime_initialization_succeeded",false))||!sim||!editor||!catalog)throw std::runtime_error("启动资源初始化失败");
             startup_destination=page;
             // Prewarming temporarily replaces the UI tree. Preserve an initial
@@ -150,9 +157,14 @@ void MoonFlightApp::process_startup_loading(){
         if(startup_stage==3&&render_post_draw_count<=startup_draw_serial){retry_loading_frame(*this);return;}
         if(startup_stage==3&&render_post_draw_count>startup_draw_serial){
             const double elapsed=(Time::get_singleton()->get_ticks_usec()-uint64_t(int64_t(get_meta("startup_started_usec"))))/1000.;
-            set_meta("startup_loading",false);set_meta("startup_loaded_ms",elapsed);set_meta("startup_preloaded_total",int64_t(startup_preload_jobs.size()));
+            set_meta("startup_loaded_ms",elapsed);set_meta("startup_preloaded_total",int64_t(startup_preload_jobs.size()));
             probe_event("startup_loading_complete",{{"milliseconds",elapsed},{"jobs",startup_preload_jobs.size()},{"drawnJobs",startup_preload_index}});
             UtilityFunctions::print("MOONFLIGHT_STARTUP_PRELOAD ",u(Json{{"passed",startup_preload_index==startup_preload_jobs.size()},{"milliseconds",elapsed},{"jobs",startup_preload_jobs.size()},{"drawnJobs",startup_preload_index},{"renderedFrames",render_post_draw_count}}.dump()));
+            startup_stage=5;
+            if(playing)return;
+        }
+        if(startup_stage==5){
+            set_meta("startup_loading",false);
             startup_loading=false;startup_overlay->queue_free();startup_overlay=nullptr;startup_status=nullptr;startup_progress=nullptr;startup_preload_jobs=Json::array();
             if(has_meta("startup_contact_key")){
                 const String contact=get_meta("startup_contact_key");remove_meta("startup_contact_key");

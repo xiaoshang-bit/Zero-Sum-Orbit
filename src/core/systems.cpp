@@ -3,6 +3,9 @@
 #include "systems.hpp"
 #include "reactor.hpp"
 #include "damage_effects.hpp"
+#include "truss_geometry.hpp"
+#include "truss_loading.hpp"
+#include "fusion_damage.hpp"
 #include "armor_frame.hpp"
 #include "debris.hpp"
 #include "cheats.hpp"
@@ -19,6 +22,7 @@
 #include "ciws_geometry.hpp"
 #include "laser_geometry.hpp"
 #include "laser_optics.hpp"
+#include "collision.hpp"
 #include "weapon_thermal.hpp"
 #include "radar_geometry.hpp"
 #include "infrared_geometry.hpp"
@@ -559,7 +563,36 @@ void wear(Json& layer,const std::string& face,double at,double radius,double amo
 }
 double integrity(const Json& layer,const std::string& face,double at) {return clamp(layer.contains("integrity")?number(layer["integrity"],face,1):1,0,1)*(1-local_damage(layer,face,at));}
 std::string face_for(Vec2d local) {return std::abs(local.x)>=std::abs(local.y)?(local.x>=0?"front":"back"):(local.y>=0?"top":"bottom");}
-struct Hit {double fraction=std::numeric_limits<double>::infinity();std::string ship_id,part_id,projectile_id;Vec2d local,world,normal;bool planet=false;double ccd_margin_m=0;size_t ccd_queries=0;};
+struct Hit {double fraction=std::numeric_limits<double>::infinity();std::string ship_id,part_id,projectile_id;Vec2d local,world,normal;bool planet=false;double ccd_margin_m=0;size_t ccd_queries=0;
+    int passed_walls=0;
+    bool rear_wall=false;
+};
+// A vent starts at the first pinhole. For the single-ray laser model, let
+// the beam continue only when its effective illuminated area fits through
+// the local aperture. Never use the sum of unrelated leakage areas.
+struct LaserTrace {
+    const Json& weapon;
+    double range_m;
+    struct Crossing {double t;const Ship* ship;const Json* part;};
+    std::vector<Crossing> passed;
+
+    bool clears(const Ship& ship,const Json& p,Vec2d local,double t,double incidence){
+        const auto sites=p.find("cppImpactSites");
+        if(sites==p.end())return false;
+        const auto spot=laser_footprint(weapon,t*range_m);
+        const double radius=std::sqrt(spot.effective_area_m2/(PI*std::max(.02,std::abs(incidence))));
+        for(const auto& site:*sites){
+            if(!flag(site,"tankMelt")||!flag(site,"penetrated"))continue;
+            if((local-point(site)).length()+radius>number(site,"radiusM")+1e-8)continue;
+            // Two consecutive edges may intersect at the same vertex.
+            for(const auto& prior:passed)
+                if(prior.part==&p&&std::abs(prior.t-t)*range_m<1e-6)return true;
+            passed.push_back({t,&ship,&p});
+            return true;
+        }
+        return false;
+    }
+};
 struct PartHull {const Json* part;std::vector<std::vector<Vec2d>> polygons;double min_x=INFINITY,min_y=INFINITY,max_x=-INFINITY,max_y=-INFINITY;bool dirty=false;};
 bool segment_box(Vec2d at,Vec2d direction,double min_x,double min_y,double max_x,double max_y){double first=0,last=1;for(int axis=0;axis<2;++axis){double p=axis?at.y:at.x,d=axis?direction.y:direction.x,lo=axis?min_y:min_x,hi=axis?max_y:max_x;if(std::abs(d)<1e-12){if(p<lo||p>hi)return false;}else{double a=(lo-p)/d,b=(hi-p)/d;if(a>b)std::swap(a,b);first=std::max(first,a);last=std::min(last,b);if(first>last)return false;}}return true;}
 struct RayGeometryScope {
@@ -603,7 +636,18 @@ double ray_circle(Vec2d origin,Vec2d delta,Vec2d center,double radius) {
     if(c<=0)return 0;if(a<EPS)return INFINITY;double disc=b*b-4*a*c;if(disc<0)return INFINITY;
     double t=(-b-std::sqrt(disc))/(2*a);return t>=0&&t<=1?t:INFINITY;
 }
-Hit ray_ship(Catalog& c,const Ship& ship,Vec2d a,Vec2d b,double radius_m=0,const std::string& skip_part="",bool skip_start_only=false) {
+bool member_contact(const Catalog& catalog,const Json& part){
+    if(flag(part,"cppFragment"))return false;
+    const auto style=truss_kind(part);
+    return style==TrussKind::Giant||style==TrussKind::Adapter||catalog.definition(part).contains("fusionVariant");
+}
+double member_work(const Json& part,const Json& def,Json& contact){
+    const bool fusion=def.contains("fusionVariant");
+    const double work=fusion?fusion_contact_work(def,contact):truss_contact_work(part,def,contact);
+    contact[fusion?"fusionContactWorkJ":"trussContactWorkJ"]=work;
+    return work;
+}
+Hit ray_ship(Catalog& c,const Ship& ship,Vec2d a,Vec2d b,double radius_m=0,const std::string& skip_part="",bool skip_start_only=false,LaserTrace* light=nullptr) {
     SystemsHotspotTimer timer(SystemsHotspot::rays);
     Hit result;
     // The mass radius encloses every armored collision vertex about the COM.
@@ -626,13 +670,54 @@ Hit ray_ship(Catalog& c,const Ship& ship,Vec2d a,Vec2d b,double radius_m=0,const
         double pad=std::max(0.,radius_m)+1e-6;if(!segment_box(local_a,movement,entry.min_x-pad,entry.min_y-pad,entry.max_x+pad,entry.max_y+pad))continue;
         const auto& p=*entry.part;if(!alive(p))continue;const bool same_part=!skip_part.empty()&&text_view(p,"id")==skip_part;
         if(!skip_start_only&&same_part)continue;const bool skip_start=skip_start_only&&same_part;
-        for(const auto& polygon:entry.polygons) {
+        // Use the actual caps and end fittings for the optical path. The
+        // simplified convex collision proxy can be wider than a melt hole.
+        CollisionGeometry surface;
+        if(light&&!flag(p,"cppFragment")){
+            const auto& def=c.definition(p);
+            if(text_view(def,"category")=="tank"&&text_view(def,"shape")=="capsule"&&!def.contains("sphereVariant"))
+                surface=part_surface_geometry(c,p,true);
+        }
+        const bool capsule=!surface.empty();
+        const bool mirrored_member=flag(p,"mirrored")&&(capsule||member_contact(c,p));
+        const auto& polygons=capsule?surface:entry.polygons;
+        for(const auto& polygon:polygons) {
             if(polygon.size()<3)continue;
             const auto& poly=polygon;
+            // A mirrored strip can reverse the winding. Offset a swept disc
+            // toward the outside wall, not into the section.
+            const bool inward=mirrored_member&&cross(poly[1]-poly[0],poly[2]-poly[1])<0.;
             bool inside=false;for(size_t i=0,j=poly.size()-1;i<poly.size();j=i++)if(((poly[i].y>local_a.y)!=(poly[j].y>local_a.y))&&(local_a.x<(poly[j].x-poly[i].x)*(local_a.y-poly[i].y)/(poly[j].y-poly[i].y)+poly[i].x))inside=!inside;
             Vec2d overlap_normal{};if(radius_m>0)for(size_t i=0;i<poly.size();++i){auto a0=poly[i],edge=poly[(i+1)%poly.size()]-a0;double u=clamp((local_a-a0).dot(edge)/std::max(1e-20,edge.dot(edge)),0,1);auto gap=local_a-(a0+edge*u);if(gap.dot(gap)<=radius_m*radius_m){inside=true;overlap_normal=gap;}}
+            // Truss strips and engine cells are individually convex. Ignore
+            // only the cell already overlapping the projectile.
+            if(inside&&skip_start&&member_contact(c,p))continue;
             double first=inside&&!skip_start?0:INFINITY;Vec2d normal=overlap_normal;
-            for(size_t i=0;i<poly.size();++i){Vec2d p0=poly[i],p1=poly[(i+1)%poly.size()],edge=p1-p0,n{edge.y,-edge.x};n=n/std::max(1e-20,n.length());auto offset=p0+n*radius_m;double determinant=cross(movement,edge);if(std::abs(determinant)>EPS){double t=cross(offset-local_a,edge)/determinant,u=cross(offset-local_a,movement)/determinant;if(t>=0&&t<=1&&u>=0&&u<=1&&t<first&&(!skip_start||n.dot(movement)<0)){first=t;normal=n;}}if(radius_m>0){double t=ray_circle(local_a,movement,p0,radius_m);if(t<first&&(!skip_start||((local_a+movement*t)-p0).dot(movement)<0)){first=t;normal=(local_a+movement*t)-p0;}}}
+            for(size_t i=0;i<poly.size();++i){
+                Vec2d p0=poly[i],p1=poly[(i+1)%poly.size()],edge=p1-p0,n{edge.y,-edge.x};
+                if(inward)n=n*-1.;
+                n=n/std::max(1e-20,n.length());
+                auto offset=p0+n*radius_m;
+                double determinant=cross(movement,edge);
+                if(std::abs(determinant)>EPS){
+                    double t=cross(offset-local_a,edge)/determinant,u=cross(offset-local_a,movement)/determinant;
+                    if(t>=0&&t<=1&&u>=0&&u<=1&&t<first&&(!skip_start||n.dot(movement)<0)){
+                        // Only the pressure shell is hollow. Test the far
+                        // wall independently, and retain any intervening part.
+                        if(capsule && &polygon==&polygons.front() && p.contains("cppImpactSites")){
+                            const auto local=rotate(local_a+movement*t-Vec2d{number(p,"x"),number(p,"y")},-number(p,"angle"));
+                            if(light->clears(ship,p,local,t,n.dot(movement)/light->range_m))continue;
+                        }
+                        first=t;normal=n;
+                    }
+                }
+                if(radius_m>0){
+                    double t=ray_circle(local_a,movement,p0,radius_m);
+                    if(t<first&&(!skip_start||((local_a+movement*t)-p0).dot(movement)<0)){
+                        first=t;normal=(local_a+movement*t)-p0;
+                    }
+                }
+            }
             if(first<result.fraction){result.fraction=first;result.ship_id=ship.id;result.part_id=text(p,"id");result.world=a+(b-a)*first;Vec2d hit=local_a+movement*first;result.local=rotate(hit-Vec2d{number(p,"x"),number(p,"y")},-number(p,"angle"));result.normal=rotate(normal/std::max(EPS,normal.length()),ship.state.theta);}
         }
     }
@@ -659,11 +744,21 @@ std::vector<Vec2d> laboratory_polygon(Json& parameters) {
 // Earliest boundary contact for a translated projectile polygon, including
 // concave outlines. Both moving-vertex/target-edge and target-vertex/moving-edge
 // events are tested, so a thin edge cannot skip a small target between samples.
-Hit swept_polygon_ship(Catalog& catalog,const Ship& ship,const State& old_ship,const State& old_projectile,const State& projectile,const std::vector<Vec2d>& outline) {
+Hit swept_polygon_ship(Catalog& catalog,const Ship& ship,const State& old_ship,const State& old_projectile,const State& projectile,const std::vector<Vec2d>& outline,const std::string& previous_member_part) {
     Hit result;auto center=center_of_mass(ship);std::vector<Vec2d> from,to;
     for(auto vertex:outline){auto start=position(old_projectile)+rotate(vertex,old_projectile.theta)/1000,finish=position(projectile)+rotate(vertex,projectile.theta)/1000;from.push_back(rotate((start-position(old_ship))*1000,-old_ship.theta)+center);to.push_back(rotate((finish-position(ship.state))*1000,-ship.state.theta)+center);}
     auto record=[&](double fraction,Vec2d at,Vec2d normal,const Json& part){if(fraction<0||fraction>1||fraction>=result.fraction)return;auto movement=to[0]-from[0];if(normal.length()<EPS)normal=movement*-1;if(normal.dot(movement)>0)normal=normal*-1;double theta=old_ship.theta+wrap_angle(ship.state.theta-old_ship.theta)*fraction;auto origin=position(old_ship)+(position(ship.state)-position(old_ship))*fraction;result.fraction=fraction;result.ship_id=ship.id;result.part_id=text(part,"id");result.local=rotate(at-Vec2d{number(part,"x"),number(part,"y")},-number(part,"angle"));result.normal=rotate(normal/std::max(EPS,normal.length()),theta);result.world=origin+rotate(at-center,theta)/1000;};
     for(const auto& part:ship.parts)if(alive(part))for(const auto& poly:catalog.collision_polygons(part,true))if(poly.size()>=3){
+        // After a through contact skip only the strip the outline is
+        // already crossing, never the rest of the frame's polygons.
+        if(!previous_member_part.empty()&&text_view(part,"id")==previous_member_part){
+            bool overlaps=false;
+            for(auto vertex:from)if(polygon_contains(poly,vertex)){overlaps=true;break;}
+            if(!overlaps)for(auto vertex:poly)if(polygon_contains(from,vertex)){overlaps=true;break;}
+            for(size_t i=0;i<poly.size()&&!overlaps;++i)for(size_t j=0;j<from.size();++j)
+                if(segments_intersect(poly[i],poly[(i+1)%poly.size()],from[j],from[(j+1)%from.size()])){overlaps=true;break;}
+            if(overlaps)continue;
+        }
         for(auto vertex:from)if(polygon_contains(poly,vertex))record(0,vertex,{},part);
         for(auto vertex:poly)if(polygon_contains(from,vertex))record(0,vertex,{},part);
         for(size_t v=0;v<from.size();++v){auto movement=to[v]-from[v];for(size_t e=0;e<poly.size();++e){auto a=poly[e],edge=poly[(e+1)%poly.size()]-a;double determinant=cross(movement,edge);if(std::abs(determinant)<EPS)continue;double fraction=cross(a-from[v],edge)/determinant,u=cross(a-from[v],movement)/determinant;if(u>=0&&u<=1)record(fraction,from[v]+movement*fraction,{edge.y,-edge.x},part);}}
@@ -685,10 +780,12 @@ struct LaserRayTargetsScope {
     void sync(){if(sim->projectiles.size()<indexed){targets.clear();indexed=0;}for(;indexed<sim->projectiles.size();++indexed){const auto& p=sim->projectiles[indexed];if(!ballistic_round(p))targets.push_back({indexed,text(p,"ownerId")});}}
 };
 thread_local LaserRayTargetsScope* LaserRayTargetsScope::current=nullptr;
-Hit first_hit(Simulation& sim,Vec2d a,Vec2d b,const std::string& owner,const std::string& skip_part,double radius_m,bool ignore_owner=false) {SystemsHotspotTimer phase_timer(SystemsHotspot::first_hit);
+Hit first_laser_hit(Simulation& sim,Vec2d a,Vec2d b,const std::string& owner,const std::string& skip_part,const Json& weapon) {SystemsHotspotTimer phase_timer(SystemsHotspot::first_hit);
     Hit result;
-    for(const auto& ship:sim.ships)if(!ship.crashed&&!(ignore_owner&&ship.id==owner)) {
-        auto hit=ray_ship(*sim.catalog,ship,a,b,radius_m,ship.id==owner?skip_part:"");if(hit.fraction<result.fraction)result=hit;
+    constexpr double radius_m=0.;
+    LaserTrace trace{weapon,std::max(EPS,(b-a).length()*1000.),{}};
+    for(const auto& ship:sim.ships)if(!ship.crashed) {
+        auto hit=ray_ship(*sim.catalog,ship,a,b,radius_m,ship.id==owner?skip_part:"",false,&trace);if(hit.fraction<result.fraction)result=hit;
     }
     auto packet_center=[&](const Json& p){auto ps=state_from_json(p.contains("state")?p["state"]:p["s"]);Vec2d c=position(ps);if(std::isfinite(sim.time)&&std::isfinite(ps.t)&&std::abs(sim.time-ps.t)>1e-12)c=c+velocity(ps)*(sim.time-ps.t);return c;};
     auto hit_packet=[&](const Json& p,Vec2d center,double radius){double f=ray_circle(a,b-a,center,(radius_m+radius)/1000);if(f<result.fraction){result={};result.fraction=f;result.projectile_id=text(p,"id");result.world=a+(b-a)*f;}};
@@ -697,6 +794,13 @@ Hit first_hit(Simulation& sim,Vec2d a,Vec2d b,const std::string& owner,const std
         if(!entry.decoded){entry.center=packet_center(p);entry.radius=number(p,"radiusM",.1);entry.decoded=true;}hit_packet(p,entry.center,entry.radius);}}
     else for(const auto& p:sim.projectiles)if(!ballistic_round(p)&&text_view(p,"status")!="spent"&&text_view(p,"status")!="expired"&&text_view(p,"ownerId")!=owner)hit_packet(p,packet_center(p),number(p,"radiusM",.1));
     for(auto id:{"earth","moon"}){auto planet=body(id,sim.time);double f=ray_circle(a,b-a,{planet.x,planet.y},planet.r);if(f<result.fraction){result={};result.fraction=f;result.planet=true;}}
+    // Ship order and polygon winding are arbitrary. Count only openings
+    // before the nearest solid wall, projectile or planet.
+    for(const auto& gap:trace.passed)if(gap.t<result.fraction){
+        ++result.passed_walls;
+        if(gap.ship->id==result.ship_id&&text_view(*gap.part,"id")==result.part_id&&result.normal.dot(b-a)>0.)
+            result.rear_wall=true;
+    }
     return result;
 }
 Json* find_part(Ship& ship,const std::string& id) {for(auto& p:ship.parts)if(text_view(p,"id")==id)return &p;return nullptr;}
@@ -1063,8 +1167,18 @@ Json impact_damage_prepared(Catalog& c,Json& part,double energy,double area,cons
     }else part.erase("tankMaterialProtection");
     absorbed=std::max(0.,energy-remaining);heat_part(c,part,absorbed*.15);
     const double health_before=number(part,"health",number(d,"hp",100));
-    if(!flag(contact,"armorOnly"))mark_failed(c,part,remaining,kind);
     auto visual_contact=contact;visual_contact["areaM2"]=area;
+    if(!flag(contact,"armorOnly")){
+        const double fraction=remaining/std::max(250.,number(d,"coreDryMassKg",number(d,"dryMassKg",1))*45);
+        bool opened=false;
+        const double contact_work=number(contact,"fusionContactWorkJ",number(contact,"trussContactWorkJ",number(d,"hp",100)*15));
+        if(d.contains("fusionVariant")&&contact.contains("depositedEnergyJ"))
+            visual_contact["depositedEnergyJ"]=std::clamp(number(contact,"depositedEnergyJ")-absorbed,0.,remaining);
+        if(!local_part_damage(c,part,visual_contact,fraction,remaining>contact_work,&opened))
+            mark_failed(c,part,remaining,kind);
+        else if(auto* scope=RayGeometryScope::current)scope->invalidate_part(part);
+        if(opened)visual_contact["sectionOpened"]=true;
+    }
     // Direct damage API calls lack an outgoing projectile. Bound the fracture
     // work by the health loss actually committed by mark_failed's game model;
     // an already-destroyed shell cannot manufacture another energy reservoir.
@@ -1075,12 +1189,13 @@ Json impact_damage_prepared(Catalog& c,Json& part,double energy,double area,cons
         if(layer_count)erosion/=layer_count;
         if(flag(whipple,"valid")&&remaining>0)erosion=1;
         double radius=std::sqrt(area/PI);bool geometry_changed=false;
-        if(erosion>0){armor_frame_damage(part,frame_local,radius,erosion,false,false);geometry_changed=true;}
+        const FrameContactArt art{number(contact,"diameterM",2.*radius)*.5,kind=="laser"};
+        if(erosion>0){armor_frame_damage(part,frame_local,radius,erosion,false,false,1.,art);geometry_changed=true;}
         if(remaining>0&&!flag(contact,"armorOnly")){
             const auto& material=c.materials.at(text(part,"frameMaterialId","M-06"));double flow=number(material,"yieldMPa")>0?(number(material,"yieldMPa")+number(material,"tensileMPa"))/2:number(material,"tensileMPa");
             double rail_work=flow*1e6*number(part,"frameBeamM",.025)*std::max(1e-6,area)*number(material,"gameFailureStrain",.02);
             if(kind=="laser")rail_work=number(material,"densityKgM3",2700)*number(part,"frameBeamM",.025)*std::max(1e-6,area)*1210000.;
-            armor_frame_damage(part,frame_local,radius,remaining/std::max(1.,rail_work),false,true,kind=="laser"?1:number(d,"frameMechanicalLoadFactor",1));geometry_changed=true;
+            armor_frame_damage(part,frame_local,radius,remaining/std::max(1.,rail_work),false,true,kind=="laser"?1:number(d,"frameMechanicalLoadFactor",1),art);geometry_changed=true;
         }
         if(geometry_changed)if(auto* scope=RayGeometryScope::current)scope->invalidate_part(part);
     }
@@ -1339,11 +1454,24 @@ void deposit_laser(Simulation& sim,Ship& owner,Json& emitter,const Json& weapon,
         // The local dose describes a hot skin inside the part's total stored
         // heat; it is never added to the mean energy budget a second time.
         (*p)["laserSurfaceTemperatureK"]=cheat(sim,*ship,"neverOverheat")?285:std::min(20000.,number(*p,"temperatureK",285)+number(*p,"laserSurfaceEnergyJ")/local_capacity);
-        if(!cheat(sim,*ship,"indestructible")&&number(*p,"laserSurfaceTemperatureK")>900){const auto& d=sim.catalog->definition(*p);double damage=std::min(number(d,"hp",100)*dt*.35,absorbed/25000);(*p)["health"]=std::max(is_armor_frame(*p)?1.:0.,number(*p,"health",number(d,"hp",100))-damage);if(number(*p,"health")<=0){(*p)["destroyed"]=true;(*p)["attached"]=false;}else if(number(*p,"health")<number(d,"hp",100)*.5)mark_failed(*sim.catalog,*p,1,"laser");
-            if(is_armor_frame(*p)){auto local=hit.local;if(flag(*p,"mirrored"))local.y=-local.y;auto layers=p->value("armor",Json::array());bool bare=armor_frame_layers_lost(*p,local)>=int(layers.size());double areal=0;for(const auto& l:layers)areal+=number(sim.catalog->materials.at(text(l,"materialId")),"densityKgM3",2700)*number(l,"thicknessMm")/1000;if(bare||areal<=0)areal=number(sim.catalog->materials.at(text(*p,"frameMaterialId","M-06")),"densityKgM3",2700)*number(*p,"frameBeamM",.025);armor_frame_damage(*p,local,spot_radius,absorbed/std::max(1.,surface_area*areal*1210000.),false,bare);if(auto* scope=RayGeometryScope::current)scope->invalidate_part(*p);}
-            // Local surface records are kept independently from global armor faces.
-            std::string face=face_for(hit.normal.length()>EPS?rotate(hit.normal,-ship->state.theta-number(*p,"angle")):hit.local);double at=(face=="front"||face=="back")?hit.local.y:hit.local.x;
-            if(!p->contains("shellDamageSites"))(*p)["shellDamageSites"]=Json::array();Json shell={{"damageSites",(*p)["shellDamageSites"]}};wear(shell,face,at,spot_radius,damage/std::max(1.,number(d,"hp")));(*p)["shellDamageSites"]=shell["damageSites"];if(sim.time-number(*p,"cppLastImpactS",-1)>.12)record_surface_impact(*sim.catalog,*p,{{"face",face},{"atM",at},{"timeS",sim.time},{"kind","laser"},{"diameterM",spot_radius*2}},absorbed,number(*p,"health")<number(d,"hp")*.5?number(d,"hp")*16:0);
+        if(!cheat(sim,*ship,"indestructible")&&number(*p,"laserSurfaceTemperatureK")>900){const auto& d=sim.catalog->definition(*p);double damage=std::min(number(d,"hp",100)*dt*.35,absorbed/25000);
+            if(text(d,"category")=="tank"&&text(d,"shape")=="capsule"&&!d.contains("sphereVariant")){
+                // Tank skin failure is local. The existing bulk heat and collision
+                // passes still own destruction of the complete part.
+                const Vec2d normal=rotate(hit.normal,-ship->state.theta-number(*p,"angle"));
+                apply_capsule_heat(*sim.catalog,*p,hit.local,normal,damage/std::max(1.,number(d,"hp")),spot_radius,sim.time);
+            }else{
+                auto material_pos=hit.local;if(flag(*p,"mirrored"))material_pos.y=-material_pos.y;
+                Json surface={{"kind","laser"},{"positionLocalM",point_json(material_pos)},{"timeS",sim.time},{"diameterM",spot_radius*2},{"depositedEnergyJ",absorbed}};
+                bool opened=false;
+                const bool section=local_part_damage(*sim.catalog,*p,surface,damage/std::max(1.,number(d,"hp")),false,&opened);
+                if(section){invalidate_part_stats(*sim.catalog,*p);if(auto* scope=RayGeometryScope::current)scope->invalidate_part(*p);}
+                else{(*p)["health"]=std::max(is_armor_frame(*p)?1.:0.,number(*p,"health",number(d,"hp",100))-damage);if(number(*p,"health")<=0){(*p)["destroyed"]=true;(*p)["attached"]=false;}else if(number(*p,"health")<number(d,"hp",100)*.5)mark_failed(*sim.catalog,*p,1,"laser");}
+                if(is_armor_frame(*p)){auto local=hit.local;if(flag(*p,"mirrored"))local.y=-local.y;auto layers=p->value("armor",Json::array());bool bare=armor_frame_layers_lost(*p,local)>=int(layers.size());double areal=0;for(const auto& l:layers)areal+=number(sim.catalog->materials.at(text(l,"materialId")),"densityKgM3",2700)*number(l,"thicknessMm")/1000;if(bare||areal<=0)areal=number(sim.catalog->materials.at(text(*p,"frameMaterialId","M-06")),"densityKgM3",2700)*number(*p,"frameBeamM",.025);armor_frame_damage(*p,local,spot_radius,absorbed/std::max(1.,surface_area*areal*1210000.),false,bare,1.,{spot_radius,true});if(auto* scope=RayGeometryScope::current)scope->invalidate_part(*p);}
+                // Local surface records are kept independently from global armor faces.
+                std::string face=face_for(hit.normal.length()>EPS?rotate(hit.normal,-ship->state.theta-number(*p,"angle")):hit.local);double at=(face=="front"||face=="back")?hit.local.y:hit.local.x;
+                if(!p->contains("shellDamageSites"))(*p)["shellDamageSites"]=Json::array();Json shell={{"damageSites",(*p)["shellDamageSites"]}};wear(shell,face,at,spot_radius,damage/std::max(1.,number(d,"hp")));(*p)["shellDamageSites"]=shell["damageSites"];if(sim.time-number(*p,"cppLastImpactS",-1)>.12)record_surface_impact(*sim.catalog,*p,{{"face",face},{"atM",at},{"positionLocalM",point_json(material_pos)},{"sectionOpened",opened},{"timeS",sim.time},{"kind","laser"},{"diameterM",spot_radius*2}},absorbed,number(*p,"health")<number(d,"hp")*.5?number(d,"hp")*16:0);
+            }
         }
     }
     if(!hit.projectile_id.empty())if(auto* p=find_projectile(sim,hit.projectile_id)){(*p)["temperatureK"]=std::min(20000.,number(*p,"temperatureK",285)+absorbed/std::max(1.,number(*p,"massKg",1)*700));(*p)["laserSurfaceEnergyJ"]=number(*p,"laserSurfaceEnergyJ")+absorbed;(*p)["laserSurfaceCapacityJK"]=laser_surface_capacity(surface_area,dt);(*p)["laserSurfaceTemperatureK"]=std::min(20000.,number(*p,"temperatureK",285)+number(*p,"laserSurfaceEnergyJ")/number(*p,"laserSurfaceCapacityJK"));(*p)["health"]=std::max(0.,number(*p,"health",100)-absorbed/25000);}
@@ -1455,7 +1583,7 @@ void step_continuous_weapons(Simulation& sim,Ship& ship,double dt) {SystemsHotsp
             if(!aligned){p["weaponStatus"]="Laser slewing";continue;}
             if(crew.precision<1){if(!p.contains("weaponAimBias"))p["weaponAimBias"]=(sim.random01()-.5)*.006;angle+=number(p,"weaponAimBias")*(1-crew.precision);}
             Vec2d dir{std::cos(angle),std::sin(angle)};auto muzzle=laser_world_point(ship,p,laser_muzzle(d,number(p,"laserAimAngle")));double range=flag(p,"ignoreWeaponRange")?std::max(distance*1.1,number(weapon,"rangeKm")):number(weapon,"rangeKm");
-            auto hit=first_hit(sim,muzzle+dir*.000001,muzzle+dir*range,ship.id,text(p,"id"),0);
+            auto hit=first_laser_hit(sim,muzzle+dir*.000001,muzzle+dir*range,ship.id,text(p,"id"),weapon);
             if(hit.ship_id==ship.id){p["weaponStatus"]="Own hull blocks laser; shutter closed";continue;}
             if(!hit.ship_id.empty()){const auto* obstruction=sim.ship(hit.ship_id);if(obstruction&&allied_hull(ship,*obstruction)){p["weaponStatus"]="Friendly hull blocks laser";continue;}}
             if(!hit.projectile_id.empty()){const auto* obstruction=find_projectile(sim,hit.projectile_id);if(obstruction&&projectile_faction(sim,*obstruction)==ship.faction){p["weaponStatus"]="Friendly interceptor blocks laser";continue;}}
@@ -1640,6 +1768,14 @@ int residual_projectile_packets(Simulation& sim,Json& projectile,Json& output,co
     output.push_back(packet(outgoing,mass,radius,"w"+std::to_string(sim.next_id++)));
     projectile["status"]="spent";projectile["ballisticRetireReason"]="fragmented";return count;
 }
+// Disc sweeps return the centre of the disc at contact. Move the damage
+// sample to the actual beam wall. Polygon sweeps already return that wall.
+void mark_swept_member(Json& contact,const Json& part,Vec2d material_local,double disc_radius){
+    const auto& normal=contact.at("normalLocal");
+    const Vec2d outward{number(normal,"x"),number(normal,"y")*(flag(part,"mirrored")?-1.:1.)};
+    contact["positionLocalM"]=point_json(material_local-outward*disc_radius);
+    contact["sweptMember"]=true;
+}
 void deposit_projectile_impact(Simulation& sim,Json& p,const State& contact,const Hit& hit,Json& chemical_spawn) {
     p["status"]="spent";p["ballisticContactCount"]=number(p,"ballisticContactCount")+1;p["lastKineticContactS"]=contact.t;
     if(auto* ship=sim.ship(hit.ship_id))if(auto* part=find_part(*ship,hit.part_id)) {
@@ -1652,17 +1788,22 @@ void deposit_projectile_impact(Simulation& sim,Json& p,const State& contact,cons
         double incident=normal_response.available_normal_j,angle=speed>0?std::acos(clamp(normal_speed/speed,0,1))*180/PI:0;std::string face=face_for(rotate(normal,-body_state.theta-number(*part,"angle")));double at=face=="front"||face=="back"?hit.local.y:hit.local.x;
         auto impact_contact=with_impact_kinematics({{"timeS",contact.t},{"face",face},{"atM",at},{"kind","impact"},{"massKg",mass},{"speedMS",speed},{"angleDeg",angle},{"diameterM",number(p,"radiusM",.01)*2},{"spherical",text(p,"kind")=="bullet"}},body_state,*part,ship->stats,normal,relative);Json damage=Json::object();
         auto material_local=hit.local;if(flag(*part,"mirrored"))material_local.y=-material_local.y;impact_contact["positionLocalM"]=point_json(material_local);
+        const bool member=member_contact(*sim.catalog,*part);
+        if(member)mark_swept_member(impact_contact,*part,material_local,number(p,"radiusM",.01));
         const auto& target_definition=sim.catalog->definition(*part);const bool liquid_target=text(target_definition,"category")=="tank"&&number(*part,"fuelKg")>0;
+        // Compute once on uncut geometry. Both previews and the outgoing
+        // packet must use this same member even if it breaks on this hit.
+        const double contact_work=member?member_work(*part,target_definition,impact_contact):number(target_definition,"hp",100)*15;
         const bool massive=ballistic_round(p)&&text(p,"projectileModel")!="particle-beam";const double integrity_before=clamp(number(p,"ballisticIntegrity",1),0,1),restitution=.12*std::sqrt(integrity_before);bool planned_ricochet=false,preview_ready=false;double damage_energy=incident,preview_residual=0;
         ImpactPreparation preparation;
         if(massive&&speed>1&&normal_speed>0&&normal_speed/speed<std::cos(65*PI/180)){
             if(cheat(sim,*ship,"indestructible"))planned_ricochet=true;
-            else {preview_residual=impact_damage_residual_prepared(*sim.catalog,*part,incident,PI*std::pow(number(p,"radiusM",.01)*3,2),impact_contact,&preparation);preview_ready=true;planned_ricochet=preview_residual<=number(target_definition,"hp",100)*15+1e-9;}
+            else {preview_residual=impact_damage_residual_prepared(*sim.catalog,*part,incident,PI*std::pow(number(p,"radiusM",.01)*3,2),impact_contact,&preparation);preview_ready=true;planned_ricochet=preview_residual<=contact_work+1e-9;}
             if(planned_ricochet)damage_energy=incident*(1-restitution*restitution);
         }
-        if(liquid_target&&!cheat(sim,*ship,"indestructible")){
+        if((liquid_target||member)&&!cheat(sim,*ship,"indestructible")){
             if(!preview_ready)preview_residual=impact_damage_residual_prepared(*sim.catalog,*part,incident,PI*std::pow(number(p,"radiusM",.01)*3,2),impact_contact,&preparation);
-            double leftover=preview_residual,transmitted=incident>0?clamp((leftover-std::min(leftover,number(target_definition,"hp",100)*15))/incident,0,1):0;
+            double leftover=preview_residual,transmitted=incident>0?clamp((leftover-std::min(leftover,contact_work))/incident,0,1):0;
             bool exits=massive&&transmitted>1e-9;
             auto predicted=kinetic_contact_response(incoming,velocity(body_state)*1000,body_state.omega,mass,body_mass,inertia,lever,normal,planned_ricochet?-restitution:exits?std::sqrt(transmitted):0);
             if(!planned_ricochet&&!exits)predicted=kinetic_contact_response(incoming,velocity(body_state)*1000,body_state.omega,mass,body_mass,inertia,lever,relative*(-1/std::max(EPS,speed)),0);
@@ -1677,7 +1818,7 @@ void deposit_projectile_impact(Simulation& sim,Json& p,const State& contact,cons
         // Armor's residual enters the component itself. Reserve its existing
         // shell-perforation work before allowing any kinetic packet to emerge;
         // damage and the continuing round cannot both spend the same energy.
-        const auto& definition=sim.catalog->definition(*part);double residual=number(damage,"residualJ"),shell_work=std::min(residual,number(definition,"hp",100)*15),transmission=incident>0?clamp((residual-shell_work)/incident,0,1):0;
+        double residual=number(damage,"residualJ"),shell_work=std::min(residual,contact_work),transmission=incident>0?clamp((residual-shell_work)/incident,0,1):0;
         const bool perforated=transmission>1e-9,through=massive&&perforated,ricochet=planned_ricochet&&!perforated;
         const double dissipated_normal=incident*(through?1-transmission:ricochet?1-restitution*restitution:1.);
         const double integrity_after=massive?clamp(integrity_before-dissipated_normal/std::max(1e-9,mass*projectile_fracture_work(*sim.catalog,*part,p)),0,1):0;
@@ -1700,7 +1841,7 @@ void deposit_projectile_impact(Simulation& sim,Json& p,const State& contact,cons
         int fragment_packets=0;if(fragmented&&(through||ricochet)&&residual_kinetic>1&&!chemical_detonation)fragment_packets=residual_projectile_packets(sim,p,chemical_spawn,outgoing,hit,normal,through);
         const bool powdered=fragmented&&fragment_packets==0&&!chemical_detonation;
         if(powdered){p["status"]="spent";p["ballisticRetireReason"]="fragmented";}
-        sim.event("Impact: "+ship->id+" / "+hit.part_id);auto& event=sim.events.back();for(auto& field:damage.items())event[field.key()]=std::move(field.value());event["type"]="kinetic-contact";event["time"]=contact.t;event["projectileId"]=text(p,"id");event["sourceProjectileId"]=text(p,"sourceProjectileId");event["partId"]=hit.part_id;event["shipId"]=ship->id;event["position"]=point_json(hit.world);event["normal"]=point_json(normal);event["incomingRelativeVelocityMS"]=point_json(relative);event["outgoingRelativeVelocityMS"]=point_json(after_relative);event["outgoingVelocityMS"]=point_json(response.projectile_ms);event["energyJ"]=incident;event["depositedEnergyJ"]=response.deposited_j;event["damageEnergyJ"]=damage_energy;event["retainedNormalEnergyJ"]=std::max(0.,incident-response.deposited_j);event["ccdQueries"]=hit.ccd_queries;event["ccdMarginM"]=hit.ccd_margin_m;event["structuralAbsorbedJ"]=shell_work;event["impulseNs"]=response.impulse_ns.length();event["ricochet"]=ricochet;event["penetrated"]=perforated;event["projectileFragmented"]=fragmented;event["projectilePowdered"]=powdered;event["projectileIntegrityBefore"]=integrity_before;event["projectileIntegrityAfter"]=integrity_after;event["fragmentPackets"]=fragment_packets;event["fragmentMassKg"]=fragment_packets?mass:0.;event["residualKineticJ"]=residual_kinetic;event["speedMS"]=speed;event["angleDeg"]=angle;event["outgoingSpeedMS"]=(through||ricochet)?after_relative.length():0;event["targetVelocityMS"]=point_json(velocity(body_state)*1000);event["targetSurfaceVelocityMS"]=point_json(surface_velocity);event["projectileMassKg"]=mass;event["diameterM"]=number(p,"radiusM",.01)*2;event["bodyVelocityMS"]=std::hypot(ship->state.vx,ship->state.vy)*1000;event["bodyOmega"]=ship->state.omega;event["consequence"]=ricochet?"掠射跳弹":flag(*part,"destroyed")?"零件击碎":flag(*part,"breached")?"船壳击穿 / 资源泄漏":"装甲阻挡 / 局部损伤";
+        sim.event("Impact: "+ship->id+" / "+hit.part_id);auto& event=sim.events.back();for(auto& field:damage.items())event[field.key()]=std::move(field.value());event["type"]="kinetic-contact";event["time"]=contact.t;event["projectileId"]=text(p,"id");event["sourceProjectileId"]=text(p,"sourceProjectileId");event["partId"]=hit.part_id;event["shipId"]=ship->id;event["position"]=point_json(hit.world);event["normal"]=point_json(normal);event["incomingRelativeVelocityMS"]=point_json(relative);event["outgoingRelativeVelocityMS"]=point_json(after_relative);event["outgoingVelocityMS"]=point_json(response.projectile_ms);event["energyJ"]=incident;event["depositedEnergyJ"]=response.deposited_j;event["damageEnergyJ"]=damage_energy;event["retainedNormalEnergyJ"]=std::max(0.,incident-response.deposited_j);event["ccdQueries"]=hit.ccd_queries;event["ccdMarginM"]=hit.ccd_margin_m;event["structuralAbsorbedJ"]=shell_work;event["impulseNs"]=response.impulse_ns.length();event["ricochet"]=ricochet;event["penetrated"]=perforated;event["projectileFragmented"]=fragmented;event["projectilePowdered"]=powdered;event["projectileIntegrityBefore"]=integrity_before;event["projectileIntegrityAfter"]=integrity_after;event["fragmentPackets"]=fragment_packets;event["fragmentMassKg"]=fragment_packets?mass:0.;event["residualKineticJ"]=residual_kinetic;event["speedMS"]=speed;event["angleDeg"]=angle;event["outgoingSpeedMS"]=(through||ricochet)?after_relative.length():0;event["targetVelocityMS"]=point_json(velocity(body_state)*1000);event["targetSurfaceVelocityMS"]=point_json(surface_velocity);event["projectileMassKg"]=mass;event["diameterM"]=number(p,"radiusM",.01)*2;event["bodyVelocityMS"]=std::hypot(ship->state.vx,ship->state.vy)*1000;event["bodyOmega"]=ship->state.omega;event["consequence"]=ricochet?"掠射跳弹":flag(*part,"destroyed")?"零件损毁":flag(*part,"breached")?"船壳击穿 / 资源泄漏":"装甲阻挡 / 局部损伤";
         if(auto* optics=FlightOpticalSubscription::for_world(sim))optics->contact(event);
         if(sim.settings.contains("combatBenchmark"))combat_benchmark_record_event(sim,"kinetic-hit",event);
         // Impact fuzes and magazines use this real contact, after the kinetic
@@ -1854,7 +1995,7 @@ void record_ballistic_retirement(Simulation& sim,const Json& p){
     auto reason=text(p,"ballisticRetireReason",text_view(p,"status")=="spent"?"impact-consumed":"lifetime");
     combat_benchmark_record_event(sim,"ballistic-retired",{{"projectileId",text(p,"id")},{"sourceProjectileId",text(p,"sourceProjectileId")},{"ownerId",text(p,"ownerId")},{"kind",std::string(kind)},{"reason",reason},{"ageS",number(p,"age")},{"contacts",number(p,"ballisticContactCount")},{"integrity",number(p,"ballisticIntegrity",1)}});
 }
-void update_projectiles(Simulation& sim,double dt,const Network& network,size_t skip_begin=0,size_t skip_end=0) {
+void update_projectiles(Simulation& sim,double dt,const Network& network,size_t skip_begin=0,size_t skip_end=0,bool lab_clock=false) {
     SystemsHotspotTimer stage_timer(SystemsHotspot::projectile_setup);
     if(sim.projectiles.empty())return;
     // Part poses/outer armor do not change in this loop. Alive/failure flags are
@@ -1889,7 +2030,9 @@ void update_projectiles(Simulation& sim,double dt,const Network& network,size_t 
         const auto kind=text_view(p,"kind");const bool round=kind=="bullet"||kind=="railgun";
         State previous=state_from_json(p["state"]),next;
         double carry=round?number(p,"cppCollisionCarryS"):0,step_dt=dt+std::max(0.,carry);
-        if(sim.is_advancing&&std::isfinite(previous.t)&&previous.t<=sim.time+1e-9&&previous.t+step_dt>sim.time+1e-9){
+        // In the laboratory step_rounds may just have spawned a fragment
+        // part way into this tick. Do not advance it past the displayed time.
+        if((sim.is_advancing||lab_clock)&&std::isfinite(previous.t)&&previous.t<=sim.time+1e-9&&previous.t+step_dt>sim.time+1e-9){
             step_dt=std::max(0.,sim.time-previous.t);
             if(step_dt<=1e-12)continue;
         }
@@ -3073,6 +3216,8 @@ static void assign_friendly_ai(Simulation& sim,const std::string& id,bool enable
     }else if(ship->id==sim.player_id)ship->target_id=sim.target_id;
     ship->runtime["automaticRadarLockKey"]="";
     ship->runtime["commandThrottle"]=0;ship->runtime["turn"]=0;ship->runtime["rcsAxial"]=0;ship->runtime["rcsLateral"]=0;ship->runtime.erase("desiredAngle");
+    ship->runtime["lastAppliedThrottle"]=0.;ship->runtime["brake"]=false;
+    if(ship->id==sim.player_id){sim.pilot_attitude.clear();sim.pilot_hold_angle=0.;}
     for(auto& p:ship->parts){p["gunFiring"]=false;p["laserFiring"]=false;p["lastGunPowerW"]=0;p["lastLaserPowerW"]=0;p["lastLaserOpticalW"]=0;p["lastLaserWasteHeatW"]=0;}
     if(!enabled){stop_enemy_ai(sim,*ship,"Friendly AI pilot manually stopped",true);}
     else{
@@ -3320,7 +3465,7 @@ double rcs_torque(Catalog& c,const Ship& ship) {
 }
 double burn_duration(double mass,double magnitude_ms,const Json& drive) {
     double thrust=std::hypot(number(drive,"fx"),number(drive,"fy")),flow=number(drive,"flowKgS");if(magnitude_ms<1e-8)return 0;
-    if(thrust<=0||flow<=0)return INFINITY;double exhaust=thrust/flow;return mass*(1-std::exp(-magnitude_ms/exhaust))/flow;
+    if(thrust<=0||flow<=0)return INFINITY;double exhaust=thrust/flow;return -mass*std::expm1(-magnitude_ms/exhaust)/flow;
 }
 Vec2d lambert_seed(const State& start,const State& goal,const std::string& id,int branch) {
     auto b0=body(id,start.t),b1=body(id,goal.t);Vec2d from=position(start)-Vec2d{b0.x,b0.y},to=position(goal)-Vec2d{b1.x,b1.y};double r0=from.length(),r1=to.length(),cs=clamp(from.dot(to)/(r0*r1),-1,1),sn=branch*std::sqrt(std::max(0.,1-cs*cs));
@@ -3367,7 +3512,7 @@ Json plan_transfer(Simulation& sim,std::string target_id,double duration) {
     if(!std::isfinite(duration)||duration<15||duration>172800)throw std::invalid_argument("Transfer duration must be 15 seconds to 48 hours");
     auto* own=sim.player();auto observed=navigation_target_state(sim,target_id);if(!target_orbit_available(sim,target_id)||observed.is_null())throw std::runtime_error("请先设定目标并等待轨道计算完成");auto t=target(sim,target_id);if(t.valid)t.state=state_from_json(observed["state"]);if(!own||!t.valid||t.id==own->id||t.key.rfind("body:",0)==0)throw std::invalid_argument("Select a ship or KKV rendezvous target");
     if(sim.executing)throw std::runtime_error("Stop the active maneuver before replanning");if(!sim.controllable(*own))throw std::runtime_error("Ship cannot be controlled");
-    auto drive=sim.drive(*own,1,true);double thrust=std::hypot(number(drive,"fx"),number(drive,"fy")),mass=number(own->stats,"massKg");double torque=rcs_torque(*sim.catalog,*own);
+    auto drive=sim.drive(*own);double thrust=std::hypot(number(drive,"fx"),number(drive,"fy")),mass=number(own->stats,"massKg");double torque=rcs_torque(*sim.catalog,*own);
     if(thrust<=0||number(drive,"flowKgS")<=0||torque<=0)throw std::runtime_error("Main engine and bidirectional RCS required");
     double budget=sim.remaining_dv(*own)*.975;double inertia=number(own->stats,"inertiaKgM2",number(own->stats,"inertia",1));double turn_lead=std::max(20.,2*std::sqrt(PI*inertia/std::max(1.,torque))+5);
     State goal=coast_to(t.state,sim.time+duration);double stand_off=std::max(.2,(number(own->stats,"radius",10)+number(observed,"radiusM",1)+80)/1000);
@@ -3402,7 +3547,7 @@ Json plan_transfer(Simulation& sim,std::string target_id,double duration) {
 void execute_plan(Simulation& sim) {
     if(auto* ship=sim.player();ship&&flag(ship->runtime.value("maneuverPlan",Json::object()),"manual")){maneuver_execute(sim);return;}
     auto* own=sim.player();if(!own||sim.nodes.empty())throw std::runtime_error("No maneuver nodes");if(!sim.controllable(*own))throw std::runtime_error("Ship not controllable");
-    double sum=0,last_end=sim.time;auto drive=sim.drive(*own,1,true);if(rcs_torque(*sim.catalog,*own)<=0||number(drive,"thrustN")<=0)throw std::runtime_error("Engine or bidirectional RCS unavailable");
+    double sum=0,last_end=sim.time;auto drive=sim.drive(*own);if(rcs_torque(*sim.catalog,*own)<=0||number(drive,"thrustN")<=0)throw std::runtime_error("Engine or bidirectional RCS unavailable");
     for(auto& node:sim.nodes)if(!flag(node,"done")){Vec2d vector=node.contains("vector")?point(node["vector"]):Vec2d{number(node,"dvx")*1000,number(node,"dvy")*1000};double seconds=number(node,"burnS",burn_duration(number(own->stats,"massKg"),vector.length(),drive));double start=number(node,"time")-seconds/2;if(start<sim.time||start<last_end)throw std::runtime_error("Maneuver burn intervals overlap or ignition has passed");last_end=number(node,"time")+seconds/2;node["vector"]=point_json(vector);node["state"]="pending";sum+=vector.length();}
     if(sum>sim.remaining_dv(*own)*.98)throw std::runtime_error("Insufficient delta-v for maneuver plan");
     double estimated_load=number(own->runtime,"loadW"),generation=number(own->runtime,"generationW"),energy=number(own->stats,"energyWh");if(std::max(0.,estimated_load-generation)*(last_end-sim.time)/3600>energy)throw std::runtime_error("Insufficient electrical endurance for route");
@@ -3417,7 +3562,7 @@ Json navigation_control(Simulation& sim,Ship& ship,double dt) {
     if(!sim.controllable(ship)){stop_navigation(sim,ship,"Maneuver stopped: control or power lost");return result;}
     Json* node=nullptr;for(auto& n:sim.nodes)if(!flag(n,"done")&&text(n,"state")!="done"){node=&n;break;}
     if(!node){stop_navigation(sim,ship,"Maneuver nodes completed");return result;}
-    auto drive=sim.drive(ship,1,true);double force=std::hypot(number(drive,"fx"),number(drive,"fy")),mass=number(ship.stats,"massKg",1),authority=rcs_torque(*sim.catalog,ship);if(force<=0||authority<=0||sim.remaining_dv(ship)<=0){stop_navigation(sim,ship,"Maneuver stopped: engine, fuel or RCS failed");return result;}
+    auto drive=sim.drive(ship);double force=std::hypot(number(drive,"fx"),number(drive,"fy")),mass=number(ship.stats,"massKg",1),authority=rcs_torque(*sim.catalog,ship);if(force<=0||authority<=0||sim.remaining_dv(ship)<=0){stop_navigation(sim,ship,"Maneuver stopped: engine, fuel or RCS failed");return result;}
     Vec2d vector=point((*node)["vector"]),remaining=vector-Vec2d{number(*node,"deliveredX"),number(*node,"deliveredY")};double magnitude=remaining.length();
     if(magnitude<.02){(*node)["done"]=true;(*node)["state"]="done";navigation["status"]="Node complete";return result;}
     double duration=burn_duration(mass,magnitude,drive),ignition=number(*node,"time")-number(*node,"burnS",duration)/2;
@@ -3435,11 +3580,14 @@ void record_navigation_impulse(Simulation& sim,const std::string& id,Vec2d accel
 
 struct LaboratorySession::Impl {
     Catalog& catalog;Json parameters,blueprint,weapon,events=Json::array(),timeline=Json::array(),shots=Json::array();
+    Json initial_mass,spare_report;
     Simulation world;std::string mode,kind,target_id,target_body_id,material,status="准备试验";
     Vec2d target_origin,origin,direction;std::vector<Vec2d> outline;
     double elapsed=0,duration=0,mass=1,speed=1000,width=.1,height=.1,radius=.05,restitution=.1;
     double distance_m=30,burst_m=0,rate=1,fire_duration=0,next_shot=0,next_frame=0,frame_interval=.05;
     double source_energy=0,optical_energy=0,absorbed_energy=0,waste_heat=0,source_impulse=0;
+    int passed_walls=0;
+    bool through_path=false;
     double on_target_power=0,peak_temperature=285,peak_surface=285,last_contact=0;
     int fired=0,contacts=0,scheduled=1,ammunition=1,peak_rounds=0;size_t discarded_events=0,total_steps=0;
     bool laser=false,gun=false,payload=false,continuous_laser=false;
@@ -3453,7 +3601,7 @@ struct LaboratorySession::Impl {
         double angle=bounded(parameters,"angleDeg",0,-89,89),offset=bounded(parameters,"offsetM",0,-250,250);
         if(parameters.contains("blueprint"))blueprint=catalog.normalize_blueprint(parameters["blueprint"]);
         else {auto p=parameters.contains("part")?parameters["part"]:catalog.default_part("tank-small","p-lab");if(!parameters.contains("part")){p["fuelKg"]=0;p["tankFrame"]=true;p["armor"]=Json::array({{{"id","a1"},{"materialId","M-14"},{"thicknessMm",3},{"gapMm",0}}});}blueprint=catalog.normalize_blueprint({{"name","Armor laboratory"},{"rootId",text(p,"id")},{"parts",Json::array({p})}});}
-        world.reset(blueprint,false);auto center=point(catalog.mass_properties(blueprint["parts"])["com"]);
+        world.reset(blueprint,false);initial_mass=catalog.mass_properties(blueprint["parts"]);auto center=point(initial_mass.at("com"));
         target_id=text(parameters,"targetPartId",text(blueprint,"rootId"));
         for(size_t i=0;i<world.ships.size();++i){auto& body=world.ships[i];body.id=i?"lab-body-"+std::to_string(i):"lab-target";body.faction="neutral";auto cm=point(body.stats["com"]);body.state={(cm.x-center.x)/1000,1e9+(cm.y-center.y)/1000,0,0,0,0,0};for(auto& p:body.parts)p["temperatureK"]=initial;if(find_part(body,target_id))target_body_id=body.id;}
         world.player_id="lab-target";if(target_body_id.empty())throw std::invalid_argument("Unknown laboratory target part");
@@ -3477,9 +3625,18 @@ struct LaboratorySession::Impl {
     bool source_active() const {return laser?(continuous_laser||elapsed<duration-1e-9):(fired<scheduled||!shots.empty()||!world.projectiles.empty());}
     Json body_states() const {Json out=Json::array();for(const auto& s:world.ships)out.push_back({{"id",s.id},{"state",state_to_json(s.state)},{"parts",s.parts},{"mass",s.stats},{"crashed",s.crashed}});return out;}
     Json all_parts() const {Json out=Json::array();for(const auto& s:world.ships)for(const auto& p:s.parts)out.push_back(p);return out;}
+    Json laser_state() const {
+        return {{"typeId",text(parameters,"laserId","small")},{"distanceKm",distance_m/1000},
+            {"sourceEnergyJ",source_energy},{"sourceEnergyWh",source_energy/3600},{"opticalEnergyJ",optical_energy},
+            {"wasteHeatJ",waste_heat},{"absorbedJ",absorbed_energy},{"onTargetPowerW",on_target_power},
+            {"temperatureK",peak_temperature},{"surfaceTemperatureK",peak_surface},
+            {"exposureS",continuous_laser?elapsed:std::min(elapsed,duration)},{"status",status},{"continuous",continuous_laser},
+            {"passedWalls",passed_walls},{"throughPath",through_path},{"origin",point_json(origin)},{"direction",point_json(direction)}};
+    }
     void capture(bool force=false){if(!flag(parameters,"recordTimeline"))return;if(!force&&elapsed<next_frame&&last_contact!=elapsed)return;
         Json combined=shots;for(const auto& p:world.projectiles)if(combined.size()<64)combined.push_back(p);
         Json value={{"time",elapsed},{"state",state_to_json(world.ships.front().state)},{"parts",all_parts()},{"bodies",body_states()},{"projectiles",combined},{"sourceEnergyJ",source_energy},{"contacts",contacts},{"debris",world.expanded_debris_records()},{"beams",world.beams},{"laserStatus",status}};
+        if(laser){value["laser"]=laser_state();value["sourceActive"]=source_active();}
         if(timeline.size()>=127){Json compact=Json::array();compact.push_back(timeline[0]);for(size_t i=2;i+1<timeline.size();i+=2)compact.push_back(std::move(timeline[i]));timeline=std::move(compact);}
         if(!timeline.empty()&&number(timeline.back(),"time")==elapsed)timeline.back()=std::move(value);else timeline.push_back(std::move(value));next_frame=elapsed+frame_interval;
     }
@@ -3489,55 +3646,222 @@ struct LaboratorySession::Impl {
         if(payload){q["motorEnableAgeS"]=0.;q["id"]="w"+std::to_string(world.next_id++);q["ownerId"]="lab-source";q["targetId"]="ship:"+target_body_id;q["burstDistanceKm"]=burst_m/1000;q["health"]=100;q["temperatureK"]=285;q["status"]="ballistic";q["guidanceFailed"]=true;q["remainingDvMS"]=0;q["kkvSizeId"]=text(weapon,"kkvSizeId","basic");q["kkvWarheadId"]=text(weapon,"kkvWarheadId",kind);q["kind"]=q["kkvSizeId"];q["aiControlled"]=false;world.projectiles.push_back(q);}else shots.push_back(q);
         ++fired;next_shot=fired/rate;source_impulse+=mass*speed;source_energy+=.5*mass*speed*speed;if(gun&&is_ciws_weapon_spec(weapon))source_energy+=ciws_ammunition(weapon,parameters).explosive_mass_kg*4.184e6;peak_rounds=std::max(peak_rounds,int(shots.size()));
     }
-    void step_laser(double h){on_target_power=0;world.beams=Json::array();double exposure=continuous_laser?h:std::min(h,std::max(0.,duration-(elapsed-h)));if(exposure<=0){status="照射完成 · 继续观察";return;}
+    void step_laser(double h){
+        on_target_power=0;world.beams=Json::array();
+        double exposure=continuous_laser?h:std::min(h,std::max(0.,duration-(elapsed-h)));
+        if(exposure<=0){status="照射完成 · 继续观察";return;}
+        passed_walls=0;through_path=false;
         const auto budget=laser_energy_budget(weapon,number(weapon,"electricalPowerW")*exposure);double electric=budget.electrical_j,optical=budget.optical_j;source_energy+=electric;optical_energy+=optical;waste_heat+=budget.waste_heat_j;
         Ship emitter_ship;emitter_ship.id="lab-emitter";emitter_ship.state.x=origin.x;emitter_ship.state.y=origin.y;emitter_ship.stats={{"com",{{"x",0},{"y",0}}}};Json emitter=catalog.default_part(text(weapon,"partId"),"p-lab-emitter");emitter["x"]=0;emitter["y"]=0;
-        auto hit=first_hit(world,origin,origin+direction*number(weapon,"rangeKm"),emitter_ship.id,"",0);
-        if(std::isfinite(hit.fraction)&&!hit.planet&&(!hit.ship_id.empty()||!hit.projectile_id.empty())){deposit_laser(world,emitter_ship,emitter,weapon,hit,origin,optical,exposure);auto& beam=world.beams.back();absorbed_energy+=number(beam,"absorbedJ");on_target_power=number(beam,"powerW");status="照射 "+hit.part_id;if(events.empty()||text(events.back(),"partId")!=hit.part_id||text(events.back(),"type")!="laser-hit")record({{"type","laser-hit"},{"partId",hit.part_id},{"time",elapsed},{"bodyId",hit.ship_id},{"powerW",on_target_power}});if(auto* body=world.ship(hit.ship_id))if(auto* p=find_part(*body,hit.part_id)){peak_temperature=std::max(peak_temperature,number(*p,"temperatureK",285));peak_surface=std::max(peak_surface,number(*p,"laserSurfaceTemperatureK",285));}}
-        else status=distance_m/1000>number(weapon,"rangeKm")?"超出该型激光范围":"光路未命中 / 被遮挡";
-        if(!continuous_laser&&elapsed>=duration-1e-9)status="照射完成 · "+status;
-    }
-    void step_rounds(double h,const std::map<std::string,State>& previous){
-        Json survivors=Json::array();for(auto shot:shots){auto st=state_from_json(shot["state"]),old=st;double step_h=h+(gun?std::max(0.,number(shot,"cppCollisionCarryS")):0);shot.erase("cppCollisionCarryS");st.x+=st.vx*step_h;st.y+=st.vy*step_h;st.t=elapsed;if(gun)shot["age"]=std::max(0.,elapsed-number(shot,"bornS"));Hit best;
-            for(auto& body:world.ships)if(!body.crashed){auto at=previous.find(body.id);auto old_body=at==previous.end()?body.state:at->second;auto skip=gun?projectile_contact_skip(catalog,body,shot,old):"";auto hit=gun?swept_ship_hit(catalog,body,old,st,number(shot,"radiusM"),skip):outline.empty()?ray_ship(catalog,body,position(old)+position(body.state)-position(old_body),position(st),number(shot,"radiusM")):swept_polygon_ship(catalog,body,old_body,old,st,outline);if(outline.empty()&&std::isfinite(hit.fraction))hit.world=position(old)+(position(st)-position(old))*hit.fraction;if(hit.fraction<best.fraction&&std::find(shot["hitParts"].begin(),shot["hitParts"].end(),Json(hit.part_id))==shot["hitParts"].end())best=hit;}
-            if(gun&&std::isfinite(best.fraction)){auto contact=segment_state(old,st,best.fraction);shot["state"]=state_to_json(contact);shot["age"]=contact.t-number(shot,"bornS");deposit_projectile_impact(world,shot,contact,best,world.projectiles);if(text(shot,"status")=="spent")continue;continue_ballistic_round(world,shot,elapsed,world.projectiles);if(text(shot,"status")=="spent")continue;st=state_from_json(shot["state"]);
-            }else if(std::isfinite(best.fraction))if(auto* body=world.ship(best.ship_id))if(auto* p=find_part(*body,best.part_id)){
-                auto lever=(best.world-position(body->state))*1000;Vec2d contact_velocity=velocity(body->state)+Vec2d{-body->state.omega*lever.y,body->state.omega*lever.x}/1000,rel=velocity(st)-contact_velocity;double relative_speed=rel.length()*1000,normal_speed=std::abs(rel.dot(best.normal))*1000;auto face=face_for(best.local);double at=face=="front"||face=="back"?best.local.y:best.local.x;
-                double diameter=std::min(width,height);if(kind=="polygon"){auto tangent=rotate({-best.normal.y,best.normal.x},-st.theta);double lo=INFINITY,hi=-INFINITY;for(auto v:outline){lo=std::min(lo,v.dot(tangent));hi=std::max(hi,v.dot(tangent));}diameter=std::max(.001,hi-lo);}
-                double angle=relative_speed>0?std::acos(clamp(normal_speed/relative_speed,0,1))*180/PI:0,energy=.5*mass*normal_speed*normal_speed;auto impact_contact=with_impact_kinematics({{"timeS",elapsed},{"face",face},{"atM",at},{"kind","impact"},{"massKg",mass},{"speedMS",relative_speed},{"angleDeg",angle},{"diameterM",diameter},{"spherical",kind=="sphere"},{"projectileMaterialId",material}},body->state,*p,body->stats,best.normal,rel*1000);auto material_local=best.local;if(flag(*p,"mirrored"))material_local.y=-material_local.y;impact_contact["positionLocalM"]=point_json(material_local);auto result=impact_damage_at(catalog,*p,energy,PI*std::pow(diameter*1.5,2),impact_contact);
-                bool penetrated=flag(result,"penetrated");double transmitted=clamp(number(result,"transmittedFraction"),0,1),body_mass=std::max(1e-9,number(body->stats,"massKg")),inertia=std::max(1e-9,number(body->stats,"inertiaKgM2",number(body->stats,"inertia",1)));
-                // HTML respondProjectileContact: both penetration and rebound
-                // apply a normal impulse in the rotating surface frame. Keep
-                // tangential velocity; include body translation and rotation in
-                // the effective inverse mass so the impulse cannot add energy.
-                double vn=rel.dot(best.normal)*1000,denom=1/mass+1/body_mass+std::pow(cross(lever,best.normal),2)/inertia,retention=penetrated?std::sqrt(transmitted):-restitution;
-                double impulse_ns=std::max(0.,-vn)*(1-retention)/denom;auto impulse=best.normal*-impulse_ns;
-                body->state.vx+=impulse.x/body_mass/1000;body->state.vy+=impulse.y/body_mass/1000;body->state.omega+=cross(lever,impulse)/inertia;st.vx-=impulse.x/(mass*1000);st.vy-=impulse.y/(mass*1000);st.theta=std::atan2(st.vy,st.vx);auto outgoing=velocity(st)-velocity(body->state);
-                st.x=best.world.x+(penetrated?-1:1)*best.normal.x*(radius+.0001)/1000;st.y=best.world.y+(penetrated?-1:1)*best.normal.y*(radius+.0001)/1000;shot["hitParts"].push_back(best.part_id);shot["status"]=penetrated?"passed":"bounced";
-                result["partId"]=best.part_id;result["bodyId"]=body->id;result["time"]=elapsed;result["angleDeg"]=angle;result["speedMS"]=relative_speed;result["outgoingSpeedMS"]=outgoing.length()*1000;result["impulseNs"]=impulse_ns;result["contactNormal"]=point_json(best.normal);result["contactLeverM"]=point_json(lever);result["projectileContactSpanM"]=diameter;result["ricochet"]=!penetrated;result["bodyVelocityMS"]=std::hypot(body->state.vx,body->state.vy)*1000;result["bodyOmega"]=body->state.omega;result["consequence"]=flag(*p,"destroyed")?"零件击碎":flag(*p,"breached")?"船壳击穿 / 资源泄漏":flag(*p,"electronicsFailed")?"电子设备失效":"装甲阻挡 / 局部损伤";record(std::move(result));++contacts;last_contact=elapsed;if(outgoing.length()*1000<1)continue;
+        auto hit=first_laser_hit(world,origin,origin+direction*number(weapon,"rangeKm"),emitter_ship.id,"",weapon);
+        passed_walls=hit.passed_walls;
+        if(std::isfinite(hit.fraction)&&!hit.planet&&(!hit.ship_id.empty()||!hit.projectile_id.empty())){
+            deposit_laser(world,emitter_ship,emitter,weapon,hit,origin,optical,exposure);
+            const auto& beam=world.beams.back();
+            absorbed_energy+=number(beam,"absorbedJ");on_target_power=number(beam,"powerW");
+            status=hit.rear_wall?"穿过前壁 · 照射后壁 "+hit.part_id:
+                   passed_walls?"穿过罐壁 · 照射 "+hit.part_id:"照射 "+hit.part_id;
+            if(events.empty()||text(events.back(),"partId")!=hit.part_id||text(events.back(),"type")!="laser-hit"||
+               number(events.back(),"passedWalls")!=passed_walls)
+                record({{"type","laser-hit"},{"partId",hit.part_id},{"time",elapsed},{"bodyId",hit.ship_id},
+                        {"powerW",on_target_power},{"passedWalls",passed_walls},{"rearWall",hit.rear_wall}});
+            if(auto* body=world.ship(hit.ship_id))if(auto* p=find_part(*body,hit.part_id)){
+                peak_temperature=std::max(peak_temperature,number(*p,"temperatureK",285));
+                peak_surface=std::max(peak_surface,number(*p,"laserSurfaceTemperatureK",285));
             }
+        }else if(!std::isfinite(hit.fraction)&&passed_walls>=2&&passed_walls%2==0){
+            through_path=true;
+            status="已贯穿 · 光束穿出靶体";
+            if(events.empty()||text(events.back(),"type")!="laser-through")
+                record({{"type","laser-through"},{"time",elapsed},{"passedWalls",passed_walls}});
+        }else status=distance_m/1000>number(weapon,"rangeKm")?"超出该型激光范围":"光路未命中 / 被遮挡";
+        if(!source_active()){
+            // The last fractional exposure has already been integrated. Its
+            // energy belongs in the report, but no beam is on at frame end.
+            status="照射完成 · "+status;
+            world.beams=Json::array();
+            on_target_power=0;
+        }
+    }
+    bool step_rounds(double h,const std::map<std::string,State>& previous){
+        if(shots.empty())return false;
+        // CCD refinement, successive rounds and penetration continuations share
+        // local hulls for this tick. Damage invalidates the affected part in place.
+        RayGeometryScope geometry(&catalog);
+        bool contacted=false;
+        Json survivors=Json::array();
+        survivors.get_ref<Json::array_t&>().reserve(shots.size());
+        for(auto& shot:shots){
+            auto st=state_from_json(shot["state"]);
+            double step_h=h+std::max(0.,number(shot,"cppCollisionCarryS"));
+            shot.erase("cppCollisionCarryS");
+            if(gun)shot["age"]=std::max(0.,elapsed-number(shot,"bornS"));
+            // Non-gun test articles can cross several strips in one lab tick.
+            // Spend only the time left after each contact. The next sweep
+            // starts at that contact with the actual outgoing velocity.
+            for(int pass=0;pass<32;++pass){
+                const auto old=st;
+                st.x+=st.vx*step_h;st.y+=st.vy*step_h;st.t=elapsed;
+                Hit best;
+                for(auto& body:world.ships)if(!body.crashed){
+                    auto at=previous.find(body.id);
+                    auto old_body=at==previous.end()?body.state:at->second;
+                    if(pass>0)old_body=linear_state_at(body.state,old.t);
+                    const auto skip=gun?projectile_contact_skip(catalog,body,shot,old):text(shot,"lastMemberPart");
+                    auto hit=gun?swept_ship_hit(catalog,body,old,st,number(shot,"radiusM"),skip):
+                        outline.empty()?ray_ship(catalog,body,position(old)+position(body.state)-position(old_body),position(st),
+                                                 number(shot,"radiusM"),skip,!skip.empty()):
+                                        swept_polygon_ship(catalog,body,old_body,old,st,outline,skip);
+                    if(outline.empty()&&std::isfinite(hit.fraction))hit.world=position(old)+(position(st)-position(old))*hit.fraction;
+                    if(hit.fraction<best.fraction&&std::find(shot["hitParts"].begin(),shot["hitParts"].end(),Json(hit.part_id))==shot["hitParts"].end())best=hit;
+                }
+                if(std::isfinite(best.fraction))contacted=true;
+                if(gun&&std::isfinite(best.fraction)){auto contact=segment_state(old,st,best.fraction);shot["state"]=state_to_json(contact);shot["age"]=contact.t-number(shot,"bornS");deposit_projectile_impact(world,shot,contact,best,world.projectiles);if(text(shot,"status")=="spent")break;continue_ballistic_round(world,shot,elapsed,world.projectiles);if(text(shot,"status")=="spent")break;st=state_from_json(shot["state"]);
+                }else if(std::isfinite(best.fraction))if(auto* body=world.ship(best.ship_id))if(auto* p=find_part(*body,best.part_id)){
+                    const bool member=member_contact(catalog,*p);
+                    const auto contact=segment_state(old,st,best.fraction);
+                    const auto contact_time=member?contact.t:elapsed;
+                    const auto pose=member?linear_state_at(body->state,contact_time):body->state;
+                    const auto lever=(best.world-position(pose))*1000;
+                    const Vec2d contact_velocity=velocity(pose)+Vec2d{-pose.omega*lever.y,pose.omega*lever.x}/1000;
+                    const Vec2d rel=velocity(st)-contact_velocity;
+                    double relative_speed=rel.length()*1000,normal_speed=std::abs(rel.dot(best.normal))*1000;auto face=face_for(best.local);double at=face=="front"||face=="back"?best.local.y:best.local.x;
+                    double diameter=std::min(width,height);if(kind=="polygon"){auto tangent=rotate({-best.normal.y,best.normal.x},-st.theta);double lo=INFINITY,hi=-INFINITY;for(auto v:outline){lo=std::min(lo,v.dot(tangent));hi=std::max(hi,v.dot(tangent));}diameter=std::max(.001,hi-lo);}
+                    double angle=relative_speed>0?std::acos(clamp(normal_speed/relative_speed,0,1))*180/PI:0,energy=.5*mass*normal_speed*normal_speed;auto impact_contact=with_impact_kinematics({{"timeS",contact_time},{"face",face},{"atM",at},{"kind","impact"},{"massKg",mass},{"speedMS",relative_speed},{"angleDeg",angle},{"diameterM",diameter},{"spherical",kind=="sphere"},{"projectileMaterialId",material}},pose,*p,body->stats,best.normal,rel*1000);auto material_local=best.local;if(flag(*p,"mirrored"))material_local.y=-material_local.y;impact_contact["positionLocalM"]=point_json(material_local);
+                    // Use the rotating surface's effective normal mass. Contact
+                    // work is evaluated on intact material before committing wear.
+                    const double body_mass=std::max(1e-9,number(body->stats,"massKg"));
+                    const double inertia=std::max(1e-9,number(body->stats,"inertiaKgM2",number(body->stats,"inertia",1)));
+                    const double vn=rel.dot(best.normal)*1000;
+                    const double denom=1/mass+1/body_mass+std::pow(cross(lever,best.normal),2)/inertia;
+                    const double area=PI*std::pow(diameter*1.5,2);
+                    double transmitted=0;
+                    bool penetrated=false;
+                    Json result;
+                    if(member){
+                        mark_swept_member(impact_contact,*p,material_local,outline.empty()?radius:0.);
+                        const double work=member_work(*p,catalog.definition(*p),impact_contact);
+                        energy=.5*std::pow(std::max(0.,-vn),2)/denom;
+                        ImpactPreparation prep;
+                        const double residual=impact_damage_residual_prepared(catalog,*p,energy,area,impact_contact,&prep);
+                        transmitted=energy>0.?clamp((residual-work)/energy,0.,1.):0.;
+                        penetrated=transmitted>1.e-9;
+                        const double deposited=energy*(1.-(penetrated?transmitted:restitution*restitution));
+                        impact_contact["depositedEnergyJ"]=deposited;
+                        result=impact_damage_prepared(catalog,*p,penetrated?energy:deposited,area,impact_contact,&prep);
+                        result["energyJ"]=energy;
+                        result["structuralAbsorbedJ"]=std::max(0.,deposited-number(result,"absorbedJ"));
+                        result["depositedEnergyJ"]=deposited;
+                        result["residualJ"]=penetrated?energy*transmitted:0.;
+                        result["transmittedFraction"]=penetrated?transmitted:0.;
+                        result["penetrated"]=penetrated;
+                        result["stopped"]=!penetrated;
+                        reuse_json_storage((*p)["lastArmorImpact"],result);
+                    }else{
+                        result=impact_damage_at(catalog,*p,energy,area,impact_contact);
+                        penetrated=flag(result,"penetrated");
+                        transmitted=clamp(number(result,"transmittedFraction"),0.,1.);
+                    }
+                    const double retention=penetrated?std::sqrt(transmitted):-restitution;
+                    double impulse_ns=std::max(0.,-vn)*(1-retention)/denom;auto impulse=best.normal*-impulse_ns;
+                    body->state.vx+=impulse.x/body_mass/1000;body->state.vy+=impulse.y/body_mass/1000;body->state.omega+=cross(lever,impulse)/inertia;st.vx-=impulse.x/(mass*1000);st.vy-=impulse.y/(mass*1000);st.theta=std::atan2(st.vy,st.vx);auto outgoing=velocity(st)-velocity(body->state);
+                    if(member){
+                        // Start just inside the strip on a pass, or outside on a
+                        // bounce. Offset exceeds the lab origin's roundoff.
+                        const double offset=(penetrated?-1.:1.)*.0002/1000;
+                        st.x=contact.x+offset*best.normal.x;st.y=contact.y+offset*best.normal.y;st.t=contact.t;
+                        shot["lastMemberPart"]=best.part_id;
+                    }else{
+                        st.x=best.world.x+(penetrated?-1:1)*best.normal.x*(radius+.0001)/1000;
+                        st.y=best.world.y+(penetrated?-1:1)*best.normal.y*(radius+.0001)/1000;
+                        shot["hitParts"].push_back(best.part_id);
+                    }
+                    shot["status"]=penetrated?"passed":"bounced";
+                    result["partId"]=best.part_id;result["bodyId"]=body->id;result["time"]=contact_time;result["angleDeg"]=angle;result["speedMS"]=relative_speed;result["outgoingSpeedMS"]=outgoing.length()*1000;result["impulseNs"]=impulse_ns;result["contactNormal"]=point_json(best.normal);result["contactLeverM"]=point_json(lever);result["projectileContactSpanM"]=diameter;result["ricochet"]=!penetrated;result["bodyVelocityMS"]=std::hypot(body->state.vx,body->state.vy)*1000;result["bodyOmega"]=body->state.omega;result["consequence"]=flag(*p,"destroyed")?"零件损毁":flag(*p,"breached")?"船壳击穿 / 资源泄漏":flag(*p,"electronicsFailed")?"电子设备失效":"装甲阻挡 / 局部损伤";record(std::move(result));++contacts;last_contact=elapsed;
+                    if(outgoing.length()*1000<1){shot["status"]="spent";break;}
+                    if(member){
+                        step_h=elapsed-st.t;
+                        if(step_h>1.e-10){
+                            if(pass==31)shot["cppCollisionCarryS"]=step_h;
+                            continue;
+                        }
+                    }
+                }
+                break;
+            }
+            if(text(shot,"status")=="spent")continue;
             shot["state"]=state_to_json(st);shot["age"]=elapsed-number(shot,"bornS");bool expired=gun&&number(shot,"age")>=number(weapon,"lifetimeS",45);bool beyond=(position(st)-target_origin).length()*1000>distance_m*3+500;if(!expired&&!beyond)survivors.push_back(std::move(shot));
-        }shots=std::move(survivors);
+        }shots=std::move(survivors);return contacted;
     }
     void step(double h){
         if(!laser&&fired<scheduled&&next_shot<=elapsed+1e-9)emit_shot();
-        std::map<std::string,State> previous;std::map<std::string,Json> before_mass;for(auto& body:world.ships){previous[body.id]=body.state;before_mass[body.id]=body.stats;}
+        std::map<std::string,State> previous;std::map<std::string,Vec2d> before_mass;for(auto& body:world.ships){previous[body.id]=body.state;before_mass[body.id]=point(body.stats.at("com"));}
         world.advance_local_vacuum(h);elapsed=world.time;
         // The saved CCD start pose uses the old COM frame. Local integration
         // can change that frame through resource loss, damage or separation.
-        for(const auto& body:world.ships){auto start=previous.find(body.id);auto mass=before_mass.find(body.id);if(start==previous.end()||mass==before_mass.end())continue;auto shift=rotate(point(body.stats.at("com"))-point(mass->second.at("com")),start->second.theta);start->second.x+=shift.x/1000;start->second.y+=shift.y/1000;start->second.vx-=start->second.omega*shift.y/1000;start->second.vy+=start->second.omega*shift.x/1000;}
-        if(laser)step_laser(h);else {step_rounds(h,previous);if(!world.projectiles.empty())update_projectiles(world,h,communication_network(world));status=source_active()?"弹体飞行 / 接触中":"发射已完成 · 继续观察";}
-        for(auto& body:world.ships){emit_destroyed_debris(world,body,body.stats);world.refresh_ship_stats(body);}
+        for(const auto& body:world.ships){auto start=previous.find(body.id);auto mass=before_mass.find(body.id);if(start==previous.end()||mass==before_mass.end())continue;auto shift=rotate(point(body.stats.at("com"))-mass->second,start->second.theta);start->second.x+=shift.x/1000;start->second.y+=shift.y/1000;start->second.vx-=start->second.omega*shift.y/1000;start->second.vy+=start->second.omega*shift.x/1000;}
+        bool changed=laser;
+        if(laser)step_laser(h);
+        else{
+            changed=step_rounds(h,previous);
+            if(!world.projectiles.empty()){
+                update_projectiles(world,h,communication_network(world),0,0,true);
+                changed=true;
+            }
+            status=source_active()?"弹体飞行 / 接触中":"发射已完成 · 继续观察";
+        }
+        // The vacuum step already emitted debris, split hulls and refreshed
+        // their stats. Only repeat those passes if later contacts could modify them.
+        bool split_pending=false;
+        if(changed)for(auto& body:world.ships){
+            emit_destroyed_debris(world,body,body.stats);
+            world.refresh_ship_stats(body);
+            if(!split_pending)for(const auto& part:body.parts)if(flag(part,"cppTrussSplitPending")||flag(part,"cppFusionSplitPending")){split_pending=true;break;}
+        }
+        if(split_pending)world.split_disconnected();
         for(const auto& event:world.events){auto value=event;if(!value.is_object())value={{"text",event.dump()},{"time",elapsed}};if(!value.contains("type"))value["type"]="simulation";auto description=text(value,"text");if(description.rfind("Fragment payload burst",0)==0){if(text(value,"type")=="simulation")value["type"]="fragment-burst";value["partId"]=target_id;if(!value.contains("fragments"))value["fragments"]=world.projectiles.size();value["consequence"]="释放独立弹片，继续检测实际碰撞";}else if(description.rfind("Nuclear gameplay radiation pulse",0)==0){if(text(value,"type")=="simulation")value["type"]="nuclear-burst";value["partId"]=target_id;value["consequence"]="距离衰减辐射脉冲与热故障";}if(description.rfind("Impact: ",0)==0&&value.contains("energyJ")){++contacts;last_contact=elapsed;}record(std::move(value));}world.events=Json::array();++total_steps;capture();
     }
-    Json report(bool include_timeline) const {
-        Json out={{"format","orbital-armor-lab"},{"version",3},{"model","local vacuum / shared native rigid-body collision, armor, payload and laser heat models"},{"parameters",parameters},{"blueprint",blueprint},{"time",elapsed},{"sourceEnergyJ",source_energy},{"events",events},{"discardedEventCount",discarded_events},{"totalSteps",total_steps},{"bodies",body_states()},{"parts",all_parts()},{"state",state_to_json(world.ships.front().state)},{"debris",world.expanded_debris_records()},{"beams",world.beams},{"weapons",world.projectiles},{"projectiles",shots},{"rngState",world.rng_state},{"sourceActive",source_active()},{"observationUnlimited",true},{"status",status}};
+    Json report(bool include_timeline,Json out=Json::object()) const {
+        // Keep both the flat list (audio/report export) and per-hull poses.
+        // Refill disjoint trees in a recycled display snapshot without letting
+        // the UI read from the worker's simulation or freeing it on each draw.
+        if(!out.is_object())out=Json::object();
+        out["format"]="orbital-armor-lab";out["version"]=3;
+        out["model"]="local vacuum / shared native rigid-body collision, armor, payload and laser heat models";
+        reuse_json_storage(out["parameters"],parameters);
+        reuse_json_storage(out["blueprint"],blueprint);
+        out["time"]=elapsed;out["sourceEnergyJ"]=source_energy;
+        reuse_json_storage(out["events"],events);
+        out["discardedEventCount"]=discarded_events;out["totalSteps"]=total_steps;
+        auto array_field=[&](const char* key,size_t size)->Json::array_t&{
+            auto& field=out[key];if(!field.is_array())field=Json::array();
+            auto& rows=field.get_ref<Json::array_t&>();rows.resize(size);return rows;
+        };
+        size_t count=0;
+        for(const auto& body:world.ships)count+=body.parts.size();
+        auto& bodies=array_field("bodies",world.ships.size());
+        auto& parts=array_field("parts",count);
+        size_t bi=0,pi=0;
+        for(const auto& body:world.ships){
+            auto& row=bodies[bi++];
+            row["id"]=body.id;row["state"]=state_to_json(body.state);row["crashed"]=body.crashed;
+            reuse_json_storage(row["mass"],body.stats);
+            reuse_json_storage(row["parts"],body.parts);
+            for(const auto& part:body.parts)reuse_json_storage(parts[pi++],part);
+        }
+        out["state"]=state_to_json(world.ships.front().state);
+        out["debris"]=world.expanded_debris_records();
+        reuse_json_storage(out["beams"],world.beams);
+        reuse_json_storage(out["weapons"],world.projectiles);
+        reuse_json_storage(out["projectiles"],shots);
+        out["rngState"]=world.rng_state;out["sourceActive"]=source_active();
+        out["observationUnlimited"]=true;out["status"]=status;
         Json initial={{"x",origin.x},{"y",origin.y},{"vx",direction.x*speed/1000},{"vy",direction.y*speed/1000},{"theta",std::atan2(direction.y,direction.x)},{"status",source_active()?"approaching":"completed"}};out["projectile"]=shots.empty()?initial:shots.back();
         double momentum_x=0,momentum_y=0;for(const auto& body:world.ships){momentum_x+=number(body.stats,"massKg")*body.state.vx*1000;momentum_y+=number(body.stats,"massKg")*body.state.vy*1000;}out["targetMomentumNs"]=std::hypot(momentum_x,momentum_y);out["targetMomentumVectorNs"]={{"x",momentum_x},{"y",momentum_y}};
-        if(laser)out["laser"]={{"typeId",text(parameters,"laserId","small")},{"distanceKm",distance_m/1000},{"sourceEnergyJ",source_energy},{"sourceEnergyWh",source_energy/3600},{"opticalEnergyJ",optical_energy},{"wasteHeatJ",waste_heat},{"absorbedJ",absorbed_energy},{"onTargetPowerW",on_target_power},{"temperatureK",peak_temperature},{"surfaceTemperatureK",peak_surface},{"exposureS",continuous_laser?elapsed:std::min(elapsed,duration)},{"status",status},{"continuous",continuous_laser}};
+        if(laser)out["laser"]=laser_state();
         else out["ballistics"]={{"fired",fired},{"contacts",contacts},{"scheduled",scheduled},{"ammoLeft",ammunition-fired},{"capacityRounds",gun?number(weapon,"capacityRounds"):1},{"rateHz",rate},{"active",shots.size()+world.projectiles.size()},{"peak",peak_rounds},{"sourceImpulseNs",source_impulse},{"projectiles",shots}};
         if(!outline.empty()){out["projectileShape"]={{"kind",kind},{"vertices",Json::array()},{"boundingRadiusM",radius}};for(auto v:outline)out["projectileShape"]["vertices"].push_back(point_json(v));}
-        if(include_timeline&&flag(parameters,"recordTimeline")){out["timeline"]=timeline;Json final={{"time",elapsed},{"state",out["state"]},{"parts",out["parts"]},{"bodies",out["bodies"]},{"projectiles",shots},{"debris",world.expanded_debris_records()},{"beams",world.beams},{"sourceEnergyJ",source_energy},{"contacts",contacts},{"laserStatus",status}};for(const auto& p:world.projectiles)if(final["projectiles"].size()<64)final["projectiles"].push_back(p);if(!out["timeline"].empty()&&number(out["timeline"].back(),"time")==elapsed)out["timeline"].back()=std::move(final);else out["timeline"].push_back(std::move(final));}
+        if(include_timeline&&flag(parameters,"recordTimeline")){out["timeline"]=timeline;Json final={{"time",elapsed},{"state",out["state"]},{"parts",out["parts"]},{"bodies",out["bodies"]},{"projectiles",shots},{"debris",world.expanded_debris_records()},{"beams",world.beams},{"sourceEnergyJ",source_energy},{"contacts",contacts},{"laserStatus",status}};if(laser){final["laser"]=out.at("laser");final["sourceActive"]=source_active();}for(const auto& p:world.projectiles)if(final["projectiles"].size()<64)final["projectiles"].push_back(p);if(!out["timeline"].empty()&&number(out["timeline"].back(),"time")==elapsed)out["timeline"].back()=std::move(final);else out["timeline"].push_back(std::move(final));}
         return out;
     }
 };
@@ -3546,6 +3870,15 @@ LaboratorySession::LaboratorySession(std::shared_ptr<Catalog> c,Json p):catalog_
 LaboratorySession::~LaboratorySession()=default;
 void LaboratorySession::advance(double seconds,double budget,const std::atomic<bool>* cancel){if(!std::isfinite(seconds)||seconds<0||!std::isfinite(budget)||budget<0)throw std::invalid_argument("Invalid laboratory slice");auto start=std::chrono::steady_clock::now();double left=seconds;while(left>1e-9){if(cancel&&cancel->load())throw std::runtime_error("试验已取消");double h=std::min(left,impl_->laser?.05:.01);if(!impl_->laser&&impl_->fired<impl_->scheduled&&impl_->next_shot>impl_->elapsed+1e-9)h=std::min(h,impl_->next_shot-impl_->elapsed);impl_->step(h);left-=h;if(budget>0&&std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()>=budget)break;}}
 Json LaboratorySession::report(bool timeline)const{return impl_->report(timeline);}
+Json LaboratorySession::live_report(){
+    auto result=impl_->report(false,std::move(impl_->spare_report));
+    result["live"]=true;
+    result["initialMass"]=impl_->initial_mass;
+    return result;
+}
+void LaboratorySession::recycle_live_report(Json& previous){
+    impl_->spare_report=std::move(previous);
+}
 bool LaboratorySession::source_active()const{return impl_->source_active();}
 double LaboratorySession::time()const{return impl_->elapsed;}
 double LaboratorySession::presentation_rate()const {if(impl_->laser)return std::max(1.,std::min(30.,impl_->duration/15));if(impl_->gun)return std::max(1.,std::min(30.,(impl_->distance_m/impl_->speed+impl_->fire_duration+1)/10));return impl_->contacts?.2:std::max(.00005,std::min(.25,impl_->distance_m/impl_->speed/2));}

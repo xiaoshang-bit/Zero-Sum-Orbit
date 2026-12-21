@@ -18,6 +18,8 @@ std::string engine_geometry_cache_key(const moonflight::Json& def,bool detail){
     else if(!moonflight::text(def,"ciwsVariant").empty())name="ciws:"+moonflight::text(def,"ciwsVariant");
     else if(!moonflight::text(def,"radarVariant").empty())name="radar:"+moonflight::text(def,"radarVariant");
     else if(!moonflight::text(def,"laserVariant").empty())name="laser:"+moonflight::text(def,"laserVariant");
+    else if(!moonflight::text(def,"fusionVariant").empty())name="fusion:"+moonflight::text(def,"fusionVariant");
+    else if(!moonflight::text(def,"sphereVariant").empty())name="sphere:"+moonflight::text(def,"sphereVariant");
     else{const auto variant=moonflight::text(def,"chemicalVariant");name=variant.empty()?"ntr:"+moonflight::text(def,"ntrVariant"):"chemical:"+variant;}
     // Local geometry is independent of zoom, transforms, fuel and temperature.
     return name+":"+moonflight::Json(moonflight::number(def,"width")).dump()+":"+moonflight::Json(moonflight::number(def,"height")).dump()+":"+(detail?"detail":"plain");

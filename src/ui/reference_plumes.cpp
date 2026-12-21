@@ -3,6 +3,9 @@
 #include "exhaust_visual_mesh.hpp"
 #include "kkv_visuals.hpp"
 #include "chemical_engine_visuals.hpp"
+#include "fusion_visuals.hpp"
+#include "fusion_plume.hpp"
+#include "core/fusion_geometry.hpp"
 #include "rcs_visuals.hpp"
 #include "engine_indexed_mesh.hpp"
 #include "engine_thermal_visuals.hpp"
@@ -23,15 +26,52 @@ Json thermal_mask_self_test(){
  int checks=0,models=0;size_t mask_triangles=0;std::set<std::string> families;auto check=[&](bool yes,const char* why){++checks;if(!yes)throw std::runtime_error(std::string("Engine thermal shader: ")+why);};
  const auto parts=Json::parse(FileAccess::get_file_as_string("res://data/parts_52.json").utf8().get_data());
  for(auto definition:parts){const auto category=text(definition,"category");if(category!="engine"&&category!="rcs")continue;const bool rcs=category=="rcs",chemical=is_chemical_engine_definition(definition);if(rcs)definition["rcsDirectionCount"]=3;
-  const auto triangles=rcs?rcs_visual_triangles(definition,true):chemical?chemical_engine_visual_triangles(definition,true):ntr_visual_triangles(definition,true);size_t hot=0,cold=0;double minimum=1,maximum=0;
+  const bool fusion=definition.contains("fusionVariant");
+  if(fusion){
+   const Json outlet={{"x",-number(definition,"width")*.5},{"y",0.},{"angle",PI},{"radius",fusion_outlet_radius(definition)}};
+   const auto look=reference_exhaust_look(text(definition,"fuelId"),true,definition);
+   const auto pulse=fusion_plume_response(look,1.,0.);
+   const auto trough=fusion_plume_response(look,1.,.05);
+   const bool pinch=text(definition,"fusionVariant")=="z-pinch";
+   check(pinch?pulse.level>trough.level:pulse.level==trough.level,"fast pulse trains average out and resolved Z-pinch has mild modulation");
+   auto fast=look;fast["exposureSeconds"]=.1;
+   check(fusion_plume_response(fast,.5,.05).level==.5,"accelerated time does not alias a pulse train");
+   const auto column=fusion_plume_model(look,false);
+   auto enhanced=look;enhanced["enhanced"]=true;
+   const auto bright=fusion_plume_model(enhanced,false);
+   check(column.vertices.size()==bright.vertices.size(),"both exposures sample one flow geometry");
+   bool spine=false,cone=false,outflow=false,masked=true,same=true;
+   double mouth=0.,outer=0.,boost=0.;
+   for(size_t i=0;i<column.vertices.size();++i){
+    const auto& v=column.vertices[i];const auto& b=bright.vertices[i];
+    const double x=v.point.x,alpha=v.color[3];
+    same&=b.point.x==x&&b.point.y==v.point.y&&b.color[3]>=alpha&&b.color[3]<=1.&&alpha>=0.;
+    if(std::abs(v.point.y)>1e-6)continue;
+    if(pinch){
+        const double station=732.+x*708./number(look,"lengthDiameters");
+        masked&=!(station>560.01&&station<598.99)&&std::abs(station-181.)>=1.49&&std::abs(station-623.)>=1.19;
+        spine|=x< -5.&&alpha>.2;cone|=x> -1.4&&x<-.15&&alpha>.05;
+    }
+    if(x==0.){mouth=alpha;boost=b.color[3];}
+    if(x>1.&&x<2.){outer=std::max(outer,alpha);outflow|=alpha>0.;}
+   }
+   check(same&&boost>mouth*3.&&mouth<.12,"enhancement increases exposure without changing beam geometry");
+   check(outflow&&outer<mouth*.6,"the external emission fades with expansion");
+   if(pinch)check(spine&&cone&&masked,"plasma fills the two cages without painting over the coupler or foreground coils");
+   const auto half=fusion_plume_response(look,.5,.1);
+   check(column.root.width==1.&&column.root.bounds_max.y>.5&&half.axial_scale==1.&&half.spread_scale==1.,"vacuum expansion keeps physical root diameter and nozzle direction");
+   check(build_exhaust_visual_mesh({{outlet,look,0.}},.1,1.,true).is_null(),"shutdown has no lingering fusion plume");
+   check(build_exhaust_visual_mesh({{outlet,look,1.}},.1,1.,false).is_valid(),"fusion runtime route emits a full-thrust plume from each physical outlet");
+  }
+  const auto triangles=fusion?fusion_visual_triangles(definition,true):rcs?rcs_visual_triangles(definition,true):chemical?chemical_engine_visual_triangles(definition,true):ntr_visual_triangles(definition,true);size_t hot=0,cold=0;double minimum=1,maximum=0;
   for(const auto& triangle:triangles){bool nozzle=true;for(const auto& vertex:triangle){check(std::isfinite(vertex.nozzle_u+vertex.nozzle_weight_mean),"thermal geometry metadata stays finite");if(vertex.nozzle_weight_mean>0){check(vertex.nozzle_u>=0&&vertex.nozzle_u<=1,"actual nozzle wall spans a bounded throat-to-mouth coordinate");minimum=std::min(minimum,vertex.nozzle_u);maximum=std::max(maximum,vertex.nozzle_u);}else{check(vertex.nozzle_u==-1,"pump, piping and body surfaces have no nozzle heat mask");nozzle=false;}}nozzle?++hot:++cold;}
   check(hot>0&&cold>0&&minimum<1e-8&&maximum>1-1e-8,"each real hardware model has a complete nozzle and separate cold body/piping");mask_triangles+=hot;
   const auto indexed=index_engine_triangles(triangles);check(indexed.thermal.size()==indexed.vertices.size(),"shared indexed mesh retains per-surface thermal coordinates");auto mesh=indexed.finish();Array arrays=mesh->surface_get_arrays(0);PackedFloat32Array uploaded=arrays[Mesh::ARRAY_CUSTOM0];check(uploaded.size()==indexed.vertices.size()*4,"GPU payload carries optical and thermal channels together");
   for(int64_t i=0;i<indexed.vertices.size();++i)check(uploaded[i*4+2]==indexed.thermal[i].x&&uploaded[i*4+3]==indexed.thermal[i].y,"native upload preserves the exact immutable wall heat mask");
-  auto cold_def=definition,hot_def=definition;cold_def["nozzleTemperatureK"]=285.;hot_def["nozzleTemperatureK"]=1850.;check(engine_geometry_cache_key(cold_def,true)==engine_geometry_cache_key(hot_def,true),"two equal engines at different temperatures share immutable geometry without a temperature-key rebuild");++models;families.insert(rcs?"rcs":chemical?"chemical":"ntr");
+  auto cold_def=definition,hot_def=definition;cold_def["nozzleTemperatureK"]=285.;hot_def["nozzleTemperatureK"]=1850.;check(engine_geometry_cache_key(cold_def,true)==engine_geometry_cache_key(hot_def,true),"two equal engines at different temperatures share immutable geometry without a temperature-key rebuild");++models;families.insert(fusion?"fusion":rcs?"rcs":chemical?"chemical":"ntr");
  }
  const auto cold=engine_thermal_channels(285,285),hot=engine_thermal_channels(1850,285);check(cold[0]!=hot[0]&&cold[1]==hot[1],"same-model cold and hot draws carry distinct temperatures without changing a shared material uniform");check(std::abs(hot[0]*8192.-1850.)<.01,"per-draw encoding reconstructs nozzle temperature directly");
- const auto shader=tank_surface_shader_code();check(shader.find("vertex_color.g*8192.0")!=std::string::npos&&shader.find("thermal.y")!=std::string::npos,"actual shared shader reads the independent draw temperatures and physical wall profile");check(families.size()==3&&models==28,"NTR, chemical and all RCS hardware families are covered");
+ const auto shader=tank_surface_shader_code();check(shader.find("vertex_color.g*8192.0")!=std::string::npos&&shader.find("thermal.y")!=std::string::npos,"actual shared shader reads the independent draw temperatures and physical wall profile");check(families.size()==4&&models==31,"NTR, chemical, fusion and all RCS hardware families are covered");
  return {{"passed",true},{"assertions",checks},{"models",models},{"families",families},{"maskedNozzleTriangles",mask_triangles},{"temperatureTransport","per-draw modulation; constant shared blackbody lookup"},{"profileMeaning","Smooth visual subdivision of the core nozzle node; area-normalized T^4 radiance weight, not a CFD wall-temperature solution or exhaust-gas temperature."}};
 }
 }

@@ -1,4 +1,4 @@
-#include "ui/planetary_ring_model.hpp"
+#include "ui/saturn_profile.hpp"
 #include "core/version.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -83,11 +83,40 @@ void saturn_published_gaps(){
     check(cassini->optical_depth>0&&cassini->optical_depth<=.2&&cassini->optical_depth<a_ring->optical_depth,"Cassini division is a lower-opacity region, not an entirely empty gap");
     const auto& huygens=at_gap(117500,117930,"Huygens inside Cassini");
     const auto& encke=at_gap(133423,133745,"Encke"),&keeler=at_gap(136487,136522,"Keeler");
-    check(huygens.inner>=cassini->inner&&huygens.outer<cassini->outer,"The Huygens empty sub-gap does not erase the entire Cassini division");
+    check(huygens.inner>=cassini->inner&&huygens.outer<cassini->outer,"The Huygens sub-gap does not erase the entire Cassini division");
     check(encke.inner>a_ring->inner&&encke.outer<keeler.inner&&keeler.outer<a_ring->outer,"Encke and Keeler are correctly ordered interior A-ring gaps");
     near(encke.outer-encke.inner,322.,.01,"Encke width matches published boundaries");
     near(keeler.outer-keeler.inner,35.,.01,"Keeler width matches published boundaries");
     evidence.push_back({{"case","saturn-published-gaps"},{"cassiniDivisionKm",{cassini->inner,cassini->outer}},{"huygensGapKm",{huygens.inner,huygens.outer}},{"enckeGapKm",{encke.inner,encke.outer}},{"keelerGapKm",{keeler.inner,keeler.outer}}});
+}
+void saturn_profile_integrity(){
+    const auto profile=rings::saturn_profile();
+    auto opacity=[&](int km){return int(profile.at(4*(km-rings::profile_origin)+3));};
+    check(rings::main_end==136770 && rings::SATURN_FIRST_KM==74491,"PPS main profile has a 1 km grid covering C through A");
+    check(opacity(74490)==0&&opacity(136770)==0,"No light beyond the measured main ring boundaries");
+    for(const int edge:{77748,87343,88686,90200,117500,118188,118590,118930,119402,119845,120231,120304,133423,136487})
+        check(opacity(edge)==0,"Resolved gap starts at its PDS mean radius");
+    for(const int mid:{77878,87510,88710,90160,117815,117908,118250,120055})
+        check(opacity(mid)>25,"Narrow material survives inside or beside the gaps");
+    check(opacity(133422)>30 && opacity(133744)==0 && opacity(133745)>30,"Encke gap is 322 km across");
+    check(opacity(136486)>25 && opacity(136521)==0 && opacity(136522)>25,"Keeler gap is 35 km across");
+    auto average=[&](int a,int b){
+        double sum=0.;
+        for(int km=a;km<b;++km)sum+=opacity(km);
+        return sum/((b-a)*255.);
+    };
+    const double c=average(75000,91000),b=average(92000,117500),a=average(122050,136770);
+    check(b>a && a>c && c>.02,"PPS encodes denser B ring and translucent C ring");
+    check(average(132900,133140)>.20,"Old green double of the Encke gap is absent");
+    // All RGB components describe the same radial support even after
+    // downsampling. Check the entire mip pyramid, including row boundaries.
+    size_t invalid=0;
+    for(size_t i=0;i<profile.size();i+=4){
+        if(profile[i]>profile[i+3]||profile[i]<profile[i+1]||profile[i+1]<profile[i+2])++invalid;
+    }
+    check(invalid==0,"All mip levels have ordered warm colors bounded by opacity");
+    evidence.push_back({{"case","saturn-profile"},{"profileKm",rings::SATURN_OPACITY.size()},
+                        {"meanAlphaABC",{a,b,c}},{"atlasBytes",profile.size()},{"invalidColors",invalid}});
 }
 void renderer_policy(){
     const auto normal=rings::render_pole();
@@ -121,8 +150,8 @@ int main(int argc,char** argv){
         {"scope","Pure-header absolute-top-down renderer-policy, published ring-parameter and scientific-metadata checks; no core library, GPU, screenshot, photometric accuracy or performance claim."},
         {"rendererPolicy",{{"absoluteTopDown",true},{"renderPole",rings::render_pole()},{"scientificPoleIsMetadataOnly",true}}},
         {"limits",{"All game ring systems use concentric circles under the absolute-top-down world rule; IAU pole/eccentricity are reference metadata, not renderer projection.","Thirteen selected Uranus main families; diffuse sheets/extensions are not a complete occultation catalog.","Colors and sub-ringlet appearance are rendering approximations.","Extreme-time pole checks establish finite normalized reference metadata, not long-term astronomical calibration or a rendered ellipse.","Single-pass draw integration and final concentric-circle screenshots are outside this header test."}},
-        {"sources",{"https://pds-rings.seti.org/uranus/uranus_rings_table.html","https://pds-rings.seti.org/saturn/saturn_rings_table.html","https://nssdc.gsfc.nasa.gov/planetary/factsheet/uranringfact.html","https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html","https://nssdc.gsfc.nasa.gov/planetary/factsheet/saturnfact.html","https://nssdc.gsfc.nasa.gov/planetary/factsheet/uranusfact.html"}}};
-    const std::vector<std::pair<std::string,void(*)()>> cases={{"valid-parameters",valid_parameters},{"uranus-published-landmarks",uranus_published_landmarks},{"saturn-published-gaps",saturn_published_gaps},{"renderer-policy",renderer_policy},{"pole-metadata",pole_metadata}};
+        {"sources",{"https://pds-rings.seti.org/uranus/uranus_rings_table.html","https://pds-rings.seti.org/saturn/saturn_rings_table.html","https://pds-rings.seti.org/voyager/pps/profiles.html","https://science.nasa.gov/resource/ringscape-in-color/","https://nssdc.gsfc.nasa.gov/planetary/factsheet/uranringfact.html","https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html","https://nssdc.gsfc.nasa.gov/planetary/factsheet/saturnfact.html","https://nssdc.gsfc.nasa.gov/planetary/factsheet/uranusfact.html"}}};
+    const std::vector<std::pair<std::string,void(*)()>> cases={{"valid-parameters",valid_parameters},{"uranus-published-landmarks",uranus_published_landmarks},{"saturn-published-gaps",saturn_published_gaps},{"saturn-profile",saturn_profile_integrity},{"renderer-policy",renderer_policy},{"pole-metadata",pole_metadata}};
     for(const auto& item:cases){
         const int before=assertions;json row={{"case",item.first},{"passed",false}};
         try{item.second();row["passed"]=true;}catch(const std::exception& e){row["error"]=e.what();}

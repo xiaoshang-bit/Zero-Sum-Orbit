@@ -1,4 +1,6 @@
 #include "lunar_slots.hpp"
+#include "lunar_palette.hpp"
+#include "lunar_ui.hpp"
 #include "godot/app.hpp"
 #include "compact_numbers.hpp"
 #include "tank_surface_shader.hpp"
@@ -70,6 +72,7 @@ Json MoonFlightApp::self_test_settings() {
 
     // Read the exact bytes before moving model ownership. A failure here cannot
     // leave application state or an existing user's settings file changed.
+    const bool original_style=lunar_palette::second_sun();
     const bool had_settings_file=FileAccess::file_exists("user://settings.json");
     const PackedByteArray original_settings_file=had_settings_file?read_bytes("user://settings.json"):PackedByteArray();
     const Json original_preferences=preferences,original_lab=lab_parameters;const double original_lab_elapsed=lab_elapsed;const bool original_lab_running=lab_running;
@@ -110,6 +113,7 @@ Json MoonFlightApp::self_test_settings() {
         dragging=old_dragging;pan_drag=old_pan_drag;window_focused=old_focus_window;
         for(const auto& key:get_meta_list())remove_meta(key);
         const auto keys=metadata.keys();for(int i=0;i<keys.size();++i)set_meta(keys[i],metadata[keys[i]]);
+        apply_ui_style(this,original_style);
         set_size(original_ui_size);refreshing=false;rebuild();refreshing=old_refreshing;Engine::get_singleton()->set_max_fps(old_max_fps);restored=true;
         if(file_error)std::rethrow_exception(file_error);
     };
@@ -117,7 +121,9 @@ Json MoonFlightApp::self_test_settings() {
 
     editor=std::make_unique<BlueprintEditor>(catalog.get());editor->set_blueprint(catalog->presets.at(0));
     sim=std::make_unique<Simulation>(catalog.get());sim->systems_step=update_systems;sim->reset(editor->blueprint,false);
-    preferences=original_preferences;language="zh-CN";preferences["language"]="zh-CN";preferences["aiDifficulty"]="normal";
+    // Older preferences have no uiStyle and open in Tranquility Protocol.
+    preferences=original_preferences;preferences.erase("uiStyle");preferences.erase("enhancedFusionPlumes");apply_ui_style(this,false);
+    language="zh-CN";preferences["language"]="zh-CN";preferences["aiDifficulty"]="normal";
     preferences["currency"]="CNY";preferences["lengthUnit"]="auto";preferences["speedUnit"]="auto";preferences["temperatureUnit"]="K";
     preferences["maxFPS"]=120;preferences["materialDetail"]="standard";preferences["patternScale"]=1.;preferences["materialReflection"]="strong";
     preferences["renderScale"]=.75;preferences["textureQuality"]="low";preferences["showShadows"]=false;
@@ -159,6 +165,8 @@ Json MoonFlightApp::self_test_settings() {
         require(preferences==baseline_preferences&&editor->blueprint==baseline_blueprint,"tab changes preserve preferences and blueprint");
     }
     report["checks"].push_back("five_native_tabs_and_scroll_preserve_models");
+    require(text(settings_draft(this),"uiStyle")=="tranquility"&&!lunar_palette::second_sun(),"legacy settings default to Tranquility Protocol");
+    require(!flag(settings_draft(this),"enhancedFusionPlumes",true),"legacy graphics settings default to naked-eye fusion plumes");
 
     press("SettingsTab_basic");require(!find_settings_node(screen,"settings_lab"),"settings has no laboratory entry");
     press("settings_help");auto* help=Object::cast_to<TextEdit>(screen->find_child("HelpContent",true,false));require(help&&help->get_text().contains(u("模型与假设"))&&help->get_text().contains(u("胶囊油箱与组合装甲"))&&help->get_text().contains(u("轨道节点、安全检查与 Δv"))&&help->get_text().length()>9000,"original physics help chapters and current navigation rules are present");
@@ -230,6 +238,69 @@ Json MoonFlightApp::self_test_settings() {
     require(number(preferences,"shipTextureScale")==2&&std::abs(number(preferences,"materialRoughnessScale")-.55)<1e-9,"applying derives pattern and roughness controls");
     require(number(preferences,"renderScale")==1&&text(preferences,"textureQuality")=="high","applying commits image quality choices");
     report["checks"].push_back("graphics_draft_reset_cancel_reopen_and_material_profile_apply");
+
+    {
+        const auto initial=preferences;
+        auto* plume=Object::cast_to<CheckBox>(named("Setting_enhancedFusionPlumes"));
+        require(plume&&!plume->is_pressed()&&plume->get_text()==u("Enhance fusion plumes"),
+                "fusion display starts unchecked with the translated label");
+        toggle("enhancedFusionPlumes",true);
+        press("SettingsTab_game");press("SettingsTab_graphics");
+        require(flag(settings_draft(this),"enhancedFusionPlumes")&&preferences==initial,
+                "fusion enhancement survives tab changes as a draft only");
+        press("settings_apply");
+        auto enhanced=initial;enhanced["enhancedFusionPlumes"]=true;
+        require(preferences==enhanced&&Json::parse(raw(read_text("user://settings.json")))==enhanced,
+                "applying scientific enhancement persists only the display switch");
+        choose("graphicsPreset",0);
+        require(flag(settings_draft(this),"enhancedFusionPlumes"),"quality presets retain the chosen fusion display");
+        press("settings_reset_graphics");
+        require(!flag(settings_draft(this),"enhancedFusionPlumes",true)&&preferences==enhanced,
+                "graphics reset stages the naked-eye display");
+        press("settings_back");navigate("settings");press("SettingsTab_graphics");
+        plume=Object::cast_to<CheckBox>(named("Setting_enhancedFusionPlumes"));
+        require(plume&&plume->is_pressed()&&preferences==enhanced,"cancel and reopen retain the applied display");
+        toggle("enhancedFusionPlumes",false);press("settings_apply");
+        require(preferences==initial&&Json::parse(raw(read_text("user://settings.json")))==initial&&editor->blueprint==baseline_blueprint,
+                "naked-eye mode round-trips independently of other settings and the blueprint");
+        report["checks"].push_back("fusion_display_legacy_draft_apply_preset_reset_cancel_reopen");
+    }
+
+    {
+        auto* styles=Object::cast_to<OptionButton>(named("Setting_uiStyle"));
+        require(styles&&styles->get_item_count()==2&&styles->get_selected()==0&&
+                styles->get_item_text(0)==u("静海协议（TRANQUILITY PROTOCOL）")&&
+                styles->get_item_text(1)==u("第二太阳（SECOND SUN）")&&
+                styles->get_item_icon(0).is_valid()&&styles->get_item_icon(1).is_valid(),
+                "two bilingual UI styles have independent palette previews");
+        const auto before_style=preferences;
+        const auto before_style_blueprint=editor->blueprint;
+        const auto shader=tank_surface_canvas_shader();
+        choose("uiStyle",1);
+        require(text(settings_draft(this),"uiStyle")=="second_sun"&&preferences==before_style&&!lunar_palette::second_sun(),
+                "selecting a UI style only changes the draft");
+        press("SettingsTab_game");press("SettingsTab_graphics");
+        require(text(settings_draft(this),"uiStyle")=="second_sun","UI style draft survives changing tabs");
+        press("settings_apply");
+        auto expected=before_style;expected["uiStyle"]="second_sun";
+        require(lunar_palette::second_sun()&&preferences==expected&&Json::parse(raw(read_text("user://settings.json")))==expected,
+                "applying Second Sun saves only the UI style");
+        require(editor->blueprint==before_style_blueprint&&tank_surface_canvas_shader()==shader,
+                "style changes do not change the blueprint or regenerate material shaders");
+        choose("graphicsPreset",0);
+        require(text(settings_draft(this),"uiStyle")=="second_sun","graphics presets retain UI style");
+        press("settings_reset_graphics");
+        require(text(settings_draft(this),"uiStyle")=="tranquility"&&lunar_palette::second_sun(),"restoring defaults stages the original UI style");
+        press("settings_back");
+        require(page=="assembly"&&preferences==expected&&lunar_palette::second_sun(),"return discards all uncommitted graphics changes");
+        navigate("settings");press("SettingsTab_graphics");
+        styles=Object::cast_to<OptionButton>(named("Setting_uiStyle"));
+        require(styles&&styles->get_selected()==1,"reopening settings shows Second Sun");
+        choose("uiStyle",0);press("settings_apply");
+        require(!lunar_palette::second_sun()&&preferences==before_style&&Json::parse(raw(read_text("user://settings.json")))==before_style,
+                "switching back to Tranquility Protocol restores the stored settings");
+        report["checks"].push_back("ui_style_legacy_draft_apply_persistence_preset_cancel_restore");
+    }
 
     press("SettingsTab_basic");
     const auto before_slots=preferences;
@@ -381,7 +452,7 @@ Json MoonFlightApp::self_test_settings() {
     laboratory_numeric(7,"angleDeg");require(!lab_running&&!lab_parameters.contains("lastReport")&&!lab_session,"parameter changes discard the independent session and previous results");require(editor->blueprint==immutable_editor,"lab armor and physics do not modify the construction blueprint");
     auto* boxes=Object::cast_to<CheckBox>(screen->find_child("LabToggle_boxes",true,false));require(boxes!=nullptr,"laboratory display switches exist");boxes->set_pressed(!boxes->is_pressed());require(bool(get_meta("lab_boxes",false))==boxes->is_pressed(),"laboratory checkbox controls collision outlines");
         laboratory_action("reset");rebuild();require(lab_parameters["blueprint"]["parts"][0]["armor"].size()==1,"reset restores the source armor rather than the damaged trial copy");const String lab_input=folder+String("/source.blueprint.json");require(!FileAccess::file_exists(lab_input),"laboratory import test path is unused");lab_test_files.push_back(lab_input);{auto out=FileAccess::open(lab_input,FileAccess::WRITE);require(out.is_valid(),"import fixture file opens");out->store_string(u(immutable_editor.dump()));}laboratory_action("import_blueprint");path_selected(lab_input);file_dialog->hide();require(lab_parameters["blueprint"]==catalog->normalize_blueprint(immutable_editor)&&!lab_parameters.contains("lastReport"),"blueprint import loads a real file and discards stale trial results");laboratory_action("back");require(page=="assembly","laboratory returns to construction after a trial");
-    navigate("menu");press("Menu_diagnostics");auto* report_dialog=Object::cast_to<AcceptDialog>(named("RuntimeReportDialog"));require(report_dialog&&report_dialog->is_visible(),"main-menu feedback opens a visible report dialog rather than an invisible status message");
+    navigate("menu");press("Menu_start");press("Menu_diagnostics");auto* report_dialog=Object::cast_to<AcceptDialog>(named("RuntimeReportDialog"));require(report_dialog&&report_dialog->is_visible(),"main-menu feedback opens a visible report dialog rather than an invisible status message");
     auto* report_description=Object::cast_to<TextEdit>(named("ReportDescription"));auto* diagnostics_display=Object::cast_to<TextEdit>(named("ReportDiagnostics"));require(report_description&&report_description->is_editable()&&diagnostics_display&&!diagnostics_display->is_editable()&&diagnostics_display->get_text().contains("version"),"report dialog provides editable user description and real runtime diagnostics");
     report_description->set_text(u("Clicking the report entry now opens a report window."));report_description->emit_signal("text_changed");require(String(get_meta("report_description"))==report_description->get_text(),"feedback description is captured from actual text-edit signals");
     const String feedback_export=folder+String("/feedback.report.json");lab_test_files.push_back(feedback_export);report_dialog->emit_signal("custom_action",String("export"));require(file_action=="save_diagnostics","feedback export button selects the diagnostics save route");path_selected(feedback_export);file_dialog->hide();auto exported_feedback=Json::parse(raw(read_text(feedback_export)));require(text(exported_feedback,"userDescription")==raw(report_description->get_text())&&exported_feedback.contains("version")&&exported_feedback.contains("engineTrackedMemoryBytes")&&exported_feedback["engineTrackedMemoryBytes"].is_number(),"exported feedback contains the user description and actual application diagnostics");require(String(get_meta("report_export_path"))==feedback_export,"feedback export records the successful destination");
@@ -468,7 +539,7 @@ Json MoonFlightApp::self_test_settings() {
         language=prev_lang;
         report["checks"].push_back("graphics_preset_celestial_fx_soi_controls_rebind_and_en_ru_locales");
     }
-    restore();require(preferences==original_preferences&&page==old_page&&language==old_language&&editor.get()==original_editor_identity&&sim.get()==original_sim_identity,"test restores the original model identities and application settings");
+    restore();require(lunar_palette::second_sun()==original_style&&preferences==original_preferences&&page==old_page&&language==old_language&&editor.get()==original_editor_identity&&sim.get()==original_sim_identity,"test restores the original model identities and application settings");
     require(FileAccess::file_exists("user://settings.json")==had_settings_file,"test restores the original settings file presence");
     if(had_settings_file)require(read_bytes("user://settings.json")==original_settings_file,"test restores the exact original settings file bytes");
     require(!FileAccess::file_exists(created_save)&&!DirAccess::dir_exists_absolute(folder),"test removes only its own temporary save and empty folder");

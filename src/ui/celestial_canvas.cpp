@@ -1,4 +1,7 @@
 #include "godot/app.hpp"
+#include "core/celestial_shape.hpp"
+#include "satellite_materials.hpp"
+#include "planet_materials.hpp"
 #include "core/celestial_system.hpp"
 #include "core/celestial.hpp"
 #include "celestial_map_model.hpp"
@@ -6,10 +9,11 @@
 #include "compact_numbers.hpp"
 #include "planetary_ring_model.hpp"
 #include "planetary_ring_shader.hpp"
-#include "planetary_ring_palette.hpp"
+#include "saturn_profile.hpp"
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
 #include "flight_hud_shared.hpp"
+#include "flight_pan_input.hpp"
 #include <godot_cpp/classes/h_box_container.hpp>
 #include <godot_cpp/classes/option_button.hpp>
 #include <godot_cpp/classes/text_server.hpp>
@@ -40,7 +44,7 @@ double body_visual_cull_radius(const CelestialBody& d,double radius){
         const double ratio=d.id=="saturn"?(kSaturnARingOuterKm/std::max(1.0,d.radius_km)):2.35;
         return std::max(radius*1.15,radius*ratio/0.940*1.08);
     }
-    return radius*1.15;
+    return radius*std::max(1.15,1.02*celestial_shape_extent(d.id));
 }
 // Expand the focused hierarchy first, then include any catalog body that is
 // actually inside the current camera. This keeps the overview cheap while
@@ -164,15 +168,40 @@ bool MoonFlightApp::celestial_map_action(const std::string& command){
     if(!celestial_known(id))return true;map_view=true;map_focus="body:"+id;camera={};span_km=celestial_map_span(id);set_meta("selected_celestial_body",text_ui(id));flight_zoom_motion.cancel();sync_scene();rebuild();return true;
 }
 bool MoonFlightApp::celestial_map_click(MoonFlightCanvas* view,Vector2 pointer,bool focus){
-    if(!map_view||!sim||!sim->player())return false;const auto camera_view=projection(this,view);double best=INFINITY;std::string hit;
-    for(const auto& id:visible_hierarchy(this,view)){const auto& d=require_celestial_body(id);const auto at=camera_view.project(position(id,sim->time));const bool focused=id==selected(this)||id==map_frame_body();const double radius=celestial_map::planet_draw_radius(d.radius_km*camera_view.scale(),camera_view.width,camera_view.height,focused),distance=(Vec2d{pointer.x,pointer.y}-at).length();
-        const double edge=std::max(0.,distance-radius);if(edge<=10.&&(edge<best||hit.empty())){best=edge;hit=id;}}
+    if(!map_view||!sim||!sim->player())return false;const auto camera_view=projection(this,view);double best=INFINITY,nearest=INFINITY;std::string hit;
+    auto candidates=visible_hierarchy(this,view);
+    // The Sun is rendered separately from the catalog's selectable planets.
+    const auto root=celestial_root_id();
+    if(std::find(candidates.begin(),candidates.end(),root)==candidates.end())candidates.push_back(root);
+    for(const auto& id:candidates){const auto& d=require_celestial_body(id);const auto at=camera_view.project(position(id,sim->time));const bool focused=id==selected(this)||id==map_frame_body();const double radius=celestial_map::planet_draw_radius(d.radius_km*camera_view.scale(),camera_view.width,camera_view.height,focused),distance=(Vec2d{pointer.x,pointer.y}-at).length();
+        const double angle=std::atan2(at.y-pointer.y,pointer.x-at.x);
+        const double boundary=irregular_celestial_shape(id)?radius*celestial_shape_radius(id,angle-celestial_spin_angle(id,sim->time)):radius;
+        const double edge=std::max(0.,distance-boundary);if(edge<=10.&&(edge<best||(edge==best&&distance<nearest))){best=edge;nearest=distance;hit=id;}}
     if(hit.empty()){set_meta("selected_celestial_body",String());view->queue_redraw();return false;}
     set_meta("selected_celestial_body",text_ui(hit));set_meta("celestial_selected_revision",int64_t(celestial_catalog_revision()));
     // A celestial hit consumes the same gesture. Do not let an earlier blank
     // orbit-site probe create a maneuver or collapse the selection on release.
     set_meta("navigation_has_pending",false);set_meta("navigation_dragging",false);
-    if(focus)celestial_map_action("celestial:focus:"+hit);else view->queue_redraw();return true;
+    if(focus){
+        // A double click changes the moving origin only. Fitting a system to
+        // the viewport is reserved for the toolbar and its drop-down.
+        cancel_flight_pan(*this);
+        flight_zoom_motion.cancel();
+        dragging=false;
+        set_meta("navigation_drag_moved",false);
+        map_focus="body:"+hit;
+        camera={};
+        sync_scene();
+        if(screen){
+            auto* picker=Object::cast_to<OptionButton>(screen->find_child("CelestialFocusPicker",true,false));
+            if(picker)for(int i=0;i<picker->get_item_count();++i){
+                if(raw(String(picker->get_item_metadata(i)))==hit){picker->select(i);break;}
+            }
+        }
+        show_message(tr_text("视角跟随 · ")+tr_text(require_celestial_body(hit).name));
+    }
+    view->queue_redraw();
+    return true;
 }
 namespace {
 Ref<Shader> shared_planet_shader;
@@ -181,13 +210,27 @@ Ref<Shader> shared_night_shader;
 Ref<Shader> shared_cloud_shader;
 Ref<Shader> shared_sun_shader;
 Ref<Shader> shared_sun_glow_shader;
-Ref<Shader> shared_sun_flare_shader;
 Ref<Shader> shared_ring_shader;
 Ref<Shader> shared_procedural_ring_shader;
 Ref<Shader> shared_shadow_cone_shader;
+static_assert(CELESTIAL_SHAPE_SAMPLES==256,"Update the profile sampler and wrap indices");
+std::map<std::string,Ref<ImageTexture>> shape_profiles;
+Ref<ImageTexture> profile_for(const std::string& id){
+    auto& tex=shape_profiles[id];
+    if(tex.is_null()){
+        const auto& samples=celestial_shape_samples(id);
+        auto field=Image::create_empty(int(samples.size()),1,false,Image::FORMAT_RF);
+        for(size_t i=0;i<samples.size();++i)field->set_pixel(int(i),0,Color(float(samples[i]),0,0));
+        tex=ImageTexture::create_from_image(field);
+    }
+    return tex;
+}
 Ref<Shader> planet_shader(){
     Ref<Shader>& shader=shared_planet_shader;
-    if(shader.is_null()){shader.instantiate();shader->set_code(R"MF(shader_type canvas_item;
+    if(shader.is_null()){shader.instantiate();std::string source=R"MF(shader_type canvas_item;
+uniform int material_kind=0;
+uniform float shape_extent=1.0;
+uniform sampler2D shape_profile : filter_nearest, repeat_disable;
 uniform float planet_spin=0.0;
 uniform float anim_time=0.0;
 uniform int dynamic_mode=0;
@@ -196,11 +239,9 @@ uniform vec2 uv_scale=vec2(1.0);
 uniform vec2 sun_direction=vec2(1.0,0.0);
 uniform vec4 base_tint=vec4(0.5,0.5,0.5,1.0);
 uniform float has_texture=0.0;
-uniform sampler2D surface_texture;
-uniform sampler2D night_texture;
-uniform sampler2D cloud_texture;
+uniform sampler2D night_texture : filter_linear_mipmap, repeat_disable;
+uniform sampler2D cloud_sheet : filter_linear_mipmap, repeat_disable;
 uniform float has_night=0.0;
-uniform float has_clouds=0.0;
 uniform float self_illuminated=0.0;
 uniform float procedural_detail=1.0;
 float hash21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -281,18 +322,26 @@ float occluded_fraction(vec3 surface_point,float depth){
     }
     return clamp(visibility,0.0,1.0);
 }
+)MF"+std::string(orbital_art::satellite_code())+orbital_art::weather_code()+R"MF(
+float profile_radius(vec2 p){
+    float sample_pos=fract(atan(p.y,p.x+0.00000001)/6.28318530718)*256.0;
+    int i=int(floor(sample_pos))%256;
+    return mix(texelFetch(shape_profile,ivec2(i,0),0).r,
+               texelFetch(shape_profile,ivec2((i+1)%256,0),0).r,fract(sample_pos));
+}
 void fragment(){
     vec2 uv=uv_offset+UV*uv_scale;
     vec2 q=uv*2.0-1.0;float r2=dot(q,q);if(r2>1.0)discard;
-    // Authored planet plates fill 10/11 (0.9090909) of the square quad, leaving a
-    // transparent margin. Project spherical normals and eclipse geometry onto
-    // that exact physical limb so surface curvature and shadow edges match 1:1.
-    vec2 q_surf=q/0.9090909;
+    vec2 physical=q*shape_extent/0.9090909;
+    vec2 local_p=rot2(vec2(physical.x,-physical.y),-planet_spin);
+    float boundary=shape_extent>1.0?profile_radius(local_p):1.0;
+    vec2 q_surf=physical/boundary;
     float r_surf=length(q_surf);
-    if(has_texture<0.5&&r_surf>1.0)discard;
+    float aa=max(fwidth(r_surf),0.000001);
+    if(r_surf>1.0)discard;
     float r2_surf=min(r_surf*r_surf,1.0);
     float z=sqrt(max(0.0,1.0-r2_surf));
-    vec2 q_clamp=r_surf>1.0?q_surf/r_surf:q_surf;
+    vec2 q_clamp=q_surf;
     vec3 n=normalize(vec3(q_clamp.x,-q_clamp.y,z));
     vec2 o=uv-vec2(0.5);
     float r_disc=length(o);
@@ -319,7 +368,8 @@ void fragment(){
     }else if(dynamic_mode==3){
         // Saturn: silky differential zonal wind bands + subtle north polar hexagonal jet wave.
         float jet=sin(r_norm*16.0)*0.55+0.25*cos(r_norm*29.0);
-        float hex_mask=exp(-pow((r_norm-0.20)/0.085,2.0));
+        float hex_delta=(r_norm-0.20)/0.085;
+        float hex_mask=exp(-hex_delta*hex_delta);
         float ang0=atan(o.y,o.x);
         float hex_wave=0.016*cos(ang0*6.0-anim_time*0.055)*hex_mask;
         float band_shift=anim_time*0.004+0.014*sin(anim_time*0.018)*jet*smoothstep(0.04,0.16,r_norm)+hex_wave;
@@ -355,83 +405,50 @@ void fragment(){
         atmos_wisp=smoothstep(0.62,0.86,wisp)*0.08*limb_safe;
         atmos_tint=mix(base_tint.rgb,vec3(0.98,0.88,0.76),0.65);
     }
-    // CanvasItem polygons bind their authored image to the built-in TEXTURE
-    // sampler. Use it directly so profile textures survive every renderer.
-    vec4 tex=has_texture>0.5?texture(TEXTURE,u):base_tint;
+    vec2 surface_p=local_p/boundary;
+    vec3 albedo=base_tint.rgb;
+    if(material_kind>=11&&material_kind<=13){
+        albedo=dwarf_ice(material_kind,surface_p);
+    }else if(has_texture>0.5){
+        // Only the cloud decks move. Handle a noncircular limb in local
+        // coordinates before looking up the albedo or geology will slide.
+        vec2 st=shape_extent>1.0?vec2(0.5)+vec2(surface_p.x,-surface_p.y)/2.2:u;
+        vec3 observed=texture(TEXTURE,st).rgb;
+        albedo=grade_surface(material_kind,observed,surface_p);
+        bool rocky=(material_kind<=10&&material_kind!=7)||material_kind>=20;
+        if(rocky){
+            // Use gradients from the actual survey at this pixel footprint.
+            // This is subtle local contrast, not a synthetic crater grid.
+            float value=reflectance(observed);
+            vec2 slope=vec2(dFdx(value),dFdy(value));
+            float relief=clamp(dot(slope,sun_direction),-0.125,0.125);
+            float px=max(length(dFdx(surface_p)),length(dFdy(surface_p)));
+            float detail=(1.0-smoothstep(0.002,0.013,px))*(1.0-smoothstep(0.91,1.0,r_surf));
+            albedo+=relief*(0.25+0.50*detail)*procedural_detail;
+        }
+    }
     // This is a 2-D system view.  Project the physical Sun-to-body vector on
     // the screen; inventing a camera-depth component here creates a false
     // circular terminator.  The sphere normal still supplies the curved
     // silhouette and surface falloff.
     vec2 sun2=normalize(sun_direction);
     float ndot=dot(n,normalize(vec3(sun2.x,-sun2.y,0.0)));
-    float light=smoothstep(-0.025,0.10,ndot);
-    float reflected=self_illuminated>0.5?1.0:(0.006+0.994*light);
-    float micro=fbm3(u*32.0)-0.5;
-    vec3 color=tex.rgb*reflected*(0.985+0.03*procedural_detail*micro);
+    float light=smoothstep(-0.028,0.115,ndot);
+    float fill=material_kind==19?0.006:(shape_extent>1.0?0.156:0.053);
+    float daylight=(0.50+0.56*sqrt(max(ndot,0.0)))*(0.90+0.10*z);
+    float reflected=self_illuminated>0.5?1.0:mix(fill,daylight,light);
+    vec3 color=clamp(albedo,vec3(0.0),vec3(1.0))*reflected;
     if(atmos_wisp>0.001){
         color=mix(color,atmos_tint*(0.05+0.95*light),atmos_wisp*(0.15+0.85*light));
     }
-    float cloud_cover=0.0;
-    vec3 earth_cloud_rgb=vec3(0.95,0.97,1.0);
-    float earth_cloud_alpha=0.0;
-    if(has_clouds>0.5){
-        if(dynamic_mode==1){
-            // Rigid cloud drift plus bounded weather waves. Differential
-            // time*radius rotation winds the texture into ever finer spirals.
-            float weather_wave=0.020*sin(anim_time*0.013)*sin(r_norm*5.2-1.05);
-            float drift1=planet_spin+anim_time*0.0045+weather_wave;
-            vec2 o_c1=rot2(o,drift1);
-            vec2 weather_phase=vec2(sin(anim_time*0.024),cos(anim_time*0.017)-1.0);
-            float e1=fbm3(o_c1*12.0+weather_phase*0.85)-0.5;
-            float e2=fbm3(o_c1*20.0+vec2(sin(anim_time*0.032),cos(anim_time*0.022)-1.0)*0.65)-0.5;
-            vec2 swirl=vec2(e1,e2)*0.009*limb_safe;
-            vec2 u_c1=o_c1+swirl+vec2(0.5);
-            vec4 c1=texture(cloud_texture,u_c1);
-            // High-altitude faster wispy cirrus layer gliding smoothly above the main deck.
-            float drift2=planet_spin+anim_time*0.0065+0.85+0.014*sin(anim_time*0.019)*sin(r_norm*4.0);
-            vec2 o_c2=rot2(o,drift2);
-            vec2 u_c2=o_c2-swirl*0.55+vec2(0.5);
-            vec4 c2=texture(cloud_texture,u_c2);
-            float cirrus_mod=smoothstep(0.38,0.74,fbm3(o_c2*15.0+vec2(sin(anim_time*0.035),cos(anim_time*0.022)-1.0)*0.8));
-            float cov1=c1.a*smoothstep(0.05,0.42,dot(c1.rgb,vec3(0.3,0.59,0.11)));
-            float cov2=c2.a*cirrus_mod*0.46;
-            cloud_cover=clamp(cov1+cov2*(1.0-cov1*0.65),0.0,1.0);
-            // Sun-offset cloud shadow cast onto oceans & continents underneath:
-            // look sunward from the ground sample to see if an elevated cloud blocks sunlight.
-            vec2 shadow_off=vec2(sun2.x,sun2.y)*0.0044*(0.45+0.55*(1.0-z))*limb_safe;
-            vec2 o_sh=rot2(o+shadow_off,drift1);
-            vec4 csh=texture(cloud_texture,o_sh+swirl+vec2(0.5));
-            float sh_cov=clamp(csh.a*0.95,0.0,1.0);
-            color*=1.0-0.36*sh_cov*light;
-            // Warm twilight sunset/sunrise rim on clouds crossing the terminator.
-            float twilight=exp(-pow((ndot-0.015)/0.075,2.0));
-            vec3 lit_cloud=mix(c1.rgb,vec3(0.97,0.985,1.0),0.32+0.35*cov2);
-            vec3 shaded_cloud=lit_cloud*(0.022+0.978*light);
-            shaded_cloud+=vec3(1.0,0.52,0.24)*twilight*0.30*cloud_cover;
-            earth_cloud_rgb=shaded_cloud;
-            earth_cloud_alpha=cloud_cover*(0.24+0.76*light);
-        }else{
-            vec4 clouds=texture(cloud_texture,u);
-            cloud_cover=clouds.a;
-            earth_cloud_rgb=clouds.rgb*(0.03+0.97*light);
-            earth_cloud_alpha=clouds.a*(0.32+0.68*light);
+    if(material_kind==19 && has_texture>0.5){
+        float cover=orbital_clouds(local_p,dynamic_mode==1?anim_time:0.0);
+        if(has_night>0.5 && ndot<0.08){
+            float city=texture(night_texture,u_base).r;
+            float glow=(city*3.5+0.7*pow(city,0.72))*smoothstep(0.006,0.018,city);
+            color+=vec3(1.0,0.47,0.11)*glow*(1.0-light)*(1.0-0.52*cover);
         }
-    }
-    if(has_night>0.5){
-        vec3 night_rgb=max(texture(night_texture,u_base).rgb,vec3(0.0));
-        float night_luma=dot(night_rgb,vec3(0.299,0.587,0.114));
-        float night_mask=1.0-smoothstep(-0.02,0.08,ndot);
-        // The 2048px plate contains 40,510 pixels at just 1/255. The old
-        // exponent .32 lifted each to ~.34 before its direct RGB term. A soft
-        // half-code floor keeps dim settlements, without amplifying that tail.
-        float city_gate=smoothstep(0.5/255.0,3.0/255.0,night_luma);
-        float signal=pow(max(night_luma-0.5/255.0,0.0),0.72)*city_gate;
-        // Thick drifting clouds gently veil city lights underneath for realism.
-        float city_atten=1.0-0.52*cloud_cover;
-        color+=(night_rgb*vec3(1.0,0.42,0.08)*city_gate*night_mask*4.5+vec3(1.0,0.42,0.08)*signal*night_mask*0.85)*city_atten;
-    }
-    if(has_clouds>0.5){
-        color=mix(color,earth_cloud_rgb,earth_cloud_alpha);
+        color=mix(color,vec3(0.935,0.961,1.0)*daylight,cover*light);
     }
     // A planet or moon inside another body's umbra keeps its texture but loses
     // direct sunlight.  Resolving this per fragment is what makes a partial phase
@@ -439,24 +456,21 @@ void fragment(){
     // once; the sample carries its own surface depth, so the umbra edges bow the
     // way a real cylinder/sphere intersection does.
     if(occluder_count>0.5){
-        vec3 surface_point=vec3(body_center_km+q_clamp*body_radius_km,z*body_radius_km);
+        vec3 surface_point=vec3(body_center_km+physical*body_radius_km,z*body_radius_km);
         float visibility=occluded_fraction(surface_point,body_radius_km*(1.0-z));
         // Direct starlight dies inside the shadow; the body's own faint glow does
         // not, which is what a body seen inside another's shadow actually looks
         // like.  No special case forces it fully lit.
         color*=(0.045+0.955*visibility);
     }
-    // Keep the authored surface visible to the physical limb.  The old
-    // 1.0->0.82 fade erased the outer ~10% of the disc, which made the
-    // atmospheric layer appear detached even when its radius was correct.
-    float surface_alpha=has_texture>0.5?(tex.a*smoothstep(1.0,0.985,r2)):smoothstep(1.0,0.992,r_surf);
+    float surface_alpha=1.0-smoothstep(1.0-aa,1.0,r_surf);
     // The atmosphere is a dedicated transparent layer submitted after every
     // planet layer.  Keeping it out of this opaque pass means the halo can
     // cover the whole sphere and still be ordered above clouds and night
     // lights instead of being baked into the surface colour.
     COLOR=vec4(color,surface_alpha);
 }
-)MF");}return shader;
+)MF";shader->set_code(String::utf8(source.c_str()));}return shader;
 }
 Ref<Shader> atmosphere_shader(){
     Ref<Shader>& shader=shared_atmosphere_shader;
@@ -561,15 +575,18 @@ void fragment(){
     float r2_surf=min(r*r,1.0);
     float z=sqrt(max(0.0,1.0-r2_surf));
     vec2 o=uv-vec2(0.5);
-    float limb_safe=smoothstep(0.04,0.18,r)*smoothstep(0.995,0.84,r);
+    float limb_safe=smoothstep(0.04,0.18,r)*(1.0-smoothstep(0.84,0.995,r));
     // Differential solar rotation: equator rotates faster than poles.
-    float diff_spin=sun_spin+anim_time*0.0075*(0.55+0.65*r2_surf);
+    float diff_spin=sun_spin+anim_time*0.0075+0.022*sin(anim_time*0.021)*r2_surf;
     vec2 o_rot=srot(o,diff_spin);
     // Calm, massive plasma convection advection over the solar photosphere.
     float w1=sfbm(o_rot*13.0+vec2(anim_time*0.062,-anim_time*0.044))-0.5;
     float w2=sfbm(o_rot*21.0-vec2(anim_time*0.078,anim_time*0.056))-0.5;
     vec2 u=o_rot+vec2(w1,w2)*0.015*limb_safe+vec2(0.5);
-    vec4 tex=texture(TEXTURE,u);
+    if(r>1.0)discard;
+    float grain=sfbm(u*182.0+vec2(w1,w2)*3.6);
+    vec3 disk=texture(TEXTURE,vec2(0.5)+o_rot+vec2(w1,w2)*0.0022*limb_safe).rgb;
+    vec3 solar=disk*vec3(0.97,0.968,1.04)*(0.943+0.135*grain);
     // Dual counter-evolving convection granulation cells + magnetic active faculae.
     float cell_a=sfbm(o_rot*28.0+vec2(anim_time*0.105,anim_time*0.075));
     float cell_b=sfbm(o_rot*44.0-vec2(anim_time*0.135,-anim_time*0.092));
@@ -579,7 +596,7 @@ void fragment(){
     // Fiery chromospheric turbulence along the solar limb.
     float ang=atan(o_rot.y,o_rot.x);
     float chromo=sfbm(vec2(ang*7.0+anim_time*0.095,r*12.0-anim_time*0.145));
-    vec3 col=tex.rgb*(1.04+0.58*limb);
+    vec3 col=solar*(1.04+0.58*limb);
     col+=vec3(1.0,0.38,0.08)*(0.22+0.18*chromo)*pow(1.0-limb,1.5);
     col=mix(col,vec3(1.0,0.95,0.80),(0.08*detail*(gran-0.35)+0.16*faculae)*clamp(limb+0.25,0.0,1.0));
     col*=emission*(0.90+0.20*gran*clamp(detail,0.6,1.6));
@@ -589,7 +606,10 @@ void fragment(){
     col=col/(1.0+col*(0.45+0.20*close_up));
     float contrast=1.0+0.24*close_up;
     col=clamp((col-0.5)*contrast+0.5,0.0,1.0);
-    float alpha=tex.a*smoothstep(1.0,0.985,r2);
+    // Gentle scattering in the last few percent of the photosphere only.
+    float scatter=smoothstep(0.83,1.0,r)*(1.0-0.60*close_up);
+    col=mix(col,vec3(1.0,0.74,0.39),scatter*0.62);
+    float alpha=1.0-smoothstep(1.0-max(0.000001,fwidth(r)),1.0,r);
     COLOR=vec4(col,alpha);
 }
 )MF");}return shader;
@@ -598,7 +618,6 @@ Ref<Shader> sun_glow_shader(){
     Ref<Shader>& shader=shared_sun_glow_shader;
     if(shader.is_null()){shader.instantiate();shader->set_code(R"MF(shader_type canvas_item;
 render_mode blend_add, unshaded;
-uniform vec3 tint=vec3(1.0,0.62,0.28);
 uniform float intensity=1.0;
 uniform float core_ratio=0.02;
 uniform float close_up=0.0;
@@ -611,59 +630,50 @@ float gnoise(vec2 p){
     return mix(mix(ghash(i),ghash(i+vec2(1.0,0.0)),f.x),mix(ghash(i+vec2(0.0,1.0)),ghash(i+vec2(1.0,1.0)),f.x),f.y);
 }
 void fragment(){
-    vec2 uv=uv_offset+UV*uv_scale;
-    vec2 q=uv*2.0-1.0;float r=length(q);if(r>1.0)discard;
-    float cr=max(core_ratio,0.008);
-    float core=exp(-pow(r/cr,2.0)*1.25);
-    float corona=pow(max(1.0-r,0.0),2.35)*0.55;
-    float ang=atan(q.y,q.x);
-    // Radially outward-flowing solar wind streamers + gently counter-rotating corona rays.
-    vec2 dir=q/max(r,1e-4);
-    float wind=0.65*gnoise(dir*4.2+vec2(r*5.5-anim_time*0.16,anim_time*0.07))+0.35*gnoise(dir*8.5-vec2(r*9.0-anim_time*0.24,-anim_time*0.09));
-    float rays=0.52+0.26*pow(abs(sin(ang*6.0+0.8+anim_time*0.022)),9.0)+0.20*pow(abs(sin(ang*11.0-1.3-anim_time*0.016)),16.0);
-    rays*=0.82+0.36*wind;
-    // Dynamic chromospheric prominence collar right outside the solar limb (especially visible close-up).
-    float collar=exp(-pow((r-cr*1.04)/max(cr*0.14,0.012),2.0))*(0.55+0.45*gnoise(dir*12.0+vec2(anim_time*0.14,-anim_time*0.10)));
-    float pulse=0.97+0.03*sin(anim_time*0.28);
-    float streak=exp(-abs(q.y)*64.0)*exp(-abs(q.x)*4.0)*0.35*pulse;
-    float fade=1.0-0.80*close_up;
-    float glow=(core*1.5+corona*rays+streak)*intensity*fade*pulse;
-    vec3 col=tint*glow+vec3(1.0,0.88,0.68)*core*0.55*fade+vec3(1.0,0.36,0.10)*collar*(0.28+0.42*close_up);
-    COLOR=vec4(col,1.0);
-}
-)MF");}return shader;
-}
-Ref<Shader> sun_flare_shader(){
-    Ref<Shader>& shader=shared_sun_flare_shader;
-    if(shader.is_null()){shader.instantiate();shader->set_code(R"MF(shader_type canvas_item;
-render_mode blend_add, unshaded;
-uniform vec2 sun_uv=vec2(0.5,0.5);
-uniform float aspect=1.777;
-uniform float intensity=1.0;
-uniform float close_up=0.0;
-uniform float anim_time=0.0;
-uniform vec3 tint=vec3(1.0,0.62,0.28);
-void fragment(){
-    vec2 p=(UV-0.5)*vec2(aspect,1.0);
-    vec2 s=(sun_uv-0.5)*vec2(aspect,1.0);
-    vec2 v=p-s;float d=length(v);
-    float shimmer=0.975+0.025*sin(anim_time*0.34);
-    float halo=exp(-d*5.0)*0.10*shimmer;
-    float streak=exp(-abs(v.y)*110.0)*exp(-abs(v.x)*7.0)*0.22*shimmer;
-    float ang=atan(v.y,v.x);
-    float rays=pow(abs(sin(ang*8.0+0.6+anim_time*0.012)),18.0)*exp(-d*4.0)*0.10*(0.96+0.04*sin(anim_time*0.45+ang*2.0));
-    float ghost_fade=1.0-0.90*close_up;
-    vec3 ghosts=vec3(0.0);
-    for(int i=1;i<=3;i++){
-        float t=float(i)*0.24;vec2 g=mix(s,vec2(0.0),t);float gd=length(p-g);
-        float rad=0.013+0.006*float(i);float gv=exp(-pow(gd/rad,2.0))*0.055;
-        vec3 gc=i==1?vec3(0.42,0.72,1.0):i==2?vec3(0.82,0.52,1.0):vec3(0.45,1.0,0.68);
-        ghosts+=gc*gv;
+    vec2 q=(uv_offset+UV*uv_scale)*2.0-1.0;
+    float r=length(q);
+    // The opaque photosphere is drawn next. Keep even the anti-aliased
+    // glare at the limb, with no additive light across the face of the Sun.
+    float cr=max(core_ratio,0.0001);
+    // Underlap the photosphere by two pixels. Its one-pixel alpha falloff
+    // then reveals the corona rather than a black crack at wide zoom.
+    float overlap=min(0.65*cr,2.0*max(fwidth(r),0.000001));
+    if(r>=1.0 || r<cr-overlap)discard;
+    // Heights use solar radii near the limb and screen units in the outer halo.
+    // Keep a few pixels for the glow of an unresolved disc.
+    float gap=max(0.0,r-cr);
+    float h=gap/max(cr,0.039);
+    // Limit the bend of unresolved streamers at solar-system zoom.
+    float bend=min(h,4.0);
+    vec2 dir=q/max(r,0.00001);
+    float t=anim_time*0.055;
+    float taper=1.0-smoothstep(0.56,1.0,r);
+    float active=gnoise(dir*3.8+vec2(0.6*sin(t),1.7)-0.09*bend);
+    vec2 n=dir+vec2(-dir.y,dir.x)*((active-0.5)*0.24*bend);
+    float plume=gnoise(n*11.5+vec2(8.7-bend*1.3,0.6*cos(t*0.8)));
+    float corona=0.6*active+0.4*plume;
+    // Resolve fine wisps only close to the limb. Direction-space samples
+    // wrap continuously around the disc, including the negative X axis.
+    float fine=0.5;
+    if(h<0.62){
+        float f=gnoise(n*39.0+vec2(0.25*t-h*5.0,0.36*t));
+        float strand=gnoise(n*92.0-vec2(h*9.0,0.29*t));
+        fine=mix(0.5,0.65*f+0.35*strand,smoothstep(0.04,0.16,r)*(1.0-smoothstep(0.27,0.62,h)));
     }
-    float fade=(1.0-0.78*close_up)*intensity;
-    vec3 col=(tint*(halo+streak+rays)+ghosts*ghost_fade)*fade;
-    if(dot(col,col)<0.00001)discard;
-    COLOR=vec4(col,1.0);
+    float edge=exp(-h*(26.0-19.0*fine));
+    float veil=exp(-h*(7.8-4.8*corona));
+    vec3 honey=vec3(1.0,0.57,0.21);
+    vec3 gold=vec3(1.0,0.79,0.47);
+    // Detail in the inner corona gives way to soft, broad streamers.
+    float knot=smoothstep(0.38,0.86,plume)*smoothstep(0.28,0.68,active);
+    float vapor=exp(-h*(8.0-4.8*fine))*(0.24+0.49*knot);
+    float outer=exp(-gap*(6.8-4.0*active));
+    vec3 color=(gold*(0.51*edge+0.23*veil)+vec3(1.0,0.36,0.085)*vapor)*mix(1.0,0.55,close_up);
+    color+=honey*(0.23+0.12*active)*exp(-gap*10.0)*intensity;
+    color+=vec3(1.0,0.72,0.50)*outer*(0.077+0.095*corona*corona)*intensity;
+    // Sub-code-value screen dither for the faintest gradients.
+    float noise=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(0.06711056,0.00583715))))-0.5;
+    COLOR=vec4(max(vec3(0.0),color*taper+noise/255.0),1.0);
 }
 )MF");}return shader;
 }
@@ -757,7 +767,6 @@ std::map<std::string,Ref<ShaderMaterial>> night_materials;
 std::map<std::string,Ref<ShaderMaterial>> cloud_materials;
 std::map<size_t,Ref<ShaderMaterial>> sun_surface_materials;
 std::map<size_t,Ref<ShaderMaterial>> sun_glow_materials;
-std::map<size_t,Ref<ShaderMaterial>> sun_flare_materials;
 std::map<size_t,Ref<ShaderMaterial>> ring_materials;
 std::map<size_t,Ref<ShaderMaterial>> shadow_cone_materials;
 Ref<Shader> cloud_planet_shader(){
@@ -791,7 +800,7 @@ void fragment(){
 }
 )MF");}return shader;
 }
-void celestial_planet_cleanup_internal(){planet_materials.clear();atmosphere_materials.clear();night_materials.clear();cloud_materials.clear();sun_surface_materials.clear();sun_glow_materials.clear();sun_flare_materials.clear();ring_materials.clear();shadow_cone_materials.clear();shared_planet_shader=Ref<Shader>();shared_atmosphere_shader=Ref<Shader>();shared_night_shader=Ref<Shader>();shared_cloud_shader=Ref<Shader>();shared_sun_shader=Ref<Shader>();shared_sun_glow_shader=Ref<Shader>();shared_sun_flare_shader=Ref<Shader>();shared_ring_shader=Ref<Shader>();shared_shadow_cone_shader=Ref<Shader>();}
+void celestial_planet_cleanup_internal(){shape_profiles.clear();planet_materials.clear();atmosphere_materials.clear();night_materials.clear();cloud_materials.clear();sun_surface_materials.clear();sun_glow_materials.clear();ring_materials.clear();shadow_cone_materials.clear();shared_planet_shader=Ref<Shader>();shared_atmosphere_shader=Ref<Shader>();shared_night_shader=Ref<Shader>();shared_cloud_shader=Ref<Shader>();shared_sun_shader=Ref<Shader>();shared_sun_glow_shader=Ref<Shader>();shared_ring_shader=Ref<Shader>();shared_shadow_cone_shader=Ref<Shader>();}
 constexpr double kAuthoredLimbRatio=10.0/11.0; // 0.9090909: measured opaque disc radius in every authored planet/star plate.
 struct ClippedQuad{
     bool visible=false;
@@ -962,7 +971,7 @@ SunRender sun_render(MoonFlightApp* app,const celestial_map::Projection& camera)
     // double precision, so zooming into the Sun's limb never shrinks, detaches,
     // or culls the star.
     sun.core=std::max(1.5,physical);
-    sun.extent=std::max(300.0,sun.core*4.5);
+    sun.extent=130.0+sun.core*4.9;
     const double sun_quad=sun.core/kAuthoredLimbRatio;
     sun.visible=camera.visible(screen,std::max(sun.extent,sun_quad),32.0);
     sun.close=std::clamp((sun.core-110.0)/540.0,0.0,1.0);
@@ -977,7 +986,6 @@ float effective_celestial_anim_time(MoonFlightApp* app){
 void draw_sun(MoonFlightApp* app,MoonFlightCanvas* view,const SunRender& sun){
     auto* rs=RenderingServer::get_singleton();
     const auto view_size=view->get_size();
-    const auto texture=app->planet_texture("sun",sun.core);
     const auto quality=text(app->preferences,"textureQuality","auto");
     const float detail=quality=="5x"?1.45f:quality=="high"?1.15f:0.85f;
     const auto root=celestial_root_id();
@@ -1006,11 +1014,6 @@ void draw_sun(MoonFlightApp* app,MoonFlightCanvas* view,const SunRender& sun){
     if(!surface_clip.visible)return;
     const size_t surface_index=view->celestial_planet_item_cursor;
     auto surface=next_celestial_item(view);
-    if(!texture.is_valid()||!texture->get_rid().is_valid()){
-        rs->canvas_item_set_visible(surface,false);
-        view->draw_circle(sun.screen,float(std::min(sun.core,std::max(double(view_size.x),double(view_size.y))*16.0)),Color(1.0,0.78,0.38));
-        return;
-    }
     Ref<ShaderMaterial> surface_material;auto surface_found=sun_surface_materials.find(surface_index);
     if(surface_found==sun_surface_materials.end()){surface_material.instantiate();surface_material->set_shader(sun_shader());sun_surface_materials.emplace(surface_index,surface_material);}else surface_material=surface_found->second;
     surface_material->set_shader_parameter("sun_spin",float(celestial_spin_angle(root,app->sim->time)));
@@ -1024,24 +1027,9 @@ void draw_sun(MoonFlightApp* app,MoonFlightCanvas* view,const SunRender& sun){
     rs->canvas_item_set_transform(surface,Transform2D(0.0f,Vector2()));
     rs->canvas_item_set_z_index(surface,0);
     rs->canvas_item_set_draw_index(surface,20);
-    rs->canvas_item_add_texture_rect(surface,surface_clip.screen_rect,texture->get_rid(),false,Color(1,1,1,1));
-}
-void draw_sun_flare(MoonFlightApp* app,MoonFlightCanvas* view,const SunRender& sun,const celestial_map::Projection& camera){
-    if(!sun.visible)return;const double intensity=1.0-0.82*sun.close;if(intensity<=0.015)return;
-    const size_t index=view->celestial_planet_item_cursor;auto item=next_celestial_item(view);
-    Ref<ShaderMaterial> material;auto found=sun_flare_materials.find(index);
-    if(found==sun_flare_materials.end()){material.instantiate();material->set_shader(sun_flare_shader());sun_flare_materials.emplace(index,material);}else material=found->second;
-    material->set_shader_parameter("sun_uv",Vector2(float(sun.screen.x/std::max(1.0,camera.width)),float(sun.screen.y/std::max(1.0,camera.height))));
-    material->set_shader_parameter("aspect",float(camera.width/std::max(1.0,camera.height)));
-    material->set_shader_parameter("intensity",float(intensity));
-    material->set_shader_parameter("close_up",float(sun.close));
-    material->set_shader_parameter("anim_time",effective_celestial_anim_time(app));
-    auto* rs=RenderingServer::get_singleton();
-    rs->canvas_item_set_material(item,material->get_rid());
-    rs->canvas_item_set_transform(item,Transform2D(0.0f,Vector2()));
-    rs->canvas_item_set_z_index(item,0);
-    rs->canvas_item_set_draw_index(item,40);
-    rs->canvas_item_add_rect(item,Rect2(Vector2(),Vector2(float(camera.width),float(camera.height))),Color(1,1,1,1));
+    const auto disk=app->planet_texture("sun",sun.core);
+    if(disk.is_valid())rs->canvas_item_add_texture_rect(surface,surface_clip.screen_rect,disk->get_rid(),false,Color(1,1,1,1));
+    else rs->canvas_item_add_rect(surface,surface_clip.screen_rect,Color(1,1,1,1));
 }
 void draw_sun_label(MoonFlightApp* app,MoonFlightCanvas* view,const SunRender& sun){
     if(!sun.visible||sun.core>70.)return;
@@ -1053,9 +1041,10 @@ void draw_sun_label(MoonFlightApp* app,MoonFlightCanvas* view,const SunRender& s
 Ref<ImageTexture> saturn_radial_palette;
 Ref<ImageTexture> saturn_palette_texture(){
     if(saturn_radial_palette.is_null()){
-        PackedByteArray rgba;rgba.resize(planetary_rings::SATURN_RADIAL_RGBA.size());
-        std::copy(planetary_rings::SATURN_RADIAL_RGBA.begin(),planetary_rings::SATURN_RADIAL_RGBA.end(),rgba.ptrw());
-        auto image=Image::create_from_data(4096,1,false,Image::FORMAT_RGBA8,rgba);image->generate_mipmaps();
+        const auto profile=planetary_rings::saturn_profile();
+        PackedByteArray rgba;rgba.resize(profile.size());
+        std::copy(profile.begin(),profile.end(),rgba.ptrw());
+        auto image=Image::create_from_data(planetary_rings::atlas_width,planetary_rings::atlas_height,false,Image::FORMAT_RGBA8,rgba);
         saturn_radial_palette=ImageTexture::create_from_image(image);
     }
     return saturn_radial_palette;
@@ -1069,15 +1058,22 @@ void draw_procedural_ring(MoonFlightApp* app,MoonFlightCanvas* view,const std::s
     Ref<ShaderMaterial> material;auto found=ring_materials.find(index);
     if(found==ring_materials.end()){material.instantiate();ring_materials.emplace(index,material);}else material=found->second;
     material->set_shader(procedural_ring_shader());
-    PackedColorArray data,colors,gap_data;data.resize(16);colors.resize(16);gap_data.resize(8);
-    const auto& bands=planetary_rings::bands(id);const auto& gaps=planetary_rings::gaps(id);
-    for(size_t i=0;i<bands.size();++i){const auto& band=bands[i];data.set(int(i),Color(float(band.inner),float(band.outer),float(band.optical_depth),float(band.eccentricity)));colors.set(int(i),Color(float(band.color[0]),float(band.color[1]),float(band.color[2]),float(band.width_variation)));}
-    for(size_t i=0;i<gaps.size();++i)gap_data.set(int(i),Color(float(gaps[i].inner),float(gaps[i].outer),0,0));
+    PackedColorArray data,colors;data.resize(16);colors.resize(16);
+    const bool saturn=id=="saturn";
+    int count=0;
+    for(const auto& band:planetary_rings::bands(id)){
+        // The sampled main profile already includes its gaps and ringlets.
+        if(saturn && band.inner>=planetary_rings::SATURN_FIRST_KM && band.outer<=planetary_rings::main_end)continue;
+        data.set(count,Color(float(band.inner),float(band.outer),float(band.optical_depth),0));
+        colors.set(count,Color(float(band.color[0]),float(band.color[1]),float(band.color[2]),0));
+        ++count;
+    }
     material->set_shader_parameter("outer_km",float(outer));
-    material->set_shader_parameter("band_count",int(bands.size()));material->set_shader_parameter("bands",data);material->set_shader_parameter("band_colors",colors);
-    material->set_shader_parameter("gap_count",int(gaps.size()));material->set_shader_parameter("gaps",gap_data);
-    material->set_shader_parameter("icy",id=="saturn");
-    if(id=="saturn")material->set_shader_parameter("radial_palette",saturn_palette_texture());
+    material->set_shader_parameter("band_count",count);
+    material->set_shader_parameter("bands",data);
+    material->set_shader_parameter("band_colors",colors);
+    material->set_shader_parameter("icy",saturn);
+    if(saturn)material->set_shader_parameter("radial_palette",saturn_palette_texture());
     material->set_shader_parameter("uv_offset",clipped.uv_offset);material->set_shader_parameter("uv_scale",clipped.uv_scale);
     material->set_shader_parameter("shadow_dir",Vector2(float(shadow_direction.x),float(shadow_direction.y)));
     material->set_shader_parameter("shadow_width",float(shadow_width/std::max(1e-9,extent)));
@@ -1122,9 +1118,10 @@ void draw_ring(MoonFlightApp* app,MoonFlightCanvas* view,const std::string& id,V
     rs->canvas_item_set_draw_index(item,20);
     rs->canvas_item_add_texture_rect(item,clipped.screen_rect,texture->get_rid(),false,Color(1,1,1,1));
 }
-void draw_program_planet(MoonFlightApp* app,MoonFlightCanvas* view,const std::string& id,Vec2d center,double radius,double spin,const Ref<Texture2D>& texture,const Ref<Texture2D>& night,const Ref<Texture2D>& clouds,Color base,const OccluderSet& occluders){
+void draw_program_planet(MoonFlightApp* app,MoonFlightCanvas* view,const std::string& id,Vec2d center,double radius,double spin,const Ref<Texture2D>& texture,const Ref<Texture2D>& night,Color base,const OccluderSet& occluders){
     const auto view_size=view->get_size();
-    const double quad_radius=radius/kAuthoredLimbRatio;
+    const double extent=celestial_shape_extent(id);
+    const double quad_radius=radius*extent/kAuthoredLimbRatio;
     const auto clipped=clip_quad_to_viewport(center,quad_radius,view_size.x,view_size.y);
     if(!clipped.visible)return;
     auto* rs=RenderingServer::get_singleton();size_t index=view->celestial_planet_item_cursor++;
@@ -1135,15 +1132,15 @@ void draw_program_planet(MoonFlightApp* app,MoonFlightCanvas* view,const std::st
     rs->canvas_item_set_z_index(item,0);
     rs->canvas_item_set_draw_index(item,20);
     const bool has_tex=texture.is_valid()&&texture->get_rid().is_valid();
-    if(!has_tex&&radius<6.0){
+    if(!has_tex&&radius<6.0&&!irregular_celestial_shape(id)){
         // Keep tiny sub-6px overview dots crisp, bright, and cheap.
         rs->canvas_item_set_visible(item,false);
         view->draw_circle(point(center),float(radius),base);
         return;
     }
     // Use the shared viewport-clipped ShaderMaterial for BOTH textured and
-    // procedural bodies so all 25 bodies get exact spherical day/night lighting,
-    // eclipse umbra, and infinite zoom without ever overflowing CanvasItem bounds.
+    // procedural bodies so all 25 bodies get body-local lighting,
+    // eclipse umbra, and bounded zoom without overflowing CanvasItem bounds.
     const auto star=body(celestial_root_id(),app->sim->time),body_now=body(id,app->sim->time);
     const Vec2d sun_vector{star.x-body_now.x,star.y-body_now.y};
     // Keep the illumination tied to the real Sun-to-body direction.  Planet
@@ -1155,6 +1152,9 @@ void draw_program_planet(MoonFlightApp* app,MoonFlightCanvas* view,const std::st
     if(material_it==planet_materials.end()){
         material.instantiate();
         material->set_shader(planet_shader());
+        material->set_shader_parameter("material_kind",orbital_art::kind(id));
+        material->set_shader_parameter("shape_extent",float(extent));
+        if(irregular_celestial_shape(id))material->set_shader_parameter("shape_profile",profile_for(id));
         planet_materials.emplace(id,material);
     }else material=material_it->second;
     const bool fx_enabled=text(app->preferences,"celestialEffects","high")!="off";
@@ -1168,7 +1168,6 @@ void draw_program_planet(MoonFlightApp* app,MoonFlightCanvas* view,const std::st
     material->set_shader_parameter("base_tint",base);
     material->set_shader_parameter("has_texture",has_tex?1.0f:0.0f);
     material->set_shader_parameter("has_night",has_tex&&night.is_valid()?1.0f:0.0f);
-    material->set_shader_parameter("has_clouds",has_tex&&clouds.is_valid()?1.0f:0.0f);
     material->set_shader_parameter("self_illuminated",id==celestial_root_id()?1.0f:0.0f);
     // The occluders arrive already filtered to the bodies that can actually block
     // this receiver's light, ordered by how much sky they cover.
@@ -1186,9 +1185,12 @@ void draw_program_planet(MoonFlightApp* app,MoonFlightCanvas* view,const std::st
         material->set_shader_parameter(center_names[i],used?Vector2(float(occluders.slots[i].center.x-occluders.star_center.x),float(occluders.slots[i].center.y-occluders.star_center.y)):Vector2());
         material->set_shader_parameter(radius_names[i],used?float(occluders.slots[i].radius_km):0.0f);
     }
-    const auto quality=text(app->preferences,"textureQuality","auto");material->set_shader_parameter("procedural_detail",quality=="5x"?5.0f:quality=="high"?2.0f:1.0f);
+    const auto quality=text(app->preferences,"textureQuality","auto");material->set_shader_parameter("procedural_detail",quality=="5x"?1.35f:quality=="high"?1.15f:quality=="low"?0.6f:1.0f);
     if(has_tex&&night.is_valid())material->set_shader_parameter("night_texture",night);
-    if(has_tex&&clouds.is_valid())material->set_shader_parameter("cloud_texture",clouds);
+    if(has_tex&&id=="earth"){
+        const auto clouds=app->planet_texture("earth_clouds",radius);
+        if(clouds.is_valid())material->set_shader_parameter("cloud_sheet",clouds);
+    }
     rs->canvas_item_set_material(item,material->get_rid());
     rs->canvas_item_set_transform(item,Transform2D(0.0f,Vector2()));
     if(has_tex)rs->canvas_item_add_texture_rect(item,clipped.screen_rect,texture->get_rid(),false,Color(1,1,1,1));
@@ -1204,16 +1206,12 @@ void draw_rotating_planet_d(MoonFlightApp* app,MoonFlightCanvas* view,const std:
     const auto viewport=view->get_size();
     // Close ring views can put the entire planet far outside the viewport.
     // Cull its surface before requesting a huge surface/cloud/night LOD.
-    const bool surface_detail=detailed&&clip_quad_to_viewport(center,radius/kAuthoredLimbRatio,viewport.x,viewport.y).visible;
+    const bool surface_detail=detailed&&clip_quad_to_viewport(center,radius*celestial_shape_extent(id)/kAuthoredLimbRatio,viewport.x,viewport.y).visible;
     const auto base_id=definition.surface_texture_id.empty()?id:definition.surface_texture_id;
     const auto night_id=definition.night_texture_id;
-    const auto cloud_id=definition.cloud_texture_id;
     const auto ring_id=definition.ring_texture_id;
-    // The Sun has no authored PNG in the catalog; keep it procedural instead
-    // of repeatedly requesting a non-existent sun_8x asset every frame.
     auto texture=surface_detail&&id!="sun"?app->planet_texture(base_id,radius):Ref<Texture2D>();
     auto night=surface_detail&&!night_id.empty()&&id!="sun"?app->planet_texture(night_id,radius):Ref<Texture2D>();
-    auto clouds=surface_detail&&!cloud_id.empty()&&id!="sun"?app->planet_texture(cloud_id,radius):Ref<Texture2D>();
     const bool procedural_rings=planetary_rings::supported(id)&&radius>=2.;
     auto rings=!procedural_rings&&detailed&&!ring_id.empty()&&id!="sun"?app->planet_texture(ring_id,radius*2.5):Ref<Texture2D>();
     const auto casters=id!="sun"?shadow_casters(app,app->sim->time):std::vector<ShadowCaster>();
@@ -1224,7 +1222,7 @@ void draw_rotating_planet_d(MoonFlightApp* app,MoonFlightCanvas* view,const std:
         else draw_procedural_ring(app,view,id,center,radius,0.,0.,{},0.);
     };
     if(id!="sun"){
-        view->set_texture_filter(CanvasItem::TEXTURE_FILTER_LINEAR);
+        view->set_texture_filter(CanvasItem::TEXTURE_FILTER_LINEAR_WITH_MIPMAPS);
         if(procedural_rings)draw_rings();
         else if(rings.is_valid()){
             const auto caster=std::find_if(casters.begin(),casters.end(),[&](const ShadowCaster& value){return value.id==id;});
@@ -1243,7 +1241,7 @@ void draw_rotating_planet_d(MoonFlightApp* app,MoonFlightCanvas* view,const std:
     const auto star_world=position(celestial_root_id(),app->sim->time);
     const double star_radius_km=require_celestial_body(celestial_root_id()).radius_km;
     const auto occluders=collect_occluders(casters,position(id,app->sim->time),id,star_world,star_radius_km);
-    draw_program_planet(app,view,id,center,radius,spin,texture,night,clouds,base,occluders);
+    draw_program_planet(app,view,id,center,radius,spin,texture,night,base,occluders);
     // The atmosphere is always the last planet layer.  It must follow the
     // authored surface, cloud and night passes so its translucent veil and
     // attached halo are never hidden by an opaque body draw.
@@ -1318,7 +1316,10 @@ void MoonFlightApp::draw_celestial_map(MoonFlightCanvas* view){
         if(id==celestial_root_id())continue;
         const double cull_radius=body_visual_cull_radius(d,radius);
         if(!camera_view.visible(screen,cull_radius,32.0))continue;const auto at=point(screen);draw_rotating_planet_d(this,view,id,screen,radius);++drawn;
-        const bool hover=celestial_pointer_valid&&(Vec2d{celestial_pointer.x,celestial_pointer.y}-screen).length()<=radius+8;
+        const Vec2d hover_delta=Vec2d{celestial_pointer.x,celestial_pointer.y}-screen;
+        const double hover_radius=celestial_pointer_valid&&irregular_celestial_shape(id)
+            ?radius*celestial_shape_radius(id,std::atan2(-hover_delta.y,hover_delta.x)-celestial_spin_angle(id,sim->time)):radius;
+        const bool hover=celestial_pointer_valid&&hover_delta.length()<=hover_radius+8;
         if(hover)hovered=id;
         if(!camera_view.visible(screen,0,32))continue;
         if(bool(get_meta("cinematic_clear_screen",false)))continue;const auto caption=tr_text(d.name);const auto extent=ui_font->get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,12);
@@ -1331,13 +1332,15 @@ void MoonFlightApp::draw_celestial_map(MoonFlightCanvas* view){
     }
     for(const auto& label:map_labels)view->draw_string(ui_font,label.position,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,12,label.color);
     if(sun.visible){
-        draw_sun_flare(this,view,sun,camera_view);
         if(!bool(get_meta("cinematic_clear_screen",false)))draw_sun_label(this,view,sun);
     }
     // The map is intentionally unobstructed: do not draw the large celestial
     // properties panel over the navigation view. Body names and selection
     // rings remain available directly on the map.
-    set_meta("celestial_presentation",text_ui(Json{{"hoveredBody",hovered},{"selectedBody",chosen},{"focusedBody",map_frame_body()},{"registryRevision",celestial_catalog_revision()},{"registryBodies",celestial_bodies().size()},{"hierarchyBodies",visible.size()},{"drawnBodies",drawn},{"drawnLabels",labels},{"sunVisible",sun.visible},{"sunCorePixels",sun.core},{"projection","hierarchical-outline"},{"textureSet","reference-spherical-8192-procedural-5x"},{"materialTexturesEnabled",true},{"labelPolicy","center-fade-far-hide-near-hover"},{"soiStyle","gray-solid"},{"spanKm",span_km}}.dump()));
+    const auto atlas_id=map_frame_body();
+    const auto atlas_layer=planet_texture_levels.find(atlas_id);
+    const int atlas_size=atlas_layer==planet_texture_levels.end()?0:atlas_layer->second->get_width();
+    set_meta("celestial_presentation",text_ui(Json{{"hoveredBody",hovered},{"selectedBody",chosen},{"focusedBody",map_frame_body()},{"registryRevision",celestial_catalog_revision()},{"registryBodies",celestial_bodies().size()},{"hierarchyBodies",visible.size()},{"drawnBodies",drawn},{"drawnLabels",labels},{"sunVisible",sun.visible},{"sunCorePixels",sun.core},{"projection","hierarchical-outline"},{"textureSet","orb2-survey"},{"detailPending",planet_texture_pending},{"surfacePixels",atlas_size},{"residentAtlasBytes",planet_texture_resident_bytes},{"materialTexturesEnabled",true},{"labelPolicy","center-fade-far-hide-near-hover"},{"soiStyle","gray-solid"},{"spanKm",span_km}}.dump()));
 }
 void MoonFlightApp::draw_celestial_system(MoonFlightCanvas* view){draw_celestial_map(view);}
 void MoonFlightApp::draw_solar_system(MoonFlightCanvas* view){draw_celestial_map(view);}

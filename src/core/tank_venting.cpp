@@ -1,4 +1,5 @@
 #include "tank_venting.hpp"
+#include "pressure_opening.hpp"
 #include <stdexcept>
 #include <array>
 namespace moonflight {
@@ -34,6 +35,36 @@ void equilibrate_total(const Fluid& f,double mass,double v,double invariant,doub
 }
 Vec2d normal_for(const std::string& face){return face=="front"?Vec2d{1,0}:face=="back"?Vec2d{-1,0}:face=="top"?Vec2d{0,1}:Vec2d{0,-1};}
 struct Hole {Vec2d at,normal;double area=0;};
+// Match the tank in collision.cpp and the shell shader. The contact has
+// already been mirrored into physical part coordinates. Ship and part
+// rotations are applied later to both the jet and the reaction impulse.
+Hole capsule_outlet(Hole hole,double w,double h){
+    if(!(w>0.&&h>0.))return hole;
+    const double neck=std::min(h*.036,w*.045),length=w-2.*neck;
+    const double cap=std::min(h*.24,length*.45),radius=h*.5;
+    const double shoulder=length*.5-cap;
+    const auto face=hole.normal;
+    auto& at=hole.at;
+    // Earlier saves and contacts without positionLocalM put the visual scar
+    // 6% inboard of a box face. Keep its tangential coordinate and reconstruct
+    // the surface in this transient outlet only. Never move the saved scar.
+    auto arc=[](double u){return std::sqrt(std::max(0.,1.-u*u));};
+    if(face.x!=0.&&std::abs(at.x-face.x*.47*w)<1.e-10*w){
+        at.x=face.x*(std::abs(at.y)<=h*.10?w*.5:shoulder+cap*arc(at.y/radius));
+    }else if(face.y!=0.&&std::abs(at.y-face.y*.47*h)<1.e-10*h){
+        const double u=std::max(0.,std::abs(at.x)-shoulder)/cap;
+        at.y=face.y*std::max(h*.10,radius*arc(u));
+    }
+    // The short rectangular connector has planar sides and an axial end.
+    if(std::abs(at.x)>=w*.5-neck*1.5&&std::abs(at.y)<=h*.10+1.e-10*h)
+        return hole;
+    // The gradient of the elliptical end joins the flat barrel continuously.
+    const double dx=at.x-std::clamp(at.x,-shoulder,shoulder);
+    const Vec2d gradient{dx/(cap*cap),at.y/(radius*radius)};
+    const double magnitude=gradient.length();
+    if(magnitude>1.e-12)hole.normal=gradient/magnitude;
+    return hole;
+}
 void clear_empty_flow(Json& p){p["leakKgS"]=p["cppVaporKgS"]=0.;p["cppTankFluid"]["lastJets"]=Json::array();}
 void remember_hole(Json& state,Json& site){
     if(!flag(site,"penetrated"))return;
@@ -60,11 +91,116 @@ void remember_hole(Json& state,Json& site){
         double nearest=INFINITY;for(auto& h:physical)if(text(h,"face")==face){double distance=std::hypot(number(h,"x")-at.x,number(h,"y")-at.y);if(distance<nearest){nearest=distance;selected=&h;}}
         if(!selected)throw std::invalid_argument("Invalid tank hole faces");double old=number(*selected,"areaM2");(*selected)["x"]=(number(*selected,"x")*old+at.x*area)/(old+area);(*selected)["y"]=(number(*selected,"y")*old+at.y*area)/(old+area);(*selected)["areaM2"]=old+area;
     }
+    // Rounded end caps can have oblique normals. Preserve the contact
+    // orientation on the outlet itself when the visual mark ages out.
+    if(flag(site,"tankMelt")&&site.contains("normalLocal")&&!selected->contains("outward")){
+        const auto& n=site.at("normalLocal");
+        (*selected)["outward"]=std::atan2(number(n,"y"),number(n,"x"));
+    }
     site["fluidHoleId"]=number(*selected,"id");site["fluidAccountedAreaM2"]=area;
 }
 void migrate_holes(Json& p){if(!p.contains("cppTankFluid"))return;auto& state=p["cppTankFluid"];if(!state.contains("holes"))state["holes"]=Json::array();if(p.contains("cppImpactSites"))for(auto& site:p["cppImpactSites"])remember_hole(state,site);}
+// A peeled, penetrated pressure wall has one aperture shared by the
+// structure and the reservoir. The 0.90 axis ratio is the undeformed
+// ellipse used by pressure_opening before camera foreshortening. The
+// original puncture inventory stays intact for matching and old saves.
+void apply_pressure_tears(const Json& p,std::vector<Hole>& outlets){
+    const auto zones=p.find("cppSectionDamage");
+    if(zones==p.end()||outlets.empty())return;
+    bool torn=false;
+    for(const auto& zone:*zones){
+        if(text(zone,"section")!="tank"||text(zone,"openingKind")!="open"||!flag(zone,"penetrated"))continue;
+        const double r=std::min(number(zone,"openingRadiusM"),.40*std::min(number(zone,"rx"),number(zone,"ry")));
+        if(!(r>0.))continue;
+        const Vec2d contact{number(zone,"x"),number(zone,"y")*(flag(p,"mirrored")?-1.:1.)};
+        double distance=std::max(r,number(zone,"radiusM"))+.0001;
+        Hole* seat=nullptr;
+        for(auto& outlet:outlets){
+            const double d=(contact-outlet.at).length();
+            if(d<distance){distance=d;seat=&outlet;}
+        }
+        // A surface scar alone cannot create a leak in a sealed reservoir.
+        if(!seat)continue;
+        seat->area=std::max(seat->area,.90*PI*r*r);
+        torn=true;
+    }
+    if(!torn||outlets.size()<2)return;
+    // Clip overlapping footprints on the local wall in equivalent circular
+    // area. Bigger tears take priority. Only partial overlaps need quadrature.
+    const auto full=outlets;
+    std::vector<double> radii;
+    for(const auto& h:full)radii.push_back(std::sqrt(h.area/PI));
+    for(size_t i=0;i<full.size();++i){
+        const double r=radii[i];
+        std::vector<size_t> overlaps;
+        for(size_t j=0;j<full.size();++j){
+            if(radii[j]<r||(radii[j]==r&&j>=i))continue;
+            const double distance=(full[j].at-full[i].at).length();
+            if(distance+r<=radii[j]){outlets[i].area=0.;break;}
+            if(distance<radii[j]+r)overlaps.push_back(j);
+        }
+        if(overlaps.empty()||outlets[i].area<=0.)continue;
+        // Share the exact intersection between equal neighbours. Keep this
+        // local to the pair so unrelated new punctures cannot change recoil.
+        if(overlaps.size()==1&&radii[overlaps[0]]==r){
+            const size_t j=overlaps[0];
+            bool isolated=true;
+            for(size_t k=0;k<full.size();++k){
+                if(k==i||k==j||radii[k]<r)continue;
+                if((full[k].at-full[i].at).length()<r+radii[k]||
+                   (full[k].at-full[j].at).length()<r+radii[k]){isolated=false;break;}
+            }
+            if(isolated){
+                const double d=(full[i].at-full[j].at).length();
+                const double lens=2*r*r*std::acos(d/(2*r))-.5*d*std::sqrt(std::max(0.,4*r*r-d*d));
+                outlets[i].area=outlets[j].area=.5*(full[i].area+full[j].area-lens);
+                continue;
+            }
+        }
+        double total=0.,covered=0.;
+        std::vector<std::pair<double,double>> intervals;
+        for(int sample=0;sample<48;++sample){
+            const double x=r*((sample+.5)/24.-1.);
+            const double half=std::sqrt(std::max(0.,r*r-x*x));total+=2.*half;
+            intervals.clear();
+            for(const auto j:overlaps){
+                const Vec2d delta=full[j].at-full[i].at;
+                const double dx=x-delta.x;
+                if(std::abs(dx)>=radii[j])continue;
+                const double dy=std::sqrt(std::max(0.,radii[j]*radii[j]-dx*dx));
+                intervals.emplace_back(std::max(-half,delta.y-dy),std::min(half,delta.y+dy));
+            }
+            std::sort(intervals.begin(),intervals.end());
+            double edge=-half;
+            for(const auto& interval:intervals)if(interval.second>std::max(edge,interval.first)){
+                covered+=interval.second-std::max(edge,interval.first);edge=interval.second;
+            }
+        }
+        outlets[i].area*=std::clamp(1.-covered/total,0.,1.);
+    }
+    outlets.erase(std::remove_if(outlets.begin(),outlets.end(),[](const Hole& h){return h.area<=0.;}),outlets.end());
+}
 std::vector<Hole> holes(const Json& p,const Json& d,const Fluid& f){
-    std::vector<Hole> result;if(p.contains("cppTankFluid")){const auto& state=p["cppTankFluid"];if(!state.is_object())(void)state.value("holes",Json::array());auto openings=state.find("holes");if(openings!=state.end()){result.reserve(openings->size());for(const auto& h:*openings)result.push_back({{number(h,"x"),number(h,"y")},normal_for(text(h,"face","top")),number(h,"areaM2")});}}
+    std::vector<Hole> result;
+    if(p.contains("cppTankFluid")){
+        const auto& state=p.at("cppTankFluid");
+        if(!state.is_object())throw std::invalid_argument("Invalid tank fluid state");
+        const bool sphere=d.contains("sphereVariant");
+        const bool capsule=!sphere&&text(d,"shape")=="capsule"&&!flag(state,"completeRupture");
+        if(auto openings=state.find("holes");openings!=state.end()){
+            result.reserve(openings->size());
+            for(const auto& h:*openings){
+                Hole hole{{number(h,"x"),number(h,"y")},normal_for(text(h,"face","top")),number(h,"areaM2")};
+                if(sphere)hole.normal=spherical_outlet_normal(hole.at,hole.normal);
+                else if(h.contains("outward")){
+                    const double a=number(h,"outward");
+                    hole.normal={std::cos(a),std::sin(a)};
+                }else if(capsule)hole=capsule_outlet(hole,number(d,"width"),number(d,"height"));
+                result.push_back(hole);
+            }
+            if(sphere&&!flag(state,"completeRupture"))apply_pressure_tears(p,result);
+        }
+    }
     double legacy_area=p.contains("cppTankFluid")?number(p["cppTankFluid"],"legacyHoleAreaM2"):0;if(result.empty()&&(number(p,"leakKgS")>0||legacy_area>0)){double a=number(p,"leakAngle")-number(p,"angle")+PI;Vec2d n{std::cos(a),std::sin(a)};double area=legacy_area;if(area<=0)area=number(p,"leakKgS")/(f.cd*std::sqrt(2*f.rho*f.pressure));result.push_back({{n.x*number(d,"width")*.45,n.y*number(d,"height")*.45},n,std::max(1e-10,area)});}return result;
 }
 void publish_jets(Json& p,const std::vector<Hole>& hs,double total_area,double liquid,double vapor,double liquid_speed,double gas_speed,double temperature,double dt){
@@ -122,6 +258,22 @@ static void initialize_tank_fluid_known(const Catalog& c,Json& p,const Json& d,c
 }
 void initialize_tank_fluid(const Catalog& c,Json& p,const Json& d){
     if(text(d,"category")!="tank")return;const auto fluid=properties(c,p);initialize_tank_fluid_known(c,p,d,fluid);
+    // A paused old save can still show the last step's axial jet. Refresh
+    // only its geometry, without spending fuel or advancing the simulation.
+    if(text(d,"shape")!="capsule"||d.contains("sphereVariant"))return;
+    auto& state=p.at("cppTankFluid");
+    auto jets=state.find("lastJets"),openings=state.find("holes");
+    if(jets==state.end()||!jets->is_array()||jets->empty()||openings==state.end()||
+       openings->size()!=jets->size()||flag(state,"completeRupture"))return;
+    for(size_t i=0;i<jets->size();++i){
+        const auto& h=openings->at(i);
+        if(h.contains("outward"))continue;
+        auto& jet=jets->at(i);
+        const auto outlet=capsule_outlet({{number(h,"x"),number(h,"y")},normal_for(text(h,"face","top"))},
+                                         number(d,"width"),number(d,"height"));
+        jet["x"]=outlet.at.x;jet["y"]=outlet.at.y;
+        jet["normal"]={{"x",outlet.normal.x},{"y",outlet.normal.y}};
+    }
 }
 void record_tank_puncture(const Catalog& c,Json& p,const Json& d,Json& site,const Json& hit,double incident){
     if(text(d,"category")!="tank"||!flag(site,"penetrated")||flag(hit,"armorOnly"))return;const auto f=properties(c,p);initialize_tank_fluid_known(c,p,d,f);double base=PI*std::pow(number(site,"radiusM",.002),2),fill=std::clamp(number(p,"fuelKg")/std::max(1.,number(d,"capacityKg")),0.,1.);site["flowAreaM2"]=std::max(base,number(site,"flowAreaM2"));auto kind=text(hit,"kind","impact");
@@ -129,7 +281,13 @@ void record_tank_puncture(const Catalog& c,Json& p,const Json& d,Json& site,cons
     // energy actually lost by this penetrating impact may drive extra rupture.
     double deposited=std::max(0.,number(hit,"depositedEnergyJ",number(hit,"bodyDamageEnergyJ",incident-number(site,"residualJ")))),coupled=std::min(incident,deposited)*.18*fill;double threshold=std::max(100.,number(d,"coreDryMassKg",number(d,"dryMassKg"))*2),last=number(site,"hramLastTimeS",-1);bool fresh=number(hit,"timeS")!=last;
     if(!f.gaseous&&(kind=="impact"||kind=="collision")&&fill>0&&coupled>threshold&&fresh){double work=std::max(10000.,number(d,"tankRuptureWorkJm2",60000.)),extra=(coupled-threshold)/work,limit=std::max(base,std::min(number(d,"width")*number(d,"height")*.25,PI*std::pow(std::min(99.,std::min(number(d,"width"),number(d,"height"))*.45),2)));site["flowAreaM2"]=std::min(limit,number(site,"flowAreaM2")+extra);site["hramAbsorbedJ"]=number(site,"hramAbsorbedJ")+coupled;site["hramLastTimeS"]=number(hit,"timeS");p["cppTankFluid"]["hramDamageJ"]=number(p["cppTankFluid"],"hramDamageJ")+coupled;site["radiusM"]=std::max(number(site,"radiusM"),std::sqrt(number(site,"flowAreaM2")/PI));}
-    remember_hole(p["cppTankFluid"],site);double initial_rate=f.cd*number(site,"flowAreaM2")*std::sqrt(2*f.rho*number(p["cppTankFluid"],"pressurePa"));if(f.gaseous){double r=gas_constant/f.molar,gamma=1+r/f.cp,t=number(p["cppTankFluid"],"fluidTemperatureK",f.initial);initial_rate=f.cd*number(site,"flowAreaM2")*number(p["cppTankFluid"],"pressurePa")*std::sqrt(gamma/(r*t))*std::pow(2/(gamma+1),(gamma+1)/(2*(gamma-1)));}p["leakKgS"]=number(p,"fuelKg")>1e-9?std::max(number(p,"leakKgS"),initial_rate):0.;
+    remember_hole(p["cppTankFluid"],site);
+    double initial_area=number(site,"flowAreaM2");
+    if(d.contains("sphereVariant")&&p.contains("cppSectionDamage")){
+        initial_area=0.;for(const auto& outlet:holes(p,d,f))initial_area+=outlet.area;
+        p["cppTankFluid"]["holeAreaM2"]=initial_area;
+    }
+    double initial_rate=f.cd*initial_area*std::sqrt(2*f.rho*number(p["cppTankFluid"],"pressurePa"));if(f.gaseous){double r=gas_constant/f.molar,gamma=1+r/f.cp,t=number(p["cppTankFluid"],"fluidTemperatureK",f.initial);initial_rate=f.cd*initial_area*number(p["cppTankFluid"],"pressurePa")*std::sqrt(gamma/(r*t))*std::pow(2/(gamma+1),(gamma+1)/(2*(gamma-1)));}p["leakKgS"]=number(p,"fuelKg")>1e-9?std::max(number(p,"leakKgS"),initial_rate):0.;
 }
 TankVenting advance_tank_venting(const Catalog& c,Json& p,const Json& d,double dt,bool infinite){
     TankVenting out;if(!(dt>0)||!std::isfinite(dt)||text(d,"category")!="tank")return out;const auto f=properties(c,p);initialize_tank_fluid_known(c,p,d,f);auto hs=holes(p,d,f);auto& state=p["cppTankFluid"];double mass=std::max(0.,number(p,"fuelKg"));if(hs.empty()||mass<=1e-12){p["leakKgS"]=p["cppVaporKgS"]=0.;state["lastJets"]=Json::array();return out;}
@@ -159,7 +317,7 @@ TankVenting advance_tank_venting(const Catalog& c,Json& p,const Json& d,double d
 }
 void validate_tank_fluid_state(const Json& p){
     if(!p.contains("cppTankFluid"))return;const auto& s=p["cppTankFluid"];if(!s.is_object()||number(s,"version")!=1||!s.contains("cryogenic")||!s["cryogenic"].is_boolean())throw std::invalid_argument("Invalid tank fluid state");if(s.contains("volatile")&&!s["volatile"].is_boolean())throw std::invalid_argument("Invalid volatile tank state");auto finite=[&](const Json& j,const char* key,double lo,double hi){if(!j.contains(key)||!j[key].is_number()||!std::isfinite(number(j,key))||number(j,key)<lo||number(j,key)>hi)throw std::invalid_argument(std::string("Invalid tank fluid ")+key);};for(auto key:{"pressurePa","vaporKg","initialMassKg","accountedMassKg","initialUllageM3","tankVolumeM3","pressureInvariant","fluidEnergyJ","initialEnergyJ","storedEnergyJ","ventedEnergyJ","ventedLiquidKg","ventedVaporKg","withdrawnKg","withdrawnEnergyJ","holeAreaM2"})finite(s,key,0,1e30);finite(s,"fluidTemperatureK",3,20000);finite(s,"wallHeatJ",-1e30,1e30);if(number(s,"vaporKg")>number(p,"fuelKg")+1e-7)throw std::invalid_argument("Tank vapor exceeds total fuel");if(!s.contains("lastJets")||!s["lastJets"].is_array()||s["lastJets"].size()>35)throw std::invalid_argument("Invalid tank jets");for(const auto& jet:s["lastJets"]){for(auto key:{"areaM2","liquidKgS","vaporKgS","speedMS"})finite(jet,key,0,1e20);finite(jet,"temperatureK",3,20000);finite(jet,"x",-10000,10000);finite(jet,"y",-10000,10000);if(!jet.contains("normal"))throw std::invalid_argument("Missing tank jet normal");finite(jet["normal"],"x",-1.00001,1.00001);finite(jet["normal"],"y",-1.00001,1.00001);}
-    if(s.contains("holes")){if(!s["holes"].is_array()||s["holes"].size()>35)throw std::invalid_argument("Invalid persistent tank openings");for(const auto& h:s["holes"]){finite(h,"id",1,1e30);finite(h,"x",-10000,10000);finite(h,"y",-10000,10000);finite(h,"areaM2",1e-20,1e12);auto face=text(h,"face");if(face!="front"&&face!="back"&&face!="top"&&face!="bottom")throw std::invalid_argument("Invalid tank opening face");for(auto key:{"matchX","matchY"})if(h.contains(key))finite(h,key,-10000,10000);if(h.contains("matchRadiusM"))finite(h,"matchRadiusM",0,10000);}}
+    if(s.contains("holes")){if(!s["holes"].is_array()||s["holes"].size()>35)throw std::invalid_argument("Invalid persistent tank openings");for(const auto& h:s["holes"]){finite(h,"id",1,1e30);finite(h,"x",-10000,10000);finite(h,"y",-10000,10000);finite(h,"areaM2",1e-20,1e12);auto face=text(h,"face");if(face!="front"&&face!="back"&&face!="top"&&face!="bottom")throw std::invalid_argument("Invalid tank opening face");for(auto key:{"matchX","matchY"})if(h.contains(key))finite(h,key,-10000,10000);if(h.contains("matchRadiusM"))finite(h,"matchRadiusM",0,10000);if(h.contains("outward"))finite(h,"outward",-PI,PI);}}
     for(auto key:{"jetKineticEnergyJ","replenishedKg","replenishedEnergyJ","legacyHoleAreaM2","hramDamageJ"})if(s.contains(key))finite(s,key,0,1e30);if(s.contains("refitWorkJ"))finite(s,"refitWorkJ",-1e30,1e30);
 }
 void strip_tank_fluid_state(Json& p){for(auto key:{"cppTankFluid","cppFluidRemnant","cppFluidTransferred","tankFluidTemperatureK","tankStoragePressurePa","cppFlashRemainingKg","cppFlashInitialKg","cppFlashStartS","cppVaporKgS"})p.erase(key);}

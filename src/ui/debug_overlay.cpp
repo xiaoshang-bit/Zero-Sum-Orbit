@@ -10,6 +10,11 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/shader.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
+#include <godot_cpp/classes/sub_viewport.hpp>
+#include <godot_cpp/classes/texture2d.hpp>
+#include <godot_cpp/classes/texture_rect.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
@@ -111,7 +116,48 @@ void draw_background(MoonFlightApp* app){
     }
 }
 
-Label* make_label(MoonFlightApp& app,Control* root,const char* name,Color color){
+// A Label retains its draw commands, but the main canvas still has to submit
+// every glyph every frame. Rasterize the text once per diagnostic snapshot.
+// Keep the live 120-frame graph on the parent canvas at full frame rate.
+Node* make_text_surface(DebugOverlayState& state){
+    if(DisplayServer::get_singleton()->get_name()=="headless")return state.root;
+    auto* target=memnew(SubViewport);
+    target->set_name("F3TextViewport");
+    target->set_disable_3d(true);
+    target->set_disable_input(true);
+    target->set_transparent_background(true);
+    target->set_clear_mode(SubViewport::CLEAR_MODE_ALWAYS);
+    target->set_update_mode(SubViewport::UPDATE_DISABLED);
+    state.root->add_child(target);
+    Ref<Texture2D> texture=target->call("get_texture");
+    if(texture.is_null()){target->queue_free();return state.root;}
+
+    auto* layer=memnew(TextureRect);
+    layer->set_name("F3CachedText");
+    layer->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
+    layer->set_stretch_mode(TextureRect::STRETCH_KEEP);
+    layer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+    layer->set_focus_mode(Control::FOCUS_NONE);
+    layer->set_texture_filter(CanvasItem::TEXTURE_FILTER_NEAREST);
+    layer->set_texture(texture);
+    // Transparent viewport edges have already been multiplied by glyph alpha.
+    // Applying alpha twice would dim fine strokes, especially small Chinese text.
+    Ref<Shader> shader;shader.instantiate();
+    shader->set_code(R"(
+shader_type canvas_item;
+render_mode unshaded, blend_premul_alpha;
+void fragment() { COLOR = texture(TEXTURE, UV); }
+)");
+    Ref<ShaderMaterial> material;material.instantiate();
+    material->set_shader(shader);
+    layer->set_material(material);
+    state.root->add_child(layer);
+    state.text_viewport=target;
+    state.text_layer=layer;
+    return target;
+}
+
+Label* make_label(MoonFlightApp& app,Node* root,const char* name,Color color){
     auto* label=memnew(Label);label->set_name(name);root->add_child(label);
     label->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);label->set_focus_mode(Control::FOCUS_NONE);
     label->set_autowrap_mode(TextServer::AUTOWRAP_OFF);label->set_clip_text(true);
@@ -129,19 +175,25 @@ void ensure_ui(MoonFlightApp& app,DebugOverlayState& state){
     root->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);root->set_focus_mode(Control::FOCUS_NONE);
     root->set_z_as_relative(false);root->set_z_index(4090);root->set_clip_contents(true);
     root->connect("draw",callable_mp_static(&draw_background).bind(&app));
-    state.title=make_label(app,root,"F3Title",Color(.53f,.94f,.91f));
-    state.footer=make_label(app,root,"F3Footer",Color(.69f,.77f,.81f));
+    auto* surface=make_text_surface(state);
+    state.title=make_label(app,surface,"F3Title",Color(.53f,.94f,.91f));
+    state.footer=make_label(app,surface,"F3Footer",Color(.69f,.77f,.81f));
+    state.footer->set_text(gs("F3 切换 · 鼠标穿透 · F2 清屏可同时使用 · 3s帧时窗口 / 4Hz文本 / 1Hz硬件 · CPU与显存均标明口径\n"
+        "底图:最近120帧  绿≤16.7ms / 黄≤33.3ms / 红>33.3ms (上限50ms) · F3自身有开销 · GPU硬件帧时不可用时不作估算"));
     const char* names[]={"FrameRendering","HardwareMemory","SimulationSystems","PlayerWorld"};
     const char* headings[]={"01  帧率与渲染  /  FRAME & RENDER","02  硬件与内存  /  HARDWARE","03  世界与模拟  /  SIMULATION","04  玩家与现场  /  PLAYER & CONTEXT"};
     for(size_t i=0;i<4;++i){
-        state.headings[i]=make_label(app,root,((std::string("F3Heading")+names[i]).c_str()),Color(.98f,.82f,.48f));
-        state.columns[i]=make_label(app,root,((std::string("F3Column")+names[i]).c_str()),Color(.90f,.94f,.96f));
+        state.headings[i]=make_label(app,surface,((std::string("F3Heading")+names[i]).c_str()),Color(.98f,.82f,.48f));
+        state.columns[i]=make_label(app,surface,((std::string("F3Column")+names[i]).c_str()),Color(.90f,.94f,.96f));
         state.headings[i]->set_text(gs(headings[i]));state.columns[i]->set_max_lines_visible(19);
     }
 }
 
 void layout(MoonFlightApp& app,DebugOverlayState& state){
-    const Vector2 viewport=app.get_size();const float width=std::max(320.f,viewport.x-16);
+    const Vector2 viewport=app.get_size();
+    if(state.layout_size==viewport)return;
+    state.layout_size=viewport;
+    const float width=std::max(320.f,viewport.x-16);
     int font=std::clamp(int(viewport.x/125.f),10,16);
     float line=app.ui_font.is_valid()?std::ceil(app.ui_font->get_height(font)):float(font+4);
     // All 76 rows remain in the screenshot. Small windows reduce type size,
@@ -151,6 +203,12 @@ void layout(MoonFlightApp& app,DebugOverlayState& state){
     const float content_top=51,content_height=line*19;
     state.graph_top=content_top+content_height+34;
     state.root->set_position({8,8});state.root->set_size({width,state.graph_top+30});
+    if(state.text_viewport){
+        // Keep both footer lines visible when the font exceeds the nominal 30 px.
+        const Vector2i pixels{int(std::ceil(width)),int(std::ceil(state.root->get_size().y))};
+        state.text_viewport->set_size(pixels);
+        state.text_layer->set_size(Vector2(pixels));
+    }
     state.title->add_theme_font_size_override("font_size",font+1);state.title->set_position({12,5});state.title->set_size({width-24,24});
     const float column_width=(width-24)/4;
     for(size_t i=0;i<4;++i){
@@ -179,7 +237,15 @@ std::string vsync_name(DisplayServer::VSyncMode mode){
 bool debug_overlay_visible(const MoonFlightApp& app){return app.debug_overlay&&app.debug_overlay->visible;}
 
 void set_debug_overlay(MoonFlightApp& app,bool visible){
-    if(!visible){if(app.debug_overlay){app.debug_overlay->visible=false;if(app.debug_overlay->root)app.debug_overlay->root->hide();}return;}
+    if(!visible){
+        if(app.debug_overlay){
+            auto& state=*app.debug_overlay;
+            state.visible=false;
+            if(state.text_viewport)state.text_viewport->set_update_mode(SubViewport::UPDATE_DISABLED);
+            if(state.root)state.root->hide();
+        }
+        return;
+    }
     if(!app.debug_overlay)app.debug_overlay=std::make_unique<DebugOverlayState>();
     auto& state=*app.debug_overlay;ensure_ui(app,state);
     if(!state.visible){state.shown_at=double(Time::get_singleton()->get_ticks_usec())/1e6;state.frames.clear();state.last_sample=-1e30;}
@@ -195,7 +261,7 @@ void update_debug_overlay(MoonFlightApp& app,double dt,bool force){
         state.frames.emplace_back(now,dt*1000.0);
         while(!state.frames.empty()&&(now-state.frames.front().first>3.0||state.frames.size()>1200))state.frames.pop_front();
     }
-    if(!force&&now-state.last_sample<.25){state.root->queue_redraw();return;}
+    if(!force&&now-state.last_sample<.25&&state.layout_size==app.get_size()){state.root->queue_redraw();return;}
     state.last_sample=now;ensure_ui(app,state);layout(app,state);
     auto* render=RenderingServer::get_singleton();auto* engine=Engine::get_singleton();auto* os=OS::get_singleton();auto* display=DisplayServer::get_singleton();
     const std::string adapter=render?raw(render->get_video_adapter_name()):"";
@@ -245,11 +311,37 @@ void update_debug_overlay(MoonFlightApp& app,double dt,bool force){
                 {"radarOnline",radar_observations_available(*own)},{"knownContacts",contacts.size()},{"crashed",own->crashed}};
         }
     }
+    // The map layer draws separately from flight. Its orbit-data timer is
+    // included in the layer timer. Never add the two to estimate frame time.
+    const bool flight=app.page=="flight"&&app.sim&&app.sim->player();
+    const bool show_nav=flight&&app.map_view&&app.sim->controlled_kkv_id.empty()&&!bool(app.get_meta("cinematic_clear_screen",false));
+    const auto nav=show_nav?nested(app.canvas_draw_timings,"map_navigation"):Json::object();
+    // Sensor canvases have independent draw callbacks. Keep their CPU times
+    // separate from both HUD refresh and the simulation's sensor update.
+    const bool ship_view=flight&&!app.map_view;
+    auto scope_timings=[&](const char* meta,const char* key){
+        if(!flight||!app.has_meta(meta))return Json::object();
+        const auto* control=Object::cast_to<Control>(app.get_meta(meta).get_validated_object());
+        return control&&control->is_visible_in_tree()?nested(app.canvas_draw_timings,key):Json::object();
+    };
+    const auto radar_scope=scope_timings("sensor_radar_canvas","radar_scope");
+    const auto infrared_scope=scope_timings("sensor_infrared_canvas","infrared_scope");
+    const auto infrared_frame=infrared_scope.empty()?Json::object():metadata_json(app,"infrared_frame_stats");
+    const bool has_plan=show_nav&&(!app.sim->nodes.empty()||bool(app.get_meta("navigation_selected",false)));
+    const double orbit_ms=has_plan?double(app.get_meta("nav_map_prepare_ms",-1.)):-1.;
+    const bool sampled=nav.contains("lastMs")&&orbit_ms>=0&&std::isfinite(orbit_ms)&&app.has_meta("nav_map_cache_hit");
+    const bool hit=sampled&&bool(app.get_meta("nav_map_cache_hit",false));
     const Json cpu={{"processCallbackMs",app.last_process_ms},{"nonPhysicsMs",app.last_nonphysics_ms},{"physicsMs",app.last_physics_ms},
         {"drawPreparationMs",app.last_draw_ms},{"renderSignalSpanMs",app.last_render_signal_ms},{"telemetryMs",app.last_telemetry_update_ms},
+        {"flightDrawMs",flight?Json(app.last_draw_ms):Json(nullptr)},
+        {"infraredScopeMs",infrared_scope.value("lastMs",Json(nullptr))},{"infraredScopePeakMs",infrared_scope.value("peakMs",Json(nullptr))},
+        {"radarScopeMs",radar_scope.value("lastMs",Json(nullptr))},{"radarScopePeakMs",radar_scope.value("peakMs",Json(nullptr))},
+        {"infraredFrame",infrared_frame},
+        {"mapNavigationMs",nav.value("lastMs",Json(nullptr))},{"mapNavigationPeakMs",nav.value("peakMs",Json(nullptr))},
+        {"mapOrbitDataMs",sampled?Json(orbit_ms):Json(nullptr)},{"mapOrbitCacheHit",sampled?Json(hit):Json(nullptr)},
         {"demandChartsMs",app.last_demand_charts_ms},{"previousOverlaySampleMs",state.last_cost_ms},
-        {"scope","CPU preparation / engine signal interval; not hardware GPU time"}};
-    const Json lod={{"entries",app.planet_texture_levels.size()},{"pendingLoads",app.planet_texture_loading.size()},
+        {"scope","Latest completed CPU draw callbacks. mapOrbitDataMs is part of mapNavigationMs. Peak is the session high for that map layer. GPU time unavailable."}};
+    const Json lod={{"entries",app.planet_texture_levels.size()},{"pendingLoads",app.planet_texture_pending},
         {"residentBytes",app.planet_texture_resident_bytes},{"budgetBytes",app.planet_texture_budget_bytes},{"entryBudget",app.planet_texture_budget},
         {"partVisualCache",visual_cache},{"exhaustCache",exhaust_cache}};
     const std::string local_time=raw(Time::get_singleton()->get_datetime_string_from_system(false,true));
@@ -264,24 +356,27 @@ void update_debug_overlay(MoonFlightApp& app,double dt,bool force){
     const std::string phase_hint=app.sim&&app.sim->paused?"暂停:以下阶段为上次值":"阶段:最后完成的模拟步";
     const auto style=nested(visual_cache,"runtimeMaterialCache");
     std::vector<std::string> render_lines={
-        "FPS 当前 "+decimal(engine->get_frames_per_second(),1)+"  3s均值 "+metric(frames,"averageFPS"),
+        "FPS "+decimal(engine->get_frames_per_second(),1)+"  均值 "+metric(frames,"averageFPS")+
+            "  ("+metric(frames,"measuredSeconds",2)+"s / "+std::to_string(state.frames.size())+"帧)",
         "帧时 当前/均值 "+metric(frames,"lastFrameMs",2)+" / "+metric(frames,"averageFrameMs",2)+" ms",
         "p95 / p99  "+pair_ms(frames,"p95FrameMs","p99FrameMs"),
         "1% low "+metric(frames,"onePercentLowFPS")+" FPS  max "+metric(frames,"maximumFrameMs",2)+" ms",
-        "窗口 "+metric(frames,"measuredSeconds",2)+" s  样本 "+std::to_string(state.frames.size()),
         "限帧 "+std::to_string(engine->get_max_fps())+"  焦点 "+on(app.window_focused)+"  VSync "+vsync_name(display->window_get_vsync_mode()),
         "CPU app/physics "+decimal(app.last_process_ms)+" / "+decimal(app.last_physics_ms)+" ms",
-        "CPU drawPrep/HUD "+decimal(app.last_draw_ms)+" / "+decimal(app.last_telemetry_update_ms)+" ms",
+        (app.page=="flight"&&app.sim&&app.sim->paused&&!app.map_view?"CPU 主画布上次/HUD ":"CPU 主画布/HUD ")+pair_ms(cpu,"flightDrawMs","telemetryMs"),
+        ship_view?"红外/雷达画布 "+pair_ms(cpu,"infraredScopeMs","radarScopeMs"):
+            "导航层 "+metric(cpu,"mapNavigationMs",2)+" ms  会话峰值 "+metric(cpu,"mapNavigationPeakMs",2)+" ms",
+        ship_view?"红外光栅 "+metric(infrared_frame,"rasterMs",2)+" ms  暂停复用 "+metric(infrared_frame,"pausedHits",0):
+            std::string("其中轨道数据  ")+(sampled?(hit?"缓存命中  ":"重算  ")+decimal(orbit_ms)+" ms":"N/A"),
         "CPU render跨度 "+decimal(app.last_render_signal_ms)+" ms | GPU时长 N/A",
-        "drawCalls "+metric(rendering,"drawCalls",0)+"  objects "+metric(rendering,"objects",0),
-        "primitives "+metric(rendering,"primitives",0)+"  video "+memory(rendering,"videoBytes"),
-        "texture "+memory(rendering,"textureBytes")+"  buffer "+memory(rendering,"bufferBytes"),
+        "drawCalls "+metric(rendering,"drawCalls",0)+"  对象 "+metric(rendering,"objects",0)+"  图元 "+metric(rendering,"primitives",0),
+        "显存 "+memory(rendering,"videoBytes")+"  纹理 "+memory(rendering,"textureBytes")+"  缓冲 "+memory(rendering,"bufferBytes"),
         "窗口 "+std::to_string(window.x)+"x"+std::to_string(window.y)+"  视口 "+decimal(view.x,0)+"x"+decimal(view.y,0),
         "driver "+shortened(text(rendering,"driver"),14)+" / "+shortened(text(rendering,"method"),19),
         "渲染缩放 "+metric(preferences,"renderScale",2)+"  UI "+metric(preferences,"uiScale",2),
         "引擎内存 "+bytes(double(os->get_static_memory_usage()))+"  peak "+bytes(double(os->get_static_memory_peak_usage())),
         "对象/资源/节点/孤儿 "+metric(objects,"objects",0)+"/"+metric(objects,"resources",0)+"/"+metric(objects,"nodes",0)+"/"+metric(objects,"orphans",0),
-        "星体LOD "+std::to_string(app.planet_texture_levels.size())+"  加载中 "+std::to_string(app.planet_texture_loading.size())+"  材质缓存 "+metric(style,"entries",0),
+        "星体LOD "+std::to_string(app.planet_texture_levels.size())+"  加载中 "+std::to_string(app.planet_texture_pending)+"  材质缓存 "+metric(style,"entries",0),
         "LOD "+bytes(double(app.planet_texture_resident_bytes))+" / "+bytes(double(app.planet_texture_budget_bytes))
     };
     std::vector<std::string> hardware_lines={
@@ -352,8 +447,7 @@ void update_debug_overlay(MoonFlightApp& app,double dt,bool force){
     };
     const std::array<std::vector<std::string>*,4> text_columns={&render_lines,&hardware_lines,&simulation_lines,&player_lines};
     for(size_t i=0;i<4;++i)state.columns[i]->set_text(gs(joined(*text_columns[i])));
-    state.footer->set_text(gs("F3 切换 · 鼠标穿透 · F2 清屏可同时使用 · 3s帧时窗口 / 4Hz文本 / 1Hz硬件 · CPU与显存均标明口径\n"+
-        std::string("底图:最近120帧  绿≤16.7ms / 黄≤33.3ms / 红>33.3ms (上限50ms) · F3自身有开销 · GPU硬件帧时不可用时不作估算")));
+    if(state.text_viewport)state.text_viewport->set_update_mode(SubViewport::UPDATE_ONCE);
     state.last_cost_ms=double(Time::get_singleton()->get_ticks_usec()-started)/1000.;
     state.snapshot["overlaySampleMs"]=state.last_cost_ms;state.root->queue_redraw();
 }
@@ -380,6 +474,12 @@ Json debug_overlay_self_test(MoonFlightApp& app){
         auto* root=app.debug_overlay->root;
         require(root&&root->get_parent()==&app&&root!=app.screen,"overlay belongs to the app, independently of rebuilt pages");
         require(root->get_mouse_filter()==Control::MOUSE_FILTER_IGNORE&&root->get_focus_mode()==Control::FOCUS_NONE,"overlay passes mouse and keyboard focus to gameplay");
+        if(auto* target=app.debug_overlay->text_viewport){
+            auto* layer=app.debug_overlay->text_layer;
+            require(layer&&layer->get_mouse_filter()==Control::MOUSE_FILTER_IGNORE&&layer->get_focus_mode()==Control::FOCUS_NONE,"cached text passes pointer and keyboard focus through");
+            require(target->get_update_mode()==SubViewport::UPDATE_ONCE,"F3 text renders once per sample");
+            require(target->get_size()==Vector2i(layer->get_size()),"cached text matches screen pixel size");
+        }
         for(auto* label:app.debug_overlay->columns)require(label&&label->get_mouse_filter()==Control::MOUSE_FILTER_IGNORE&&label->get_focus_mode()==Control::FOCUS_NONE,"all diagnostic text passes pointer and focus through");
         update_debug_overlay(app,0,true);
         if(saved_state()!=simulation)throw std::runtime_error("F3 overlay changed simulation: "+Json::diff(simulation,saved_state()).dump());
@@ -388,9 +488,16 @@ Json debug_overlay_self_test(MoonFlightApp& app){
         require(snapshot.contains("hardware")&&snapshot.contains("frames")&&snapshot.contains("simulation")&&snapshot.contains("player"),"snapshot carries typed hardware, frame, simulation and player parameters");
         require(snapshot["rendering"]["gpuFrameMs"].is_null(),"CPU draw timing is never presented as GPU frame time");
         require(app.debug_overlay->columns[2]->get_text().contains("warp")&&app.debug_overlay->columns[0]->get_text().contains("p95"),"screenshot text contains frame percentiles and simulation warp state");
+        require(snapshot["cpu"].contains("mapNavigationMs")&&snapshot["cpu"].contains("mapOrbitDataMs")&&snapshot["cpu"].contains("mapOrbitCacheHit"),"CPU snapshot separates the flight and map draw callbacks");
+        const String metrics=app.debug_overlay->columns[0]->get_text();
+        require(snapshot["cpu"].contains("infraredScopeMs")&&snapshot["cpu"].contains("radarScopeMs"),"sensor canvases expose their own CPU timers");
+        const bool ship_view=app.page=="flight"&&app.sim&&app.sim->player()&&!app.map_view;
+        require(metrics.count("\n")==18&&metrics.contains(gs(ship_view?"红外/雷达画布":"导航层"))&&metrics.contains(gs(ship_view?"红外光栅":"轨道数据")),"active view timings fit the 19-row render column");
         app.rebuild();require(debug_overlay_visible(app)&&app.debug_overlay->root==root,"rebuilding a page preserves the independent overlay");
         app.page="assembly";app.rebuild();require(debug_overlay_visible(app)&&app.debug_overlay->root==root,"overlay survives switching to assembly");
         require(text(app.debug_overlay->snapshot,"page")=="assembly","overlay updates its page identity after a rebuild");
+        const auto& idle=app.debug_overlay->snapshot.at("cpu");
+        require(idle["mapNavigationMs"].is_null()&&idle["mapOrbitDataMs"].is_null()&&idle["mapOrbitCacheHit"].is_null(),"assembly hides stale orbit timings and cache state");
         const bool clear_before=bool(app.get_meta("cinematic_clear_screen",false));
         app.toggle_clear_screen();require(debug_overlay_visible(app)&&root->is_visible(),"F2 clear-screen does not hide the explicit F3 debug layer");
         app.toggle_clear_screen();require(bool(app.get_meta("cinematic_clear_screen",false))==clear_before,"clear-screen toggle state is restored");

@@ -21,6 +21,7 @@
 #include "tank_fluid_fixtures.hpp"
 #include "infrared_fixtures.hpp"
 #include "armor_surface_fixtures.hpp"
+#include "frame_visual_geometry.hpp"
 #include "combat_fixtures.hpp"
 #include "fragment_material_fixtures.hpp"
 #include "radar_scope_fixtures.hpp"
@@ -38,6 +39,94 @@ Json collision_fixture_audit(MoonFlightApp& app){
     return {{"kind","actual convex collision geometry after simulation"},{"bodyCount",app.sim->ships.size()},{"maxPenetrationM",maximum},{"overlappingConvexPairs",overlapping},{"narrowPhasePairs",pairs}};
 }
 void fixture_evidence(MoonFlightApp& app,const Json& value){app.set_meta("fixture_verification",String::utf8(value.dump().c_str()));}
+
+// Frozen, deterministic lab snapshots. Drive the normal damage, shell mesh
+// and fragment drawing paths without moving the camera as the mass changes.
+void armor_lab_snapshot(MoonFlightApp& app,const std::string& kind){
+    const bool early=kind=="lab-armor-early",dense=kind=="lab-armor-dense",late=kind=="lab-armor-late"||dense;
+    const bool blank=kind=="lab-armor-blank",cutaway=kind=="lab-armor-cutaway";
+    const bool shards=blank||cutaway||kind=="lab-armor-covered";
+    if(!shards&&!early&&!late)throw std::invalid_argument("Unknown armor lab snapshot: "+kind);
+    app.cancel_laboratory();
+    app.page="lab";app.lab_running=false;app.lab_elapsed=5.;
+    auto frame=app.catalog->default_part("armor-frame","p1");
+    frame["frameNodes"]=default_armor_frame_nodes(4.6,2.);
+    frame["armor"]=Json::array({
+        {{"id","a1"},{"materialId","MAT-061"},{"thicknessMm",5.2},{"gapMm",0.}},
+        {{"id","a2"},{"materialId","MAT-045"},{"thicknessMm",1.9},{"gapMm",50.}},
+        {{"id","a3"},{"materialId","M-14"},{"thicknessMm",5.},{"gapMm",50.}}});
+    if(dense)for(int i=4;i<=8;++i)
+        frame["armor"].push_back({{"id","a"+std::to_string(i)},{"materialId","M-14"},{"thicknessMm",.5},{"gapMm",0.}});
+    Json design={{"name",dense?"八层装甲 · 连续弹孔压力测试":"三层装甲 · 外壳遮挡与孔位检查"},{"rootId","p1"},{"parts",Json::array({frame})}};
+    const int count=dense?155:early?3:late?43:0;
+    const double outer=frame_surface_radius(frame,dense?7:2,0.,1);
+    Json recent=Json::array(),debris=Json::array(),proof={{"case",kind},{"syntheticSnapshot",true},
+        {"hits",count},{"outerRadiusM",outer},{"cutaway",cutaway},{"insideFragment",shards&&!blank}};
+    for(int i=0;i<count;++i){
+        // Three old upper-edge hits are isolated on the left. Further hits
+        // age them out of the transient effect queue on both sides.
+        const int n=i-3;
+        const double x=i<3?-1.96+.19*i:dense?-1.16+.044*(n/2)+.008*(n%2):-1.16+.17*(n/2)+.04*(n%2);
+        const double y=i<3||n%2==0?outer:-outer;
+        const double radius=i<3?.037+.004*i:dense?.014+.002*(i%4):.019+.004*(i%4);
+        armor_frame_damage(frame,{x,y},radius,1.);
+        if(recent.size()==32)recent.erase(recent.begin());
+        recent.push_back({{"frameLocal",true},{"penetrated",true},{"kind","impact"},{"face",y>0?"top":"bottom"},
+            {"x",x},{"y",y},{"radiusM",radius},{"timeS",.02*i},{"temperatureK",285.}});
+    }
+    if(count){
+        frame["cppImpactSites"]=recent;
+        const auto& cuts=armor_frame_openings(frame);
+        if(int(cuts.size())!=count)throw std::runtime_error("Lost permanent plate openings");
+        proof["openings"]=cuts.size();proof["recentMarks"]=recent.size();
+        // Save exact geometry of the three old holes to compare captures
+        // independently of shading, antialiasing and the new, adjacent marks.
+        Json retained=Json::array();
+        for(const auto& ring:frame_visual_openings(frame,2)){
+            if(ring.empty()||ring.front().x>=-1.38)continue;
+            Json outline=Json::array();
+            for(const auto& v:ring)outline.push_back({v.x,v.y});
+            retained.push_back(std::move(outline));
+        }
+        if(retained.size()!=3)throw std::runtime_error("Missing old holes in the cladding mesh");
+        proof["oldContours"]=std::move(retained);
+    }
+    if(shards){
+        // Keep the same two records and report text in the blank control.
+        // Only the location of the large shard changes, to far off screen.
+        auto source=app.catalog->default_part("tank-medium","tank-source");
+        source["fuelKg"]=0.;
+        auto shard=[&](const char* id,double x,double y,double angle,double r){
+            State s{};s.x=x*.001;s.y=1.e9+y*.001;s.theta=angle;s.t=app.lab_elapsed;
+            Json polygon=Json::array({{{"x",-r},{"y",-.42*r}},{{"x",.14*r},{"y",-.65*r}},
+                {{"x",r},{"y",.22*r}},{{"x",-.48*r},{"y",.68*r}}});
+            auto piece=state_to_json(s);
+            piece.update(Json{{"s",state_to_json(s)},{"id",id},{"typeId","tank-medium"},{"ownerId","lab-target"},
+                {"sourcePartId","tank-source"},{"sourceTypeId","tank-medium"},{"fragmentSource",source},
+                {"cppFragment",true},{"attached",false},{"destroyed",false},{"age",.7},{"temperatureK",285.},
+                {"fragmentPolygon",polygon},{"fragmentOriginX",0.},{"fragmentOriginY",0.},
+                {"fragmentMassKg",3.},{"fragmentRadiusM",1.1*r},{"health",1.}});
+            debris.push_back(std::move(piece));
+        };
+        shard("lab-shard-inner",blank?40.:-.31,.04,.24,.81);
+        shard("lab-shard-outer",2.65,.16,-.38,.21);
+    }
+    Json parts=Json::array({frame});
+    const auto mass=app.catalog->mass_properties(parts);
+    State state{};state.x=number(mass.at("com"),"x")*.001;state.y=1.e9+number(mass.at("com"),"y")*.001;
+    state.t=app.lab_elapsed;
+    const auto pose=state_to_json(state);
+    Json bodies=Json::array({{{"id","lab-target"},{"parts",parts},{"mass",mass},{"state",pose},{"crashed",false}}});
+    Json report={{"status","固定画面检查"},{"time",app.lab_elapsed},{"live",true},{"parts",parts},
+        {"bodies",bodies},{"state",pose},{"events",Json::array()},{"projectiles",Json::array()},{"debris",debris}};
+    app.lab_parameters={{"mode","impact"},{"kind","ciws-phalanx"},{"face","top"},{"fireMode","continuous"},
+        {"targetPartId","p1"},{"blueprint",design},{"sourceBlueprint",design},{"lastReport",std::move(report)}};
+    app.set_meta("lab_source",String("imported"));app.set_meta("lab_weapon_family",String("gun"));
+    app.set_meta("lab_cutaway",cutaway);app.set_meta("lab_particles",true);app.set_meta("lab_boxes",false);
+    app.set_meta("lab_auto_frame",false);app.set_meta("lab_view_scale",212.);app.set_meta("lab_view_pan",Vector2());
+    proof["fragmentRecords"]=debris.size();
+    fixture_evidence(app,proof);
+}
 }
 // Deterministic development fixtures are reachable through explicit CLI actions.
 // They use the same editors/simulation/weapons as the interactive application.
@@ -117,6 +206,112 @@ bool apply_performance_fixture(MoonFlightApp& app,String command){
     }else if(kind=="workshop-drag"||kind=="workshop-crew"||kind=="workshop-armor"||kind=="workshop-tabs"){
         app.page="assembly";auto design=app.catalog->presets[0];if(kind=="workshop-armor")for(auto& p:design["parts"])if(text(app.catalog->definition(p),"category")=="tank"){p["tankFrame"]=true;p["armor"]=Json::array({{{"id","a-show"},{"materialId","M-11"},{"thicknessMm",5},{"gapMm",50}},{{"id","a-show2"},{"materialId","M-02"},{"thicknessMm",20},{"gapMm",100}}});}app.editor->set_blueprint(design);app.set_meta("assembly_category",kind=="workshop-tabs"?String("components"):kind=="workshop-crew"?String("crew"):String("tank"));app.rebuild();
         if(kind=="workshop-crew")for(const auto& p:app.editor->blueprint["parts"])if(text(app.catalog->definition(p),"category")=="crew"){app.editor->select(text(p,"id"));app.assembly_palette_hover(String::utf8(text(p,"typeId").c_str()));break;}
+    }else if(kind=="lab-armor-early"||kind=="lab-armor-late"||kind=="lab-armor-blank"||
+             kind=="lab-armor-covered"||kind=="lab-armor-cutaway"||kind=="lab-armor-dense"){
+        armor_lab_snapshot(app,kind);
+    }else if(kind.rfind("lab-capsule-",0)==0){
+        app.page="lab";
+        app.rebuild();
+        const bool before=kind=="lab-capsule-start",cold=kind=="lab-capsule-cold",dry=kind=="lab-capsule-dry";
+        const bool close=before||cold||kind=="lab-capsule-hot";
+        const std::string id=kind=="lab-capsule-small"?"tank-small":kind=="lab-capsule-large"?"tank-large":"tank-medium";
+        auto tank=app.catalog->default_part(id,"p1");
+        if(dry)tank["fuelKg"]=0.;
+        auto& params=app.lab_parameters;
+        params["blueprint"]={{"name","Capsule QA"},{"rootId","p1"},{"parts",Json::array({tank})}};
+        params["sourceBlueprint"]=params.at("blueprint");
+        params["targetPartId"]="p1";
+        params["mode"]="laser";
+        params["face"]="top";
+        params["angleDeg"]=45.;
+        params["offsetM"]=0.;
+        params["laserId"]="large";
+        params["distanceKm"]=1.;
+        params["durationS"]=3.;
+        params["continuousLaser"]=!cold;
+        params["recordTimeline"]=false;
+        app.set_meta("lab_source",String("imported"));
+        app.set_meta("lab_particles",true);
+        app.rebuild();
+        LaboratorySession bench(*app.catalog,params);
+        bench.advance(before?.25:cold?12.:close?3.:15.,0);
+        auto report=bench.report(false);
+        const auto& part=report.at("parts").at(0);
+        const auto& sites=part.at("cppImpactSites");
+        const auto& mark=sites.front();
+        const auto& fluid=part.value("cppTankFluid",Json::object());
+        const auto count=fluid.value("holes",Json::array()).size();
+        const double lost=number(tank,"fuelKg")-number(part,"fuelKg");
+        if(flag(part,"destroyed")||!flag(part,"attached",true)||number(part,"health")<=0.||
+           !report.at("debris").empty()||!flag(mark,"tankMelt")||flag(mark,"penetrated")==before||
+           (before?count!=0:count==0)||(dry||before?std::abs(lost)>1.e-9:lost<=0.))
+            throw std::runtime_error("Unexpected cylinder skin, fluid or debris state");
+        const auto state=state_from_json(report.at("state"));
+        auto focus=Vec2d{state.x*1000.,(state.y-1.e9)*1000.};
+        if(close)focus=focus+rotate({number(mark,"x"),number(mark,"y")},state.theta);
+        const double zoom=close?1500.:id=="tank-large"?141.:180.;
+        app.set_meta("lab_view_scale",zoom);
+        app.set_meta("lab_auto_frame",false);
+        app.set_meta("lab_view_pan",Vector2(float(-focus.x*zoom),float(focus.y*zoom+(close?0.:34.))));
+        app.lab_elapsed=bench.time();
+        app.lab_running=false;
+        report["live"]=true;
+        params["lastReport"]=report;
+        fixture_evidence(app,{{"case",kind},{"part",id},{"timeS",bench.time()},{"holes",count},
+            {"firstRadiusM",number(mark,"radiusM")},{"open",flag(mark,"penetrated")},{"lostKg",lost},
+            {"health",number(part,"health")},{"destroyed",flag(part,"destroyed")},{"debris",report["debris"].size()}});
+    }else if(kind=="lab-sphere-lit"||kind=="lab-sphere-far"||kind=="lab-sphere-edit"){
+        app.page="lab";
+        app.rebuild();
+        auto tank=app.catalog->default_part("tank-sphere-large","p1");
+        auto& params=app.lab_parameters;
+        params["blueprint"]={{"name","球形储罐照射显示验证"},{"rootId","p1"},{"parts",Json::array({tank})}};
+        params["sourceBlueprint"]=params.at("blueprint");
+        params["targetPartId"]="p1";
+        params["mode"]="laser";
+        params["face"]="top";
+        params["angleDeg"]=45.;
+        params["offsetM"]=0.;
+        params["laserId"]="large";
+        params["distanceKm"]=500.;
+        params["durationS"]=10.;
+        params["continuousLaser"]=true;
+        params["recordTimeline"]=false;
+        app.set_meta("lab_auto_frame",true);
+        app.set_meta("lab_source",String("imported"));
+        app.rebuild();
+        // Exercise the UI callback without rebuilding the hint between edits.
+        auto hint=[&](){
+            auto* l=Object::cast_to<Label>(app.screen->find_child("LabLightEstimate",true,false));
+            if(!l)throw std::runtime_error("No distance estimate");
+            return std::string(l->get_text().utf8().get_data());
+        };
+        const auto outside=hint();
+        app.laboratory_numeric(1.,"distanceKm");
+        const auto inside=hint();
+        app.laboratory_numeric(500.,"distanceKm");
+        if(outside.find("0 W")==std::string::npos||inside==outside||hint()!=outside)
+            throw std::runtime_error("Stale lab preview after changing distance");
+        if(kind=="lab-sphere-lit")app.laboratory_numeric(1.,"distanceKm");
+        LaboratorySession bench(*app.catalog,params);
+        bench.advance(.5,0);
+        auto report=bench.report(false);
+        const auto& light=report.at("laser");
+        const bool lit=kind=="lab-sphere-lit";
+        if(lit!=(!report.at("beams").empty())||lit!=(number(light,"onTargetPowerW")>0.))
+            throw std::runtime_error("Sphere display test has unexpected contact");
+        report["live"]=true;
+        params["lastReport"]=report;
+        app.lab_elapsed=bench.time();
+        app.lab_running=false;
+        if(kind=="lab-sphere-edit"){
+            app.laboratory_numeric(1.,"distanceKm");
+            if(params.contains("lastReport")||hint()!=inside)
+                throw std::runtime_error("Previous test retained after edit");
+        }
+        fixture_evidence(app,{{"case",kind},{"timeS",app.lab_elapsed},{"previewUpdated",true},
+                             {"status",text(light,"status")},{"beams",report["beams"].size()},
+                             {"power",number(light,"onTargetPowerW")},{"estimate",hint()}});
     }else if(kind.rfind("lab-",0)==0&&kind!="lab-laser-active"&&kind!="lab-report"&&kind!="lab-unlimited"){
         app.page="lab";app.rebuild();if(kind=="lab-ship")app.laboratory_action("source_blueprint");else app.laboratory_action("source_plate");app.laboratory_action("armor_double");if(kind=="lab-laser"){app.set_meta("lab_weapon_family",String("laser"));app.lab_parameters["mode"]="laser";app.lab_parameters["durationS"]=1.;}if(kind=="lab-gun"){app.set_meta("lab_weapon_family",String("gun"));app.lab_parameters["kind"]="ciws-phalanx";app.lab_parameters["fireMode"]="continuous";app.lab_parameters["fireDurationS"]=1.;}if(kind=="lab-impact"||kind=="lab-projectile"){app.lab_parameters["recordTimeline"]=true;app.lab_parameters["speedMS"]=100.;app.lab_parameters["lastReport"]=laboratory_trial(*app.catalog,app.lab_parameters);app.lab_elapsed=number(app.lab_parameters["lastReport"],"time");app.lab_running=false;if(kind=="lab-projectile")for(const auto& frame:app.lab_parameters["lastReport"]["timeline"])if(!frame["projectiles"].empty()){app.lab_elapsed=number(frame,"time");break;}}
     }else if(kind=="laboratory"){

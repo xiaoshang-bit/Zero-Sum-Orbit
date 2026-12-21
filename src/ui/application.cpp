@@ -1,5 +1,10 @@
 #include "../core/part_limits.hpp"
+#include "decal_tools.hpp"
+#include "decal_palette.hpp"
 #include "core/time_warp.hpp"
+#include "core/fusion_selftest.hpp"
+#include "core/truss_selftest.hpp"
+#include "core/separation_selftest.hpp"
 #include "lunar_palette.hpp"
 #include "ui/kkv_control.hpp"
 #include "core/kkv_geometry.hpp"
@@ -173,14 +178,14 @@ static uint64_t flight_visual_stamp(MoonFlightApp& app){
             // A clear miss has no hit/beam effect to force redraw. Preserve the
             // real optical shutter transition in the otherwise idle flight view.
             quant(number(p,"lastLaserOpticalW")>0?1.:0.,1);
-            quant(number(p,"chargeWh"),.1);if(number(p,"temperatureK")>590)quant(number(p,"temperatureK"),.1);for(auto key:{"armor","shellDamageSites","frameNodes","frameTaperProfile","frameBraceProfile","frameVisualStyle","frameDamage","frameTornLeft","frameTornRight"})if(p.contains(key))mix(std::hash<std::string>{}(p[key].dump()));if(p.contains("cppPanelThermal"))for(const auto& temperature:p["cppPanelThermal"]["nodesK"]){double t=temperature.get<double>();quant(t>590?t:0.,4.);}
+            quant(number(p,"chargeWh"),.1);if(number(p,"temperatureK")>590)quant(number(p,"temperatureK"),.1);for(auto key:{"armor","shellDamageSites","frameNodes","frameTaperProfile","frameBraceProfile","frameVisualStyle","frameDamage","cppArmorWreck","cppFrameOpenings","frameTornLeft","frameTornRight"})if(p.contains(key))mix(std::hash<std::string>{}(p[key].dump()));if(p.contains("cppPanelThermal"))for(const auto& temperature:p["cppPanelThermal"]["nodesK"]){double t=temperature.get<double>();quant(t>590?t:0.,4.);}
         }
     }return h;
 }
 
 MoonFlightApp::MoonFlightApp()=default;
 MoonFlightApp::~MoonFlightApp(){celestial_planet_cleanup();clear_lab_audio_probe(this);clear_radar_audio(this);clear_armor_audio(this);cancel_laboratory();clear_lunar_navigation_preview(this);probe_event("application_teardown");clear_reference_plume_visual_cache();clear_part_visual_cache();clear_designer_visual_cache();clear_sensor_visual_cache();if(runtime_probe)runtime_probe->stop();}
-void MoonFlightApp::_bind_methods(){ClassDB::bind_method(D_METHOD("rebuild"),&MoonFlightApp::rebuild);}
+void MoonFlightApp::_bind_methods(){ClassDB::bind_method(D_METHOD("rebuild"),&MoonFlightApp::rebuild);ClassDB::bind_method(D_METHOD("action","command"),&MoonFlightApp::action);}
 String MoonFlightApp::tr_text(const std::string& source)const{
     static const std::map<std::string,std::pair<std::string,std::string>> fields{{"x",{"X","m"}},{"y",{"Y","m"}},{"width",{"宽度","m"}},{"height",{"高度","m"}},{"dryMassKg",{"干质量","kg"}},{"hp",{"生命值",""}},{"powerW",{"耗电","W"}},{"maxTemperatureK",{"最高工作温度","K"}},{"emissivity",{"发射率",""}},{"thrustN",{"推力","N"}},{"forceN",{"推力","N"}},{"ispSeconds",{"比冲","s"}},{"capacityWh",{"电容量","Wh"}},{"capacityKg",{"储量","kg"}},{"angle",{"角度","°"}},{"scale",{"缩放",""}},{"roughness",{"粗糙度",""}},{"vignette",{"边缘暗化",""}},{"relief",{"表面起伏",""}},{"scaleM",{"纹理尺寸","m"}},{"searchRangeKm",{"搜索范围","km"}},{"trackingRangeKm",{"跟踪范围","km"}},{"communicationRangeKm",{"通信范围","km"}}};
     auto field=fields.find(source);if(field!=fields.end())return tr_text(field->second.first)+(field->second.second.empty()?String():gs(" / "+field->second.second));
@@ -195,15 +200,26 @@ Label* MoonFlightApp::label(Control* parent,String text,int size){auto* l=memnew
 Button* MoonFlightApp::button(Control* parent,String text,String command,Vector2 minimum){auto* b=memnew(Button);b->set_text(tr_text(utf8(text)));b->set_custom_minimum_size(minimum);b->set_focus_mode(Control::FOCUS_NONE);parent->add_child(b);b->connect("pressed",callable_mp(this,&MoonFlightApp::action).bind(command));return b;}
 OptionButton* MoonFlightApp::option(Control* parent,String field){auto* o=memnew(OptionButton);o->set_custom_minimum_size({120,36});parent->add_child(o);o->connect("item_selected",callable_mp(this,&MoonFlightApp::option_changed).bind(field));return o;}
 SpinBox* MoonFlightApp::spin(Control* parent,String caption,String field,double v,double lo,double hi,double step){auto source=utf8(caption);auto split=source.rfind(" / ");set_meta("input_units_"+field.sha256_text(),String());if(split!=std::string::npos){auto base=source.substr(split+3),unit=chosen_unit(base);if(unit!=base){set_meta("input_units_"+field.sha256_text(),gs(Json::array({base,unit}).dump()));caption=gs(source.substr(0,split+3)+unit);v=convert_unit(v,base,unit);lo=convert_unit(lo,base,unit);hi=convert_unit(hi,base,unit);step=convert_unit(step,base,unit)-convert_unit(0,base,unit);}}label(parent,caption,13);auto* s=memnew(SpinBox);s->set_min(lo);s->set_max(hi);for(int i=0;i<8&&step>1e-9&&std::abs(lo/step-std::round(lo/step))>1e-6;++i)step/=10;s->set_step(step);s->set_value(v);s->set_custom_minimum_size({110,34});parent->add_child(s);wire_live_spin(s,callable_mp(this,&MoonFlightApp::numeric_changed).bind(field),callable_mp_static(&begin_live_model_edit).bind(this),callable_mp_static(&end_live_model_edit).bind(this));return s;}
-Control* MoonFlightApp::panel(Control* parent,Vector2 p,Vector2 s){auto* item=memnew(Panel);item->add_theme_stylebox_override("panel",box(Color::html("#1b1b1aed"),Color::html(lunar_palette::edge),9));parent->add_child(item);place(item,p,s);return item;}
+Control* MoonFlightApp::panel(Control* parent,Vector2 p,Vector2 s){auto* item=memnew(Panel);item->add_theme_stylebox_override("panel",box(Color::html(lunar_palette::second_sun()?lunar_palette::panel:"#1b1b1aed"),Color::html(lunar_palette::edge),9));parent->add_child(item);place(item,p,s);return item;}
 MoonFlightCanvas* MoonFlightApp::make_canvas(Control* parent,String context){
     auto* view=memnew(MoonFlightCanvas);view->app=this;view->context=context;parent->add_child(view);view->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);view->set_mouse_filter(Control::MOUSE_FILTER_STOP);view->set_focus_mode(Control::FOCUS_ALL);
+    if(context=="assembly")view->connect("mouse_exited",callable_mp_static(&clear_decal_pointer).bind(this));
     if(context=="flight")view->connect("mouse_exited",callable_mp_static(&clear_celestial_hover).bind(this));
     const double sampling=number(preferences,"renderScale",1);
     if(context=="flight"&&(sampling==.75||sampling==1.25)){
         auto* target=memnew(SubViewport);view->add_child(target);auto size=get_size();target->set_size({int(std::clamp(size.x*sampling,16.,8192.)),int(std::clamp(size.y*sampling,16.,8192.))});target->set_disable_3d(true);target->set_update_mode(SubViewport::UPDATE_WHEN_VISIBLE);target->set_canvas_transform(Transform2D(float(sampling),0,0,float(sampling),0,0));
         auto* rendering=memnew(MoonFlightCanvas);target->add_child(rendering);rendering->app=this;rendering->context=context;rendering->set_size(size);rendering->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);view->render_target=rendering;
         auto* picture=memnew(TextureRect);view->add_child(picture);picture->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);picture->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);picture->set_stretch_mode(TextureRect::STRETCH_SCALE);Ref<Texture2D> viewport_texture=target->call("get_texture");picture->set_texture(viewport_texture);picture->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);picture->set_texture_filter(CanvasItem::TEXTURE_FILTER_LINEAR);
+    }
+    if(context=="flight"){
+        // Planet materials draw on child items. Give navigation its own
+        // unscaled layer above them, below the HUD, with input on the map.
+        auto* markers=memnew(MoonFlightCanvas);
+        markers->app=this;markers->context="map_navigation";
+        markers->set_name("MapNavigation");
+        markers->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+        view->add_child(markers);
+        markers->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
     }
     return view;
 }
@@ -218,6 +234,19 @@ void MoonFlightApp::_ready(){
     }
     if(Engine::get_singleton()->is_editor_hint())return;
     start_runtime_probe();
+    // Load once before the progress screen is built, so it matches the saved UI.
+    try{
+        preferences=Json{{"language","zh-CN"},{"showOrbit",true},{"showKkvOrbits",true},{"showApsides",true},{"showSoi",true},{"showEffects",true},{"showShadows",true},{"showParticles",true},{"simplePlumes",false},{"enhancedFusionPlumes",false},{"showTelemetry",true},{"showPerformance",false},{"showPartBoxes",false},{"graphicsPreset","high"},{"celestialEffects","high"},{"materialDetail","high"},{"patternScale",.5},{"materialReflection","normal"},{"materialRoughnessScale",1.},{"renderScale",1.},{"textureQuality","auto"},{"maxFPS",120},{"uiScale",1.0},{"uiStyle","tranquility"},{"keyBindings",default_key_bindings_json()}};
+        if(FileAccess::file_exists("user://settings.json"))preferences.merge_patch(load_resource_json("user://settings.json"));
+        preferences["enhancedFusionPlumes"]=flag(preferences,"enhancedFusionPlumes",false);
+        const bool sun=text(preferences,"uiStyle")=="second_sun";
+        preferences["uiStyle"]=sun?"second_sun":"tranquility";
+        lunar_palette::select(sun);
+    }catch(const std::exception& e){
+        UtilityFunctions::printerr("MoonFlight settings: ",gs(e.what()));
+        label(this,gs("设置加载失败：")+gs(e.what()),20);
+        return;
+    }
     // Native/headless assertions do not have a renderer to warm. Interactive
     // startup yields to the renderer first so loading is visible before work.
     bool native_test=false;for(const auto& arg:OS::get_singleton()->get_cmdline_user_args())if(arg=="--self-test")native_test=true;
@@ -232,9 +261,7 @@ void MoonFlightApp::initialize_runtime(){
         probe_event("resource_end",{{"resource","ui_font"},{"loaded",ui_font.is_valid()}});
         Ref<FontFile> font_file=ui_font;if(font_file.is_valid()){font_file->set_font_weight(400);Dictionary axes;axes[int64_t(0x77676874)]=450;font_file->set_variation_coordinates(0,axes);}
         Ref<SystemFont> serif;serif.instantiate();PackedStringArray names;for(auto name:{"SimSun","Noto Serif CJK SC","Songti SC","STSong"})names.append(name);serif->set_font_names(names);TypedArray<Ref<Font>> fallbacks;fallbacks.push_back(ui_font);serif->set_fallbacks(fallbacks);Ref<FontVariation> title_font;title_font.instantiate();title_font->set_base_font(serif);title_font->set_variation_embolden(.3);menu_title_font=title_font;
-        Ref<Theme> theme;theme.instantiate();theme->set_default_font(ui_font);theme->set_default_font_size(15);
-        install_lunar_ui(this,theme);
-        set_theme(theme);
+        apply_ui_style(this,lunar_palette::second_sun());
         catalog=std::make_unique<Catalog>();Json documents=Json::object();
         for(const char* name:{"parts_52.json","materials_all_with_legacy.json","materials_menu_90.json","propulsion.json","blueprints_6.json","locales_zh_en_ru.json","weapons_sensors_ai.json","surface_and_developer.json","settings_and_orbit.json"}){probe_phase("load-catalog");probe_event("resource_begin",{{"resource",name}});documents[name]=load_resource_json(String("res://data/")+name);probe_event("resource_end",{{"resource",name}});}
         load_celestial_catalog(load_resource_json("res://data/celestial_bodies.json"));
@@ -244,8 +271,6 @@ void MoonFlightApp::initialize_runtime(){
         load_celestial_catalog_directory(utf8(custom_celestials));
         catalog->load_documents(documents);configure_package_types(catalog->surface);
         Json part_order=Json::array();for(const auto& part:documents["parts_52.json"])part_order.push_back(part["id"]);set_meta("assembly_catalog_order",gs(part_order.dump()));
-        preferences=Json{{"language","zh-CN"},{"showOrbit",true},{"showKkvOrbits",true},{"showApsides",true},{"showSoi",true},{"showEffects",true},{"showShadows",true},{"showParticles",true},{"simplePlumes",false},{"showTelemetry",true},{"showPerformance",false},{"showPartBoxes",false},{"graphicsPreset","high"},{"celestialEffects","high"},{"materialDetail","high"},{"patternScale",.5},{"materialReflection","normal"},{"materialRoughnessScale",1.},{"renderScale",1.},{"textureQuality","auto"},{"maxFPS",120},{"uiScale",1.0},{"keyBindings",default_key_bindings_json()}};
-        if(FileAccess::file_exists("user://settings.json"))preferences.merge_patch(load_resource_json("user://settings.json"));
         language=gs(text(preferences,"language","zh-CN"));
         // Old development preferences used 0 (unlimited). Migrate that setting.
         if(number(preferences,"maxFPS")<=0)preferences["maxFPS"]=120;
@@ -259,7 +284,9 @@ void MoonFlightApp::initialize_runtime(){
         developer_project=make_part_project(type);designer=std::make_unique<PartProjectEditor>(developer_project);
         if(FileAccess::file_exists("user://developer_draft.json")){try{designer->set_project(import_part_package(load_resource_json("user://developer_draft.json")));set_meta("designer_saved_draft",true);}catch(const std::exception& e){message=gs(e.what());}}
         lab_parameters=Json{{"materialId","M-02"},{"thicknessMm",10.0},{"massKg",100.0},{"speedMS",100.0},{"widthM",.6},{"heightM",.6},{"kind","block"},{"restitution",.2},{"mode","impact"},{"durationS",1.0},{"laserId","small"},{"distanceKm",1.0},{"continuousLaser",true},{"fireMode","continuous"}};
-        probe_phase("load-textures");probe_event("resource_begin",{{"resource","planet_textures"},{"legacyEarthMoonRemoved",true}});earth_texture=ResourceLoader::get_singleton()->load("res://assets/planets/earth_8x.png");moon_texture=ResourceLoader::get_singleton()->load("res://assets/planets/moon_8x.png");earth_clouds_texture=ResourceLoader::get_singleton()->load("res://assets/planets/earth_clouds_8x.png");probe_event("resource_end",{{"resource","planet_textures"},{"earth8x",earth_texture.is_valid()},{"moon8x",moon_texture.is_valid()},{"earthClouds8x",earth_clouds_texture.is_valid()}});
+        probe_phase("load-textures");
+        prepare_planet_fields();
+        probe_event("resource_end",{{"resource","planet_textures"},{"layers",planet_texture_levels.size()},{"residentBytes",planet_texture_resident_bytes}});
         file_dialog=memnew(FileDialog);file_dialog->set_access(FileDialog::ACCESS_FILESYSTEM);file_dialog->set_use_native_dialog(true);add_child(file_dialog);file_dialog->connect("file_selected",callable_mp(this,&MoonFlightApp::path_selected));
         file_dialog->connect("dir_selected",callable_mp(this,&MoonFlightApp::path_selected));
         auto args=OS::get_singleton()->get_cmdline_user_args();for(int i=0;i<args.size();++i){if(args[i]=="--benchmark-seconds"&&i+1<args.size())benchmark_seconds=args[++i].to_float();else if(args[i]=="--benchmark-redraw")benchmark_redraw=true;else if(args[i]=="--frame-limit"&&i+1<args.size())diagnostic_frame_limit=std::clamp(int(args[++i].to_int()),15,240);}benchmark_redraw=benchmark_redraw&&benchmark_seconds>0;
@@ -279,6 +306,7 @@ void MoonFlightApp::initialize_runtime(){
 void MoonFlightApp::_process(double dt){
     if(startup_loading){process_startup_loading();return;}
     if(!sim)return;
+    finish_planet_load();
     if(page=="flight"&&bool(get_meta("cinematic_clear_screen",false))&&screen)for(int i=0;i<screen->get_child_count();++i)if(auto* child=Object::cast_to<Control>(screen->get_child(i)))if(child!=canvas)child->hide();
     const bool profile_process=flag(sim->settings,"profileCombatSystems")||debug_overlay_visible(*this);const uint64_t process_started=profile_process?Time::get_singleton()->get_ticks_usec():0;uint64_t phase_started=process_started;auto process_phase=[&](const char* name){if(profile_process){auto at=Time::get_singleton()->get_ticks_usec();process_phase_profile[name]=double(at-phase_started)/1000.;phase_started=at;}};
     // Embedded dialogs can emit a focus-out without the native app losing
@@ -292,6 +320,7 @@ void MoonFlightApp::_process(double dt){
             restart_combat_measurement(*this);
             const auto ready=Time::get_singleton()->get_ticks_usec();
             set_meta("combat_fixture_reset_ms",double(ready-setup_started)/1000.);
+            set_meta("combat_start_draws",number(canvas_draw_counts,"flight"));
             set_meta("combat_measurement_restarted",true);set_meta("benchmark_measurement_sim_time",sim->time);
             // Start the combat clock only after scene construction has finished.
             // Keep every subsequent firing, contact and rendering stall in it.
@@ -306,7 +335,10 @@ void MoonFlightApp::_process(double dt){
         if(resize_pending){resize_timer+=clipped;if(resize_timer>=.15){resize_pending=false;resize_timer=0;if(get_size()!=layout_size){if(page=="designer")if(auto* line=Object::cast_to<LineEdit>(get_viewport()->gui_get_focus_owner()))line->emit_signal("text_submitted",line->get_text());if(page=="assembly"&&has_meta("assembly_name_input"))if(auto* name=Object::cast_to<LineEdit>(get_meta("assembly_name_input").get_validated_object()))assembly_name_changed(name->get_text());rebuild();}}}
         if(page=="designer"&&bool(get_meta("designer_initialized",false))&&bool(get_meta("designer_pending_draft",false))&&!designer_pointer_active(this)&&designer&&!designer->editing()){auto last=uint64_t(int64_t(get_meta("designer_last_draft_save_usec",int64_t(0))));if(now-last>=1000000){set_meta("designer_last_draft_save_usec",int64_t(now));save_resource_json("user://developer_draft.json",designer->project);set_meta("designer_pending_draft",false);set_meta("designer_saved_draft",true);}}
         process_phase("housekeepingMs");health_timer+=clipped;if(health_timer>=1){health_timer=0;record_runtime_health("running");}
-        process_phase("healthFlushMs");tick_private_fleet_input(*this);tick_fragment_performance_fixture(*this);if(page=="flight"){update_kkv_controls(*this,clipped);update_flight_coast_warp();if(!sim->paused&&sim->controlled_kkv_id.empty()&&!sim->player_controls_locked()){bool up=false,down=false;for(const auto k:flight_keys){if(key_matches_binding(preferences,"throttle_up",Key(k)))up=true;if(key_matches_binding(preferences,"throttle_down",Key(k)))down=true;}double delta=(up?1.:0.)-(down?1.:0.);sim->throttle=std::clamp(sim->throttle+delta*clipped*.5,0.,1.);}process_phase("flightControlsMs");probe_phase("physics");auto begin=Time::get_singleton()->get_ticks_usec();
+        process_phase("healthFlushMs");tick_private_fleet_input(*this);tick_fragment_performance_fixture(*this);if(page=="flight"){update_kkv_controls(*this,clipped);update_flight_coast_warp();if(!sim->paused&&sim->controlled_kkv_id.empty()&&!sim->player_controls_locked()){bool up=false,down=false;for(const auto k:flight_keys){if(key_matches_binding(preferences,"throttle_up",Key(k)))up=true;if(key_matches_binding(preferences,"throttle_down",Key(k)))down=true;}double delta=(up?1.:0.)-(down?1.:0.);if(delta!=0.){
+            sim->throttle=std::clamp(sim->throttle+delta*clipped*.5,0.,1.);
+            if(proxy_pilot_available())pilot_throttle=sim->throttle;
+        }}process_phase("flightControlsMs");probe_phase("physics");auto begin=Time::get_singleton()->get_ticks_usec();
             auto* display=canvas&&canvas->render_target?canvas->render_target:canvas;
             FlightOpticalFrame* exposure=nullptr;
             if(display&&!map_view&&!sim->paused&&sim->player()){
@@ -404,7 +436,28 @@ void MoonFlightApp::_process(double dt){
         if(canvas){
             bool redraw=page=="flight"||(page=="lab"&&lab_running);
             if(page=="designer"&&canvas->context=="designer_animation"&&bool(get_meta("designer_playing",true))&&preview_redraw_timer>=1./30.){redraw=true;preview_redraw_timer=0;if(screen&&designer&&designer->project["effects"].contains("plume")){if(auto* scrub=Object::cast_to<HSlider>(screen->find_child("DevPlumeScrub",true,false)))scrub->set_value_no_signal(std::fmod(double(get_meta("designer_preview_time",0.)),number(designer->project["effects"]["plume"],"loopSeconds",2)));}}
-            if(page=="flight"&&!map_view&&!sim->engine_latched&&sim->projectiles.empty()&&sim->beams.empty()&&sim->debris.empty()){
+            // CanvasItem keeps its submitted drawing while the simulation is
+            // frozen. A paused ship view changes on input, not on the presence
+            // of debris anywhere in the solar system. Camera controls and
+            // selections explicitly request redraws. A new canvas is dirty.
+            const bool frozen=page=="flight"&&!map_view&&sim->paused;
+            if(frozen){
+                auto* display=canvas->render_target?canvas->render_target:canvas;
+                auto& exposure=display->optical_frame;
+                // Finish real-time shutter trails, including one final clean frame.
+                if(exposure.needs_draw()&&sim->player()){
+                    const auto size=display->get_size();
+                    exposure.begin(*sim,controlled_vehicle_state(this),camera,{size.x,size.y},ship_scale,double(now)/1e6);
+                }
+                redraw=!canvas->has_meta("paused_flight_time")||
+                    double(canvas->get_meta("paused_flight_time"))!=sim->time||
+                    exposure.needs_draw()||flight_zoom_motion.active();
+                if(redraw)canvas->set_meta("paused_flight_time",sim->time);
+            }else if(canvas->has_meta("paused_flight_time")){
+                canvas->remove_meta("paused_flight_time");
+                if(has_meta("flight_visual_stamp"))remove_meta("flight_visual_stamp");
+            }
+            if(!frozen&&page=="flight"&&!map_view&&!sim->engine_latched&&sim->projectiles.empty()&&sim->beams.empty()&&sim->debris.empty()){
                 bool jets=false;if(auto* player=sim->player())for(auto& s:sim->ships){double x=((s.state.x-player->state.x)*1000-camera.x)*ship_scale,y=-((s.state.y-player->state.y)*1000-camera.y)*ship_scale,radius=number(s.stats,"radius",10)*ship_scale;if(std::abs(x)<=get_size().x*.5+radius&&std::abs(y)<=get_size().y*.5+radius&&!s.runtime.value("lastRcsJets",Json::array()).empty())jets=true;}
                 const auto* display=canvas->render_target?canvas->render_target:canvas;
                 jets=jets||display->optical_frame.needs_draw();
@@ -455,11 +508,11 @@ void MoonFlightApp::record_runtime_health(String stage){
 void MoonFlightApp::_notification(int what){
     if(what==NOTIFICATION_WM_WINDOW_FOCUS_OUT||what==NOTIFICATION_APPLICATION_FOCUS_OUT||what==NOTIFICATION_WM_CLOSE_REQUEST){flight_zoom_motion.cancel();cancel_flight_pan(*this);}
     if((what==NOTIFICATION_WM_WINDOW_FOCUS_OUT||what==NOTIFICATION_APPLICATION_FOCUS_OUT||what==NOTIFICATION_WM_CLOSE_REQUEST)&&bool(get_meta("frame_node_drag",false))){set_meta("frame_node_drag",false);if(editor)editor->end_edit(true);}
-    if(what==NOTIFICATION_WM_WINDOW_FOCUS_OUT||what==NOTIFICATION_APPLICATION_FOCUS_OUT)clear_celestial_hover(this);
+    if(what==NOTIFICATION_WM_WINDOW_FOCUS_OUT||what==NOTIFICATION_APPLICATION_FOCUS_OUT){clear_celestial_hover(this);stop_decal_gestures(this);}
     if(what==NOTIFICATION_WM_WINDOW_FOCUS_OUT||what==NOTIFICATION_APPLICATION_FOCUS_OUT){bool active=designer_pointer_active(this);designer_cancel_pointer(this);if(active&&page=="designer"){if(canvas)canvas->queue_redraw();call_deferred("rebuild");}}
-    if(what==NOTIFICATION_WM_WINDOW_FOCUS_OUT||what==NOTIFICATION_APPLICATION_FOCUS_OUT){window_focused=false;set_meta("assembly_box_select",false);set_meta("assembly_split_drag",false);if(editor&&editor->placement_dragging())editor->end_placement_drag(true);dragging=pan_drag=assembly_move_started=false;if(page=="assembly"&&canvas)canvas->queue_redraw();assembly_palette_type=String();if(has_meta("assembly_drag_canvas"))if(auto* c=Object::cast_to<Control>(get_meta("assembly_drag_canvas").get_validated_object()))c->queue_redraw();apply_frame_policy();if(sim){flight_keys.clear();update_flight_keys();}}
+    if(what==NOTIFICATION_WM_WINDOW_FOCUS_OUT||what==NOTIFICATION_APPLICATION_FOCUS_OUT){window_focused=false;set_meta("assembly_box_select",false);set_meta("assembly_split_drag",false);if(editor&&editor->placement_dragging())editor->end_placement_drag(true);dragging=pan_drag=assembly_move_started=false;if(page=="assembly"&&canvas)canvas->queue_redraw();assembly_palette_type=String();if(has_meta("assembly_drag_canvas"))if(auto* c=Object::cast_to<Control>(get_meta("assembly_drag_canvas").get_validated_object()))c->queue_redraw();apply_frame_policy();if(sim){release_proxy_input();flight_keys.clear();update_flight_keys();}}
     if(what==NOTIFICATION_WM_WINDOW_FOCUS_IN||what==NOTIFICATION_APPLICATION_FOCUS_IN){window_focused=true;apply_frame_policy();}
-    if(what==NOTIFICATION_WM_CLOSE_REQUEST){if(page=="designer")designer_cancel_pointer(this);flush_designer_color_inputs(this);finish_live_inputs(screen);end_live_model_edit(this);if(page=="designer")if(auto* line=Object::cast_to<LineEdit>(get_viewport()->gui_get_focus_owner()))line->emit_signal("text_submitted",line->get_text());record_runtime_health("close-request");save_preferences();if(designer&&bool(get_meta("designer_initialized",false))){try{save_resource_json("user://developer_draft.json",designer->project);}catch(...){}}get_tree()->quit();}
+    if(what==NOTIFICATION_WM_CLOSE_REQUEST){stop_decal_gestures(this);if(page=="designer")designer_cancel_pointer(this);flush_designer_color_inputs(this);finish_live_inputs(screen);end_live_model_edit(this);if(page=="designer")if(auto* line=Object::cast_to<LineEdit>(get_viewport()->gui_get_focus_owner()))line->emit_signal("text_submitted",line->get_text());record_runtime_health("close-request");save_preferences();if(designer&&bool(get_meta("designer_initialized",false))){try{save_resource_json("user://developer_draft.json",designer->project);}catch(...){}}get_tree()->quit();}
     if(what==NOTIFICATION_RESIZED&&screen&&!refreshing){resize_pending=true;resize_timer=0;}
 }
 void MoonFlightApp::show_message(String text){message=text;if(status_label&&page!="assembly")status_label->set_text(text);if(page=="assembly"){const bool error=text.contains(gs("失败"))||text.contains(gs("错误"))||text.contains(gs("无效"))||text.contains(gs("未应用"));update_blueprint_warnings(*this);set_meta("assembly_action_error",error?text:String());update_blueprint_warnings(*this);}if(page=="designer"){if(auto* notice=Object::cast_to<Label>(get_meta("designer_footer_status").get_validated_object()))if(screen&&screen->is_ancestor_of(notice))notice->set_text(text);}if(page=="settings"){set_meta("settings_feedback",text);if(has_meta("settings_feedback_label")){auto* notice=Object::cast_to<Label>(get_meta("settings_feedback_label").get_validated_object());if(notice&&screen&&screen->is_ancestor_of(notice))notice->set_text(text);}}if(page=="flight"&&screen){if(auto* toast=Object::cast_to<Label>(screen->find_child("FlightToast",true,false))){toast->set_text(text);toast->set_visible(!bool(get_meta("cinematic_clear_screen",false))&&!text.is_empty());set_meta("flight_toast_until",Time::get_singleton()->get_ticks_msec()+6000);}}}
@@ -470,6 +523,7 @@ void MoonFlightApp::navigate(String destination){
     if(page=="designer"&&destination!="designer")designer_cancel_pointer(this);
     flush_designer_color_inputs(this);finish_live_inputs(screen);end_live_model_edit(this);
     if(page=="designer"&&destination!="designer")designer_cancel_pointer(this);
+    if(page=="assembly"&&destination!="assembly")close_decal_mode(this);
     if(page=="assembly"&&destination!="assembly"&&has_meta("assembly_name_input"))if(auto* name=Object::cast_to<LineEdit>(get_meta("assembly_name_input",Variant()).get_validated_object()))assembly_name_changed(name->get_text());
     if(destination=="assembly"&&page!="assembly")set_meta("assembly_fit_pending",true);
     if(destination!="flight")set_meta("flight_contact_key",String());
@@ -477,12 +531,14 @@ void MoonFlightApp::navigate(String destination){
     if(page=="designer"&&destination!="designer"&&designer&&bool(get_meta("designer_pending_draft",false))&&bool(get_meta("designer_initialized",false))){save_resource_json("user://developer_draft.json",designer->project);set_meta("designer_pending_draft",false);set_meta("designer_saved_draft",true);}
     if(destination=="help")set_meta("help_origin",page);if(destination=="lab"&&page!="materials")set_meta("lab_origin",page);
     if(destination=="settings"&&page!="settings"){if(page!="help"&&page!="lab"&&page!="slots"&&page!="savegames")set_meta("settings_origin",page);if(page!="help"&&page!="lab"&&page!="slots"&&page!="savegames"){if(has_meta("settings_draft_json"))remove_meta("settings_draft_json");set_meta("settings_tab",String("basic"));}}
-    if(sim){if(page=="flight"&&destination!="flight"){bool prior=sim->paused;sim->paused=true;update_flight_coast_warp();sim->paused=prior;sync_scene();paused_before_menu=prior;flight_keys.clear();update_flight_keys();sim->paused=true;sim->input_turn=sim->input_axial=sim->input_lateral=0;}
+    if(sim){if(page=="flight"&&destination!="flight"){bool prior=sim->paused;sim->paused=true;update_flight_coast_warp();sim->paused=prior;sync_scene();paused_before_menu=prior;release_proxy_input();flight_keys.clear();update_flight_keys();sim->paused=true;sim->input_turn=sim->input_axial=sim->input_lateral=0;}
     if(destination=="flight"){if(!started){sim->systems_step=update_systems;sim->start_flight(editor->blueprint,false);reset_radar_scope_state(this);started=true;paused_before_menu=false;}sim->paused=paused_before_menu;}}
     if(page=="lab"&&destination!="lab"){lab_running=false;cancel_laboratory();}
     probe_event("navigate",{{"from",utf8(page)},{"to",utf8(destination)}});page=destination;dragging=pan_drag=false;record_runtime_health("navigate");rebuild();
 }
 void MoonFlightApp::rebuild(){
+    // The old controls may be freed before their button_up signal arrives.
+    if(pilot_slider_held||pilot_button_burn||(sim&&!sim->pilot_attitude.empty()))release_proxy_input();
     if(bool(get_meta("frame_node_drag",false))){set_meta("frame_node_drag",false);if(editor)editor->end_edit(true);}
     if(!catalog||refreshing)return;designer_cancel_pointer(this);flush_designer_color_inputs(this);finish_live_inputs(screen);end_live_model_edit(this);refreshing=true;
     celestial_pointer_valid=false;
@@ -494,22 +550,51 @@ void MoonFlightApp::rebuild(){
     if(has_meta("designer_refresh_queued"))remove_meta("designer_refresh_queued");
     dragging=false;pan_drag=false;assembly_move_started=false;assembly_palette_type=String();
     for(const char* key:{"designer_dragging","designer_drag_moved","designer_mount_drag","designer_pivot_drag","designer_vertex_drag","designer_resizing","designer_part_preview_drag","designer_material_preview_drag","designer_rig_preview_drag","designer_knife","designer_creating","assembly_selection_dirty","assembly_box_select","assembly_split_drag"})if(has_meta(key))remove_meta(key);
+    const bool sky_menu=page=="menu"||page=="start"||page=="create";
+    if(!sky_menu && has_meta("home_active"))remove_meta("home_active");
     ++rebuild_count;probe_phase("rebuild");probe_event("rebuild_begin",{{"page",utf8(page)},{"count",rebuild_count}});apply_frame_policy();record_runtime_health("rebuild-begin");
-    // Every Object metadata entry belongs to the outgoing UI tree. State metadata
-    // (numbers, strings and JSON) survives; obsolete controls must not.
-    for(const auto& key:get_meta_list())if(get_meta(key).get_type()==Variant::OBJECT)remove_meta(key);
-    if(screen){remove_child(screen);screen->queue_free();}if(has_meta("flight_visual_stamp"))remove_meta("flight_visual_stamp");
-    canvas=nullptr;hud=nullptr;drawer=nullptr;telemetry=nullptr;status_label=nullptr;selection_label=nullptr;runtime_label=nullptr;flight_detail=nullptr;json_editor=nullptr;lab_output=nullptr;
-    part_picker=preset_picker=target_picker=material_picker=language_picker=nullptr;property_x=property_y=property_angle=property_width=property_height=nullptr;
-    screen=memnew(Control);add_child(screen);screen->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+    // Switching between the sky menus swaps just the list. Keep the live
+    // backdrop, title and footer on the same canvas for the whole transition.
+    const bool keep_sky=sky_menu && screen && has_meta("home_active") && layout_size==get_size()
+        && screen->has_node("HomeActions") && status_label;
+    if(!keep_sky){
+        // Every Object metadata entry belongs to the outgoing UI tree. State metadata
+        // (numbers, strings and JSON) survives; obsolete controls must not.
+        for(const auto& key:get_meta_list())if(get_meta(key).get_type()==Variant::OBJECT)remove_meta(key);
+        if(screen){remove_child(screen);screen->queue_free();}if(has_meta("flight_visual_stamp"))remove_meta("flight_visual_stamp");
+        canvas=nullptr;hud=nullptr;drawer=nullptr;telemetry=nullptr;status_label=nullptr;selection_label=nullptr;runtime_label=nullptr;flight_detail=nullptr;json_editor=nullptr;lab_output=nullptr;
+        part_picker=preset_picker=target_picker=material_picker=language_picker=nullptr;property_x=property_y=property_angle=property_width=property_height=nullptr;
+        screen=memnew(Control);add_child(screen);screen->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+    }
     // A page that throws must not leave the app half built with refreshing stuck
     // true: rebuild() would then return early for every later click, so buttons
     // (for example "创建零件") would look dead until the process restarted.
+    if(lunar_palette::second_sun() && (page=="lab" || page=="materials" || page=="help" || page=="custom_campaign")){
+        auto* paper=memnew(Panel);
+        screen->add_child(paper);
+        paper->add_theme_stylebox_override("panel",box(Color::html(lunar_palette::background),Color::html(lunar_palette::background),0));
+        paper->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+        paper->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+    }
     bool page_failed=false;
     try{
         if(page=="menu")build_menu();else if(page=="start"||page=="create")build_start();else if(page=="custom_campaign")build_custom_campaign(*this);else if(page=="slots")build_lunar_slot_screen(*this,true);else if(page=="savegames")build_savegames();else if(page=="blueprints")build_blueprints();else if(page=="flight")build_flight();else if(page=="assembly")build_assembly();else if(page=="lab")build_laboratory_workspace();else if(page=="designer")build_designer_workspace();else if(page=="materials")build_materials();else if(page=="settings")build_settings();else build_help();
     }catch(const std::exception& error){page_failed=true;message=String("页面构建失败：")+String(error.what());}
-    status_label=label(screen,message,12);place(status_label,{20,get_size().y-25},{get_size().x-40,23});status_label->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+    if(keep_sky)status_label->set_text(message);
+    else status_label=label(screen,message,12);
+    place(status_label,{20,get_size().y-25},{get_size().x-40,23});status_label->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+    if(sky_menu){
+        status_label->set_clip_text(true);
+        status_label->set_size({get_size().x*.54f,23});
+        status_label->add_theme_color_override("font_color",Color::html("#143452"));
+    }
+    // The slot and blueprint dialogs float above the night sky. Their status
+    // line is outside the paper panel and needs light text in either style.
+    if(lunar_palette::second_sun() && (page=="blueprints" || page=="slots" || page=="savegames")){
+        status_label->add_theme_color_override("font_color",Color::html("#f0f0e8"));
+        status_label->add_theme_color_override("font_outline_color",Color::html("#0b3041"));
+        status_label->add_theme_constant_override("outline_size",3);
+    }
     if(page=="settings"||page=="flight")status_label->hide();
     // The developer page draws its own footer status line at this exact spot; the
     // shared status label would overprint it, so it stays hidden there.
@@ -572,6 +657,12 @@ void MoonFlightApp::numeric_changed(double value,String field){
         std::string f=utf8(field);
         if(kkv_control_numeric(*this,value,field))return;
         if(f=="throttle"){
+            if(proxy_pilot_available()){
+                if(sim->player_controls_locked()&&!proxy_warp_interruptible())return;
+                pilot_throttle=std::clamp(value,0.,1.);
+                if(pilot_slider_held||sim->pilot_override())sim->throttle=pilot_throttle;
+                update_flight_hud();return;
+            }
             if(sim->player_controls_locked()){update_flight_hud();return;}
             auto* own=sim->player();if(own&&friendly_ai_proxy_enabled(*own))return;
             bool automatic=sim->executing;
@@ -606,7 +697,13 @@ void MoonFlightApp::option_changed(int64_t index,String field){
         if(field.begins_with("navigation/")){if(!controlled_kkv(this))navigation_option(index,field.substr(11));return;}
         if(flight_option(index,field)||assembly_option(index,field)){if(canvas)canvas->queue_redraw();return;}
         if(field=="preset"&&index>=0&&index<int64_t(catalog->presets.size())){editor->set_blueprint(pristine_design_blueprint(*catalog,catalog->presets[size_t(index)]));show_message(gs("已选择：")+gs(text(editor->blueprint,"name")));}
-        else if(field=="warp"){if(index<0||index>=int(TIME_WARP_VALUES.size()))return;const double requested=TIME_WARP_VALUES[size_t(index)];sim->set_warp_request(requested);const auto reason=sim->warp_limit_reason();const double limit=sim->warp_limit();if(requested>limit&&!reason.empty()&&reason!="player-control"){sim->warp=limit;const char* notice=reason=="crash-orbit"?"坠毁轨道无法加速，已限速至 1×":reason=="incoming-kkv"?"来袭 KKV 物理窗口，已限速至 10×":reason=="ai-attack"?"敌方准备攻击，已限速至 10×":reason=="ai-maneuver"?"AI 机动窗口，已限速至 10×":"KKV 物理窗口，已限速至 10×";show_message(gs(notice));}else if(requested>10.){show_message(gs("高倍加速 · 操控已锁定，降回 ≤10× 恢复操控"));}flight_keys.clear();update_flight_keys();if(page=="flight")update_flight_hud();}
+        else if(field=="warp"){if(index<0||index>=int(TIME_WARP_VALUES.size()))return;const double requested=TIME_WARP_VALUES[size_t(index)];
+            // A player selection during the turn also overrides the next coast.
+            if(sim->executing){
+                set_meta("flight_coast_owns_warp",false);
+                set_meta("flight_coast_manual_override",true);
+            }
+            release_proxy_input();sim->set_warp_request(requested);const auto reason=sim->warp_limit_reason();const double limit=sim->warp_limit();if(requested>limit&&!reason.empty()&&reason!="player-control"){sim->warp=limit;const char* notice=reason=="crash-orbit"?"坠毁轨道无法加速，已限速至 1×":reason=="incoming-kkv"?"来袭 KKV 物理窗口，已限速至 10×":reason=="ai-attack"?"敌方准备攻击，已限速至 10×":reason=="ai-maneuver"?"AI 机动窗口，已限速至 10×":"KKV 物理窗口，已限速至 10×";show_message(gs(notice));}else if(requested>10.){show_message(gs("高倍加速 · 操控已锁定，降回 ≤10× 恢复操控"));}flight_keys.clear();update_flight_keys();if(page=="flight")update_flight_hud();}
         else if(field=="target"&&index>=0&&index<int64_t(target_ids.size())){if(page=="flight"&&sim->player_controls_locked()){update_flight_hud();return;}sim->target_id=target_ids[size_t(index)];call_deferred("rebuild");}
         else if(field=="lab_material"&&index>=0&&index<int64_t(material_ids.size())){lab_parameters["materialId"]=material_ids[size_t(index)];}
         else if(field=="lab_laser"){auto& lasers=catalog->weapons["lasers"];if(index>=0&&index<int64_t(lasers.size()))lab_parameters["laserId"]=lasers[size_t(index)]["id"];}
@@ -619,14 +716,18 @@ void MoonFlightApp::option_changed(int64_t index,String field){
 }
 void MoonFlightApp::action(String command){
     if(command=="debug_overlay"||command=="debug_overlay:on"||command=="debug_overlay:off"){set_debug_overlay(*this,command=="debug_overlay:on"||(command=="debug_overlay"&&!debug_overlay_visible(*this)));return;}
-    if(!sim)return;const auto command_text=utf8(command);if(page=="flight"&&sim->player_controls_locked()){
-        const bool pilot_command=command_text=="engine"||command_text=="translation"||command_text.rfind("mode:",0)==0||command_text.rfind("rcs_",0)==0||command_text=="execute"||command_text=="plan"||command_text=="flight_route"||command_text=="flight_abort"||command_text.rfind("flight_node_",0)==0||command_text.rfind("flight_launcher",0)==0||command_text=="flight_hostility"||command_text=="flight_detonate"||command_text=="flight_kkv_ai"||command_text=="flight_kkv_detonate"||command_text.rfind("flight_ai_proxy:",0)==0||command_text.rfind("flight_takeover:",0)==0||command_text=="flight_lock_incoming"||command_text.rfind("flight_set_contact:",0)==0||command_text=="flight_clear_target"||command_text=="flight_pick_target"||command_text.rfind("flight_lock_contact:",0)==0||command_text.rfind("flight_thermal_toggle:",0)==0||command_text.rfind("flight_toggle:",0)==0||command_text=="fire_kkv"||command_text=="fire_laser"||command_text=="fire_gun";
+    if(!sim)return;const auto command_text=utf8(command);
+    if(page=="flight"&&canvas&&canvas->has_meta("paused_flight_time"))canvas->remove_meta("paused_flight_time");
+    if(page=="flight"&&proxy_input_action(command_text))return;
+    if(page=="flight"&&sim->player_controls_locked()){
+        const bool pilot_command=command_text=="engine"||command_text=="translation"||command_text.rfind("mode:",0)==0||command_text.rfind("rcs_",0)==0||command_text=="execute"||command_text=="plan"||command_text=="flight_route"||command_text.rfind("flight_node_",0)==0||command_text.rfind("flight_launcher",0)==0||command_text=="flight_hostility"||command_text=="flight_detonate"||command_text=="flight_kkv_ai"||command_text=="flight_kkv_detonate"||command_text.rfind("flight_ai_proxy:",0)==0||command_text.rfind("flight_takeover:",0)==0||command_text=="flight_lock_incoming"||command_text.rfind("flight_set_contact:",0)==0||command_text=="flight_clear_target"||command_text=="flight_pick_target"||command_text.rfind("flight_lock_contact:",0)==0||command_text.rfind("flight_thermal_toggle:",0)==0||command_text.rfind("flight_toggle:",0)==0||command_text=="fire_kkv"||command_text=="fire_laser"||command_text=="fire_gun";
         if(pilot_command){flight_keys.clear();sim->clear_player_controls();update_flight_keys();return;}
     }probe_event("action",{{"page",utf8(page)},{"command",utf8(command.left(256))}});try{
         if(command=="debug_overlay:self-test"){
             Json report;try{report=debug_overlay_self_test(*this);}catch(const std::exception& error){report={{"passed",false},{"error",error.what()}};get_tree()->quit(2);}
             save_resource_json("user://f3_self_test.json",report);UtilityFunctions::print("MOONFLIGHT_F3_SELF_TEST ",gs(report.dump()));return;
         }
+        if(decal_shortcut(this,command))return;
         if(custom_campaign_action(*this,command))return;
         if(lunar_slot_action(*this,command))return;
         if(apply_launch_feedback_fixture(*this,command))return;
@@ -678,23 +779,23 @@ void MoonFlightApp::action(String command){
         if(cmd=="resume"){navigate("flight");return;}
         if(cmd=="launch"){sim->systems_step=update_systems;if(refitting){sim->refit_player(editor->blueprint);refitting=false;}else{sim->start_flight(editor->blueprint,false);map_view=false;camera={};}reset_radar_scope_state(this);started=true;paused_before_menu=false;navigate("flight");return;}
         if(cmd=="refit"){editor->set_blueprint(sim->editing_blueprint());refitting=true;navigate("assembly");return;}
-        if(cmd=="pause"){flight_keys.clear();update_flight_keys();sim->paused=!sim->paused;rebuild();return;}
+        if(cmd=="pause"){release_proxy_input();flight_keys.clear();update_flight_keys();sim->paused=!sim->paused;rebuild();return;}
         if(cmd.rfind("warp:",0)==0){const int idx=time_warp_index(std::stod(cmd.substr(5)));if(idx>=0)option_changed(idx,"warp");return;}
         if(cmd=="toggle_map"){flight_zoom_motion.cancel();sync_scene();map_view=!map_view;auto scene=sim->scene_state();if(map_view){map_focus="ship";camera={};}else{auto pan=scene.value("shipPan",Json::object());camera={number(pan,"x"),number(pan,"y")};}sync_scene();sim->refresh_prediction();rebuild();return;}
         if(cmd.rfind("view:close:",0)==0){const auto id=cmd.substr(11);if(!celestial_known(id))return;map_view=true;map_focus="body:"+id;camera={};span_km=require_celestial_body(id).radius_km*3.6;sync_scene();sim->refresh_prediction();rebuild();return;}
         if(cmd.rfind("view:",0)==0){map_view=true;map_focus=cmd.substr(5);camera={};span_km=map_focus=="moon"?6000:map_focus=="system"?900000:map_focus=="solar"?1e10:map_focus=="ship"?300:23000;sync_scene();sim->refresh_prediction();rebuild();return;}
         if(cmd=="engine"){if(auto* own=sim->player();own&&friendly_ai_proxy_enabled(*own))return;bool burning=sim->engine_latched;navigation_manual_takeover(*sim,"手动控制发动机");sim->engine_latched=!burning;rebuild();return;}
-        if(cmd=="translation"){translation_mode=!translation_mode;flight_keys.clear();update_flight_keys();sim->input_axial=sim->input_lateral=0;sync_scene();rebuild();return;}
+        if(cmd=="translation"){translation_mode=!translation_mode;release_proxy_input();flight_keys.clear();update_flight_keys();sim->input_axial=sim->input_lateral=0;sync_scene();rebuild();return;}
         if(cmd=="rcs_forward")sim->input_axial=1;
-        if(cmd.rfind("rcs_hold:",0)==0){int code=std::stoi(cmd.substr(9));flight_keys.insert(code);if(code==KEY_A||code==KEY_D)sim->mode="manual";navigation_manual_takeover(*sim);update_flight_keys();return;}
+        if(cmd.rfind("rcs_hold:",0)==0){int code=std::stoi(cmd.substr(9));flight_keys.insert(code);if(!proxy_pilot_available()){if(code==KEY_A||code==KEY_D)sim->mode="manual";navigation_manual_takeover(*sim);}update_flight_keys();return;}
         if(cmd.rfind("rcs_release:",0)==0){flight_keys.erase(std::stoi(cmd.substr(12)));update_flight_keys();return;}
         if(cmd=="rcs_stop")sim->input_axial=sim->input_lateral=0;
-        if(cmd.rfind("mode:",0)==0){auto requested=cmd.substr(5);if((requested=="target"||requested=="anti-target"||requested=="target-normal")&&navigation_target_state(*sim,sim->target_id).is_null())return;navigation_manual_takeover(*sim,"手动选择姿态模式");sim->mode=cmd.substr(5);if(auto* p=sim->player()){if(sim->mode=="hold")p->hold_angle=p->state.theta;p->runtime["brake"]=false;}sim->executing=false;}
+        if(cmd.rfind("mode:",0)==0){auto requested=cmd.substr(5);if((requested=="target"||requested=="anti-target"||requested=="target-normal")&&navigation_target_state(*sim,sim->target_id).is_null())return;navigation_manual_takeover(*sim,"手动选择姿态模式");if(auto* player=sim->player())maneuver_plan(*player).erase("alignId");sim->mode=cmd.substr(5);if(auto* p=sim->player()){if(sim->mode=="hold")p->hold_angle=p->state.theta;p->runtime["brake"]=false;}sim->executing=false;}
         if(cmd.rfind("add:",0)==0){editor->add_part(cmd.substr(4),0,0);update_properties();}
         if(cmd=="undo"||cmd=="redo"){armor_frame_clear_node_selection(*this);if(cmd=="undo")editor->undo();else editor->redo();if(page=="assembly"){rebuild();return;}}if(cmd=="duplicate")editor->duplicate_selected();if(cmd=="delete"){if(armor_frame_delete_selection(*this)){update_properties();return;}editor->delete_selected();}if(cmd=="mirror")editor->mirror_selected();if(cmd=="snap")editor->snap_selected(.25f,true);
         if(cmd=="root"&&!editor->selection.empty())editor->set_root(editor->selection[0].get<std::string>());
         if(cmd=="armor_add"){editor->armor_command("add",Json{{"materialId","M-02"},{"thicknessMm",5.0},{"gapMm",0.0}});rebuild();return;}
-        if(cmd=="split_selected"&&!editor->selection.empty()){sim->split_ship(sim->player_id,editor->selection[0].get<std::string>());show_message(gs("已提交所选部件分离"));}
+        if(cmd=="split_selected"){show_message(tr_text("请在左侧「状态」栏操作分离器。"));return;}
         if(cmd=="part_json"){Json selected=Json::array();for(auto& p:editor->blueprint["parts"])if(std::find(editor->selection.begin(),editor->selection.end(),p["id"])!=editor->selection.end())selected.push_back(p);DisplayServer::get_singleton()->clipboard_set(gs(selected.dump(2)));show_message(gs("所选部件参数已复制到剪贴板，可修改后应用。"));}
         if(cmd=="load_blueprint")show_file("load_blueprint",false);
         if(cmd=="export_blueprint")show_file("export_blueprint",true);
@@ -741,7 +842,7 @@ void MoonFlightApp::update_properties(){
     if(!editor||!selection_label)return;refreshing=true;
     Json selected;for(auto& p:editor->blueprint["parts"])if(std::find(editor->selection.begin(),editor->selection.end(),p["id"])!=editor->selection.end()){selected=p;break;}
     if(!selected.is_null()){
-        const auto& d=catalog->definition(selected);selection_label->set_text(gs(text(d,"name"))+"\n"+gs(text(selected,"id"))+gs("　选择 ")+String::num_int64(editor->selection.size())+gs(" 项"));
+        const auto& d=catalog->definition(selected);selection_label->set_text(tr_text(text(d,"name"))+"\n"+gs(text(selected,"id"))+gs("　选择 ")+String::num_int64(editor->selection.size())+gs(" 项"));
         set_spin_canonical(property_x,"part_x",number(selected,"x"));set_spin_canonical(property_y,"part_y",number(selected,"y"));if(property_angle)property_angle->set_value(number(selected,"angle")*180/PI);set_spin_canonical(property_width,"part_width",number(d,"designWidth",number(d,"width",1)));set_spin_canonical(property_height,"part_height",number(d,"designHeight",number(d,"height",1)));
     }else{auto stats=catalog->mass_properties(editor->blueprint["parts"]);selection_label->set_text(gs("部件 ")+String::num_int64(editor->blueprint["parts"].size())+gs("　总质量 ")+fixed(number(stats,"massKg")/1000,2)+gs(" t\n选择部件查看属性。"));}
     refreshing=false;
@@ -825,6 +926,10 @@ void MoonFlightApp::write_diagnostics(){
     result["lastPhysicsMs"]=last_physics_ms;result["lastDrawPreparationMs"]=last_draw_ms;result["simulationMetrics"]=sim?sim->settings.value("lastPerformanceMs",Json::object()):Json::object();
     if(debug_overlay){result["debugOverlay"]=debug_overlay->snapshot;result["debugOverlay"]["visible"]=debug_overlay_visible(*this);}
     result["benchmarkRedraw"]=benchmark_redraw;result["canvasDrawCounts"]=canvas_draw_counts;
+    if(has_meta("combat_start_draws")){
+        result["combatMeasuredFlightDraws"]=number(canvas_draw_counts,"flight")-double(get_meta("combat_start_draws"));
+        result["combatClientSize"]={get_size().x,get_size().y};
+    }
     result["partVisualCache"]=part_visual_cache_stats();
     result["wheelZoom"]={{"consumedEvents",int64_t(get_meta("flight_zoom_input_events",int64_t(0)))},{"animatedFrames",zoom_animation_frames},{"largestFrameRatio",zoom_largest_frame_ratio},{"minimumPixelsPerM",zoom_min_ppm>0?zoom_min_ppm:ship_scale},{"maximumPixelsPerM",zoom_max_ppm>0?zoom_max_ppm:ship_scale},{"currentPixelsPerM",ship_scale},{"mapView",map_view},{"mapFocus",map_focus},{"spanKm",span_km},{"panX",camera.x},{"panY",camera.y}};
     if(auto blueprint=blueprint_performance_report(*this);!blueprint.is_null())result["blueprintPerformance"]=std::move(blueprint);
@@ -834,12 +939,22 @@ void MoonFlightApp::write_diagnostics(){
     result["fixture"]=has_meta("performance_fixture")?utf8(String(get_meta("performance_fixture"))):"";
     result["objects"]={{"ships",sim->ships.size()},{"projectiles",sim->projectiles.size()},{"debris",sim->debris.size()},{"assemblyParts",editor->blueprint["parts"].size()},{"developerShapes",designer->project["shapes"].size()}};
     result["frameRateLimit"]=Engine::get_singleton()->get_max_fps();
-    result["renderSettings"]={{"materialDetail",text(preferences,"materialDetail","high")},{"renderScale",number(preferences,"renderScale",1)},{"showEffects",flag(preferences,"showEffects",true)},{"showParticles",flag(preferences,"showParticles",true)},{"showShadows",flag(preferences,"showShadows",true)}};
+    result["renderSettings"]={{"uiStyle",text(preferences,"uiStyle","tranquility")},{"materialDetail",text(preferences,"materialDetail","high")},{"renderScale",number(preferences,"renderScale",1)},{"showEffects",flag(preferences,"showEffects",true)},{"enhancedFusionPlumes",flag(preferences,"enhancedFusionPlumes")},{"showParticles",flag(preferences,"showParticles",true)},{"showShadows",flag(preferences,"showShadows",true)}};
     result["displayServer"]=utf8(DisplayServer::get_singleton()->get_name());
     if(has_meta("fixture_verification"))result["fixtureVerification"]=Json::parse(std::string(String(get_meta("fixture_verification")).utf8().get_data()));
+    if(benchmark_seconds>0&&page=="lab"&&lab_parameters.contains("lastReport")){
+        const auto& last=lab_parameters.at("lastReport");
+        if(last.contains("ballistics")){
+            const auto& b=last.at("ballistics");
+            result["labSalvo"]={{"timeS",lab_elapsed},{"running",lab_running},{"fired",number(b,"fired")},
+                {"scheduled",number(b,"scheduled")},{"contacts",number(b,"contacts")}};
+        }
+    }
     if(has_meta("effects_stats"))result["effects"]=Json::parse(utf8(String(get_meta("effects_stats"))));
     if(has_meta("infrared_stats"))result["infrared"]=Json::parse(utf8(String(get_meta("infrared_stats"))));
     if(has_meta("radar_scope_stats"))result["radarScope"]=Json::parse(utf8(String(get_meta("radar_scope_stats"))));
+    if(has_meta("navigation_display_stats")&&sim&&!sim->nodes.empty()&&map_view)
+        result["navigationDisplay"]=Json::parse(utf8(String(get_meta("navigation_display_stats"))));
     if(has_meta("orbit_display_stats"))result["orbitDisplay"]=Json::parse(utf8(String(get_meta("orbit_display_stats"))));
     result["canvasDrawCounts"]=canvas_draw_counts;result["rebuildCount"]=rebuild_count;result["processFrames"]=process_count;
     if(runtime_probe&&runtime_probe->enabled())result["probeSessionDirectory"]=utf8(String::utf16(reinterpret_cast<const char16_t*>(runtime_probe->session_directory().c_str())));
@@ -886,6 +1001,9 @@ void MoonFlightApp::self_test(){
     try{
         const auto backup=sim->save(),blueprint=editor->blueprint,project=designer->project,options=preferences;String original_page=page;
         report["privateFleetMeasurement"]=self_test_private_fleet_measurement(*this);
+        report["fusionPropulsion"]=fusion_propulsion_self_test(*catalog);
+        report["trussStructures"]=truss_self_test(*catalog);
+        report["separation"]=separation_self_test(*catalog);
         report["chemicalUpdate"]=chemical_engine_update_self_test(this);
         report["chemicalVisuals"]=chemical_engine_visual_self_test();
         report["engineIndexing"]=engine_indexed_mesh_self_test();

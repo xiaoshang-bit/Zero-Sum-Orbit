@@ -28,15 +28,80 @@ double frame_material_meridian(const Json& p,int layer,double x,int side){
 double frame_material_slope(const Json& p,int layer,double x,int side){
     const auto profile=armor_frame_side_profile(p,side,true);for(size_t i=1;i<profile.size();++i)if(x<=profile[i].x+1e-10)return (frame_surface_radius(p,layer,profile[i].x,side)-frame_surface_radius(p,layer,profile[i-1].x,side))/std::max(1e-12,profile[i].x-profile[i-1].x);return 0;
 }
+// Surface material and its paint must share the exact same torn outline.
+void frame_visual_torn_edge(std::vector<Vec2d>& ring,const Json& part,const std::vector<Vec2d>& profile,double length){
+    if(ring.size()!=4||profile.empty()||(!flag(part,"frameTornLeft")&&!flag(part,"frameTornRight")))return;
+    std::vector<Vec2d> torn;
+    for(size_t j=0;j<ring.size();++j){
+        const auto a=ring[j],b=ring[(j+1)%ring.size()];
+        torn.push_back(a);
+        const bool left=j==3&&flag(part,"frameTornLeft")&&std::abs(a.x-profile.front().x)<.15;
+        const bool right=j==1&&flag(part,"frameTornRight")&&std::abs(b.x-profile.back().x)<.15;
+        if(left||right)for(int k=1;k<8;++k){
+            auto q=a+(b-a)*(k/8.);
+            q.x+=(left?1:-1)*std::min(.06,length*.025)*(k%3==0?.25:k%2?.95:.45);
+            torn.push_back(q);
+        }
+    }
+    ring=std::move(torn);
+}
 std::vector<std::vector<Vec2d>> frame_visual_openings(const Json& p,int layer){
-    std::vector<std::vector<Vec2d>> out;const auto profile=armor_frame_profile(p);if(profile.size()<2)return out;const int count=int(p.value("armor",Json::array()).size());
-    auto radius=[&](double x){for(size_t i=1;i<profile.size();++i)if(x<=profile[i].x){auto a=profile[i-1],b=profile[i];return a.y+(b.y-a.y)*std::clamp((x-a.x)/std::max(1e-9,b.x-a.x),0.,1.);}return profile.back().y;};
-    for(const auto& wound:p.value("frameDamage",Json::array())){
-        if(layer<0?!flag(wound,"frameLost"):int(number(wound,"layersLost"))<count-layer)continue;
-        double a=std::max(profile.front().x,number(wound,"fromM")),b=std::min(profile.back().x,number(wound,"toM"));if(b-a<1e-7)continue;
+    std::vector<std::vector<Vec2d>> out;
+    const auto wounds=p.find("frameDamage");
+    if(wounds==p.end()||wounds->empty())return out;
+    const auto profile=armor_frame_profile(p);
+    if(profile.size()<2)return out;
+    const int count=int(p.value("armor",Json::array()).size());
+    const FrameMaterialMapping mapping(p);
+    auto lost=[&](const Json& damage){
+        return layer<0?flag(damage,"frameLost"):int(number(damage,"layersLost"))>=count-layer;
+    };
+    // Define a cut in local space. Neither the wider structural span nor the
+    // short-lived spark queue may change an existing cut's outline.
+    auto add=[&](const Json& site){
+        const double x=number(site,"x"),y=number(site,"y")*(flag(p,"mirrored")?-1.:1.);
+        const int side=y<0.?-1:1;
+        const double surface=mapping.surface_radius(layer,x,side);
+        const double radius=std::min(number(site,"radiusM"),surface);
+        if(radius<1.e-6||x+radius<profile.front().x||x-radius>profile.back().x)return;
+        const bool melt=text(site,"kind")=="laser";
+        // A rim hit must open the skin it contacted, including stand-off
+        // gaps. Project to a deeper layer only when that layer is also lost.
+        const double cy=std::clamp(y,-surface,surface);
+        uint64_t rng=1469598103934665603ULL;
+        for(unsigned char c:std::to_string(x)+"|"+std::to_string(y)){rng^=c;rng*=1099511628211ULL;}
+        const int sides=melt?24:16;
+        std::vector<Vec2d> contour;contour.reserve(sides);
+        for(int k=0;k<sides;++k){
+            const double theta=2.*PI*k/sides;
+            const double size=radius*(1.-(melt?.048:.23)*sample(rng));
+            contour.push_back({x+size*std::cos(theta),cy+size*std::sin(theta)});
+        }
+        auto hull=collision_convex_hull(contour);
+        if(hull.size()>=3)out.push_back(std::move(hull));
+    };
+    const bool persistent=p.contains("cppFrameOpenings");
+    const auto& sites=armor_frame_openings(p);
+    if(persistent)for(const auto& site:sites)if(lost(site))add(site);
+    for(const auto& wound:*wounds){
+        if(!lost(wound))continue;
+        // Only true whole-section thermal failure and old saves with no
+        // contact information use the historical axial-span representation.
+        if(persistent&&!flag(wound,"thermal"))continue;
+        double a=std::max(profile.front().x,number(wound,"fromM")),b=std::min(profile.back().x,number(wound,"toM"));
+        if(b-a<1e-7)continue;
+        const int side=int(number(wound,"side"));
+        const auto first=out.size();
+        if(!persistent&&!flag(wound,"thermal"))for(const auto& site:sites){
+            if(!flag(site,"frameLocal")||!flag(site,"penetrated"))continue;
+            const double cx=number(site,"x"),y=number(site,"y")*(flag(p,"mirrored")?-1.:1.);
+            if(cx>=a-1.e-7&&cx<=b+1.e-7&&side*y>=0.)add(site);
+        }
+        if(out.size()!=first)continue;
         const double x=(a+b)/2,extent=(b-a)/2,depth=layer<0?1.:.83+.17*(layer+1)/std::max(1,count);
-        const int side=int(number(wound,"side"));const bool broad=side==0||flag(wound,"thermal");const double r=std::max(.01,radius(x));
-        double ry=broad?r*1.42:std::min(r*.86,std::max(r*.065,(b-a)*.65)),cy=broad?0:side*(r-ry*.64);
+        const bool broad=side==0||flag(wound,"thermal");
+        const double r=std::max(.01,mapping.surface_radius(layer,x,side));
+        const double ry=broad?r*1.42:std::min(r*.86,extent),cy=broad?0.:side*(r-ry*.64);
         auto state=seed(p,wound,side);std::vector<Vec2d> points;
         for(int i=0;i<20;++i){double angle=2*PI*i/20,rough=.77+.23*sample(state);points.push_back({std::clamp(x+std::cos(angle)*extent*depth*rough,a,b),cy+std::sin(angle)*ry*depth*rough});}
         auto hull=collision_convex_hull(points);if(hull.size()>=3)out.push_back(std::move(hull));
@@ -50,7 +115,7 @@ bool frame_visual_cover_contains(const Json& p,Vec2d point){
     std::vector<Vec2d> profile=armor_frame_side_profile(p,point.y<0?-1:1,true);
     if(profile.size()<2||point.x<profile.front().x||point.x>profile.back().x)return false;double r=0;for(size_t i=1;i<profile.size();++i)if(point.x<=profile[i].x){auto a=profile[i-1],b=profile[i];r=a.y+(b.y-a.y)*std::clamp((point.x-a.x)/std::max(1e-9,b.x-a.x),0.,1.);break;}
     const double factor=armor_frame_offset_factor(p,point.x);double offset=p.contains("frameLegacyProfile")?0:number(p,"frameBeamM",.025);for(size_t i=0;i<layers.size();++i){const double inner=offset+number(layers[i],"gapMm")/1000;offset=inner+number(layers[i],"thicknessMm")/1000;const double coverage=offset;if(number(layers[i],"thicknessMm")<=0||std::abs(point.y)>r+coverage*factor+1e-8)continue;
-        bool candidate=false;auto damage=p.find("frameDamage");if(damage!=p.end())for(const auto& wound:*damage)if(point.x>=number(wound,"fromM")&&point.x<=number(wound,"toM")&&number(wound,"layersLost")>=int(layers.size())-int(i)){candidate=true;break;}
+        bool candidate=p.contains("cppFrameOpenings");auto damage=p.find("frameDamage");if(damage!=p.end())for(const auto& wound:*damage)if(point.x>=number(wound,"fromM")&&point.x<=number(wound,"toM")&&number(wound,"layersLost")>=int(layers.size())-int(i)){candidate=true;break;}
         if(!candidate)return true;bool covered=true;for(const auto& hole:frame_visual_openings(p,int(i)))if(contains(hole,point)){covered=false;break;}if(covered)return true;
     }return false;
 }

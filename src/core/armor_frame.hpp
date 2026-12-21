@@ -25,11 +25,17 @@ std::vector<std::vector<Vec2d>> armor_frame_geometry(const Json& frame,bool armo
 std::vector<std::vector<Vec2d>> armor_frame_layer_geometry(const Json& frame,int layer_index);
 std::vector<std::vector<Vec2d>> armor_frame_layer_projection(const Json& frame,int layer_index);
 void configure_armor_frame_definition(const Catalog&,const Json& frame,Json& definition);
+// Keep physical spans separate from the visible contact points. The old
+// impact-effects queue can expire while a plate remains in service.
+inline constexpr size_t armor_opening_limit=512;
+const Json& armor_frame_openings(const Json& frame);
+void preserve_legacy_frame_openings(Json& frame);
+struct FrameContactArt {double radius_m=0.;bool melt=false;};
 // Severity is an INCREMENT of local stack erosion, normalized to the complete
 // stack's physical work/ablation energy (1 = through every layer and the rail).
 // Subthreshold increments accumulate; they never immediately remove a layer.
 // Thermal wounds cover both sides. No destroyed flag or generic fragmentation.
-void armor_frame_damage(Json& frame,Vec2d local_hit,double radius_m,double severity,bool thermal=false,bool erode_rail=true,double rail_load_factor=1);
+void armor_frame_damage(Json& frame,Vec2d local_hit,double radius_m,double severity,bool thermal=false,bool erode_rail=true,double rail_load_factor=1,FrameContactArt art={});
 int armor_frame_layers_lost(const Json& frame,Vec2d material_local_hit);
 // Import old integral cages/jackets without moving or replacing their vessels.
 void migrate_legacy_armor_frames(const Catalog&,Json& parts,bool allow_layout=true);
@@ -43,4 +49,7 @@ void attach_armor_surface_components(const Catalog&,const Json& parts,std::vecto
 // Called AFTER finding ordinary hull components. Frames never join those
 // components; a frame spanning a hull break is clipped into torn sections.
 void distribute_armor_frames(const Catalog&,const Json& parts,std::vector<Json>& components);
+// Runtime split only. Place fixed wrecks after live connectivity and frame cuts
+// are final, before computing the mass or re-centring any resulting hull.
+void distribute_armor_wrecks(const Json& original,std::vector<Json>& groups,size_t fallback_index=0);
 }

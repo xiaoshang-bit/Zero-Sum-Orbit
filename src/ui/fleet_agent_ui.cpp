@@ -115,11 +115,14 @@ void update_fleet_agent_frame(MoonFlightApp* app){
     if(auto* frame=flight_ui::object<Panel>(app,"flight_agent_frame")){frame->set_visible(!clear_screen&&(paused||proxy));auto box=frame->get_theme_stylebox("panel");if(auto* edge=Object::cast_to<StyleBoxFlat>(box.ptr())){edge->set_border_color(color);edge->set_border_width_all(3);}}
     if(auto* badge=flight_ui::object<Label>(app,"flight_agent_badge")){
         badge->set_visible(!clear_screen&&(paused||proxy||warp_locked));badge->add_theme_color_override("font_color",(paused||proxy)?color:Color(.95f,.72f,.24f));
-        badge->set_text(app->tr_text(paused?(proxy?"已暂停 · AI 代理已启用 · 按 P 继续":"已暂停 · 按 P 或 ▶ 继续"):proxy?"AI 代理 · 本船自动控制":"高倍加速 · 操控锁定（降回 ≤10× 恢复）"));
+        badge->set_text(app->tr_text(paused?(proxy?"已暂停 · AI 代理已启用 · 按 P 继续":"已暂停 · 按 P 或 ▶ 继续"):proxy&&!missile&&app->sim->pilot_override()?"临时手动控制 · 松开后 AI 继续":proxy?"AI 代理 · 本船自动控制":"高倍加速 · 操控锁定（降回 ≤10× 恢复）"));
     }
     if(auto* button=flight_ui::object<Button>(app,"flight_ai_proxy_control")){
         const auto caption=app->tr_text(proxy?"AI 代理：开":"AI 代理：关");if(button->get_text()!=caption)button->set_text(caption);
-        button->add_theme_color_override("font_color",proxy?Color(.35f,.95f,.5f):Color(1,1,1));
+        const Color ink=lunar_palette::second_sun()
+            ?(proxy?lunar_palette::color("#00623e"):flight_ui::silver())
+            :(proxy?Color(.35f,.95f,.5f):Color(1,1,1));
+        button->add_theme_color_override("font_color",ink);
         button->set_disabled(warp_locked||(missile?!flag(*missile,"linkConnected"):ship->faction!="friendly"||ship->crashed));
     }
     if(auto* tasks=Object::cast_to<MenuButton>(app->screen->find_child("FlightAITasks",true,false)))tasks->set_disabled(warp_locked);

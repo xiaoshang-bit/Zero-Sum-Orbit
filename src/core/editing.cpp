@@ -1,4 +1,5 @@
 #include "editing.hpp"
+#include "assembly_part.hpp"
 #include "part_limits.hpp"
 #include "assembly_placement.hpp"
 #include "tank_materials.hpp"
@@ -54,7 +55,7 @@ std::set<std::string> BlueprintEditor::selected_ids(bool groups)const{
     std::set<std::string> ids,tanks;for(const auto& v:selection)if(v.is_string())ids.insert(v.get<std::string>());
     if(groups){for(const auto& p:blueprint["parts"])if(ids.count(text(p,"id"))&&!text(p,"tankGroupId").empty())tanks.insert(text(p,"tankGroupId"));for(const auto& p:blueprint["parts"])if(tanks.count(text(p,"tankGroupId")))ids.insert(text(p,"id"));}return ids;
 }
-void BlueprintEditor::add_part(std::string t,double x,double y,bool mirrors){transact([&]{if(blueprint["parts"].size()>=MAX_BLUEPRINT_PARTS)throw std::invalid_argument("At most "+std::to_string(MAX_BLUEPRINT_PARTS)+" total parts");auto p=catalog->default_part(t,next_id(),x,y);const auto& definition=catalog->definition(p);if(text(definition,"category")=="tank")p["fuelKg"]=number(definition,"capacityKg");blueprint["parts"].push_back(p);selection=Json::array({p["id"]});if(text(blueprint,"rootId").empty())blueprint["rootId"]=p["id"];},mirrors);}
+void BlueprintEditor::add_part(std::string t,double x,double y,bool mirrors){transact([&]{if(blueprint["parts"].size()>=MAX_BLUEPRINT_PARTS)throw std::invalid_argument("At most "+std::to_string(MAX_BLUEPRINT_PARTS)+" total parts");auto p=make_assembly_part(*catalog,t,next_id(),x,y);const auto& definition=catalog->definition(p);if(text(definition,"category")=="tank")p["fuelKg"]=number(definition,"capacityKg");blueprint["parts"].push_back(p);selection=Json::array({p["id"]});if(text(blueprint,"rootId").empty())blueprint["rootId"]=p["id"];},mirrors);}
 void BlueprintEditor::select(std::string id,bool additive){bool exists=false;for(const auto& p:blueprint["parts"])if(text(p,"id")==id)exists=true;if(!exists){if(!additive)selection=Json::array();return;}if(!additive)selection=Json::array({id});else if(has_id(selection,id)){Json n=Json::array();for(const auto& v:selection)if(v!=id)n.push_back(v);selection=n;}else selection.push_back(id);}
 void BlueprintEditor::select_all(){selection=Json::array();for(const auto& p:blueprint["parts"])selection.push_back(p["id"]);}
 void BlueprintEditor::box_select(double x1,double y1,double x2,double y2,bool additive){
@@ -71,7 +72,14 @@ void BlueprintEditor::sync_mirrors(){
     for(auto& p:blueprint["parts"]){if(!ids.count(text(p,"id")))continue;auto pair=text(p,"mirrorPairId");if(!pair.empty()&&handled.count(pair))continue;const auto axis=pair.empty()?mirror_axis_:text(p,"mirrorAxis",mirror_axis_);const auto center=assembly_part_center(*catalog,p);const double distance=std::abs(axis=="x"?center.y:center.x);Json* target=nullptr;if(!pair.empty())for(auto& q:blueprint["parts"])if(&q!=&p&&text(q,"mirrorPairId")==pair){target=&q;break;}
         if(distance<=.005){if(target){removed.insert(text(*target,"id"));if((*target)["id"]==blueprint["rootId"])blueprint["rootId"]=p["id"];}clear_pair(p);continue;}
         if(pair.empty()){pair="mp-"+std::to_string(next_id_++);p["mirrorPairId"]=pair;p["mirrorAxis"]=axis;}
-        handled.insert(pair);auto q=reflected(p,axis);if(target){q["id"]=(*target)["id"];if(p.contains("tankGroupId")&&target->contains("tankGroupId"))q["tankGroupId"]=(*target)["tankGroupId"];*target=q;}else{q["id"]=next_id();if(q.contains("tankGroupId"))q["tankGroupId"]="tg-mirror-"+pair;additions.push_back(q);}
+        handled.insert(pair);auto q=reflected(p,axis);if(target){
+            q["id"]=(*target)["id"];
+            if(p.contains("tankGroupId")&&target->contains("tankGroupId"))q["tankGroupId"]=(*target)["tankGroupId"];
+            // Initial copies inherit paint, but resynchronizing a mirrored pose
+            // must preserve artwork placed independently on the other side.
+            if(target->contains("decals"))q["decals"]=(*target)["decals"];else q.erase("decals");
+            *target=q;
+        }else{q["id"]=next_id();if(q.contains("tankGroupId"))q["tankGroupId"]="tg-mirror-"+pair;additions.push_back(q);}
     }
     Json result=Json::array();for(const auto& p:blueprint["parts"])if(!removed.count(text(p,"id")))result.push_back(p);for(const auto& p:additions)result.push_back(p);if(result.size()>MAX_BLUEPRINT_PARTS)throw std::invalid_argument("Mirroring exceeds "+std::to_string(MAX_BLUEPRINT_PARTS)+" total parts");blueprint["parts"]=result;
 }
@@ -92,6 +100,11 @@ void BlueprintEditor::set_properties(const Json& values){
     if(!values.is_object())throw std::invalid_argument("Properties must be an object");if(values.contains("tankFrame")||values.contains("crewFrame"))throw std::invalid_argument("请使用独立装甲框架零件");for(const auto& item:values.items())if(item.key()=="id"||item.key()=="typeId"||item.key()=="mirrorPairId"||item.key()=="mirrorAxis")throw std::invalid_argument("Identity and mirror links cannot be edited as properties");
     const auto ids=selected_ids();transact([&]{for(auto& p:blueprint["parts"])if(ids.count(text(p,"id"))){
         const auto previous=p;for(const auto& item:values.items())if(item.value().is_null())p.erase(item.key());else p[item.key()]=item.value();
+        if(values.contains("fuelId")&&!values.contains("fuelKg")&&catalog->definition(p).contains("sphereVariant")){
+            const double capacity=number(catalog->definition(previous),"capacityKg");
+            const double fraction=capacity>0?std::clamp(number(previous,"fuelKg")/capacity,0.,1.):0.;
+            p["fuelKg"]=fraction*number(catalog->definition(p),"capacityKg");
+        }
         if(text(catalog->definition(p),"category")=="crew"&&values.contains("size")){const double capacity=number(catalog->definition(p),"crewCapacity");for(auto field:{"crewCount","crewAlive"})if(p.contains(field)&&!values.contains(field))p[field]=int(std::floor(std::clamp(number(p,field),0.,capacity)));}
         preserve_panel_root(*catalog,p,previous,blueprint["parts"]);
     }});

@@ -103,12 +103,83 @@ bool shadow_intersection_triangles(const ShadowRegion& region,const ShadowRing& 
     ClipperD clip(shadow_precision);clip.PreserveCollinear(false);clip.AddSubject(subjects);clip.AddClip({clip_path});PathsD result;
     if(!clip.Execute(ClipType::Intersection,FillRule::NonZero,result)){failure=ShadowGeometryFailure::BooleanFailure;return false;}return triangulate_intersection(std::move(result),max_vertices,triangles,failure,repair_cast_contours);
 }
-bool shadow_subtract_triangles(const ShadowRing& subject,const ShadowRegion& subtract,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure){
+// The Boolean result already has disjoint interiors. Sweep along the
+// ship axis, inserting only cuts at existing vertex x coordinates. Between
+// consecutive events the order of all boundary edges is fixed. Paired
+// edges therefore bound a trapezoid, including around islands and holes.
+// Reject ambiguous order, budget overflow or area error and use the
+// general triangulator for that face. This path never modifies the source.
+static bool armor_sweep(const PathsD& paths,size_t limit,std::vector<ShadowTriangle>& out){
+    struct Edge {PointD a,b;double at(double x)const{
+        if(x<=a.x)return a.y;
+        if(x>=b.x)return b.y;
+        return a.y+(x-a.x)*((b.y-a.y)/(b.x-a.x));
+    }};
+    struct End {double left,right;};
+    std::vector<Edge> edges;
+    std::vector<double> xs;
+    double target=0.;
+    for(auto& loop:paths){
+        if(loop.size()<3)continue;
+        target+=Area(loop);
+        PointD a=loop.back();
+        for(auto b:loop){
+            xs.push_back(b.x);
+            if(a.x<b.x)edges.push_back({a,b});
+            if(b.x<a.x)edges.push_back({b,a});
+            a=b;
+        }
+    }
+    if(edges.size()<16||!(target>0.))return false;
+    std::sort(xs.begin(),xs.end());
+    xs.erase(std::unique(xs.begin(),xs.end()),xs.end());
+    std::sort(edges.begin(),edges.end(),[](const Edge& a,const Edge& b){return a.a.x<b.a.x;});
+    std::vector<const Edge*> active;
+    std::vector<End> rows;
+    double area=0.;size_t next=0;
+    const size_t bound=std::min(limit/3,edges.size()*4);
+    auto emit=[&](ShadowPoint a,ShadowPoint b,ShadowPoint c){
+        const ShadowTriangle t{a,b,c};
+        const double s=twice_area(t)*.5;
+        if(s<=1e-14)return;
+        area+=s;out.push_back(t);
+    };
+    for(size_t i=1;i<xs.size();++i){
+        const auto x=xs[i-1],y=xs[i];
+        active.erase(std::remove_if(active.begin(),active.end(),[&](auto p){return p->b.x<=x;}),active.end());
+        while(next<edges.size()&&edges[next].a.x<=x)active.push_back(&edges[next++]);
+        if(active.size()%2||active.size()>128)return false;
+        rows.clear();
+        for(auto p:active)rows.push_back({p->at(x),p->at(y)});
+        std::sort(rows.begin(),rows.end(),[](End a,End b){return a.left+a.right<b.left+b.right;});
+        for(size_t j=1;j<rows.size();++j)
+            if(rows[j-1].left>rows[j].left+1e-7||rows[j-1].right>rows[j].right+1e-7)return false;
+        for(size_t j=0;j<rows.size();j+=2){
+            const ShadowPoint a{float(x),float(rows[j].left)},b{float(y),float(rows[j].right)},
+                c{float(y),float(rows[j+1].right)},d{float(x),float(rows[j+1].left)};
+            emit(a,b,c);emit(a,c,d);
+            if(out.size()>bound)return false;
+        }
+    }
+    return std::abs(area-target)<=std::max(1e-7,target*1.e-5);
+}
+static bool subtract_faces(const ShadowRing& subject,const ShadowRegion& subtract,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure,bool armor){
     triangles.clear();failure=ShadowGeometryFailure::None;if(!subtract.data){failure=ShadowGeometryFailure::InvalidInput;return false;}
     PathD path;if(!path_from_ring(subject,path)){failure=ShadowGeometryFailure::InvalidInput;return false;}if(!IsPositive(path))std::reverse(path.begin(),path.end());
     auto nearby=nearby_paths(*subtract.data,path);
     ClipperD clip(shadow_precision);clip.PreserveCollinear(false);clip.AddSubject({path});clip.AddClip(nearby);PathsD result;
-    if(!clip.Execute(ClipType::Difference,FillRule::NonZero,result)){failure=ShadowGeometryFailure::BooleanFailure;return false;}return triangulate_paths(std::move(result),max_vertices,triangles,failure);
+    if(!clip.Execute(ClipType::Difference,FillRule::NonZero,result)){failure=ShadowGeometryFailure::BooleanFailure;return false;}
+    if(armor&&!result.empty()){
+        if(armor_sweep(result,max_vertices,triangles))return true;
+        triangles.clear();
+    }
+    return triangulate_paths(std::move(result),max_vertices,triangles,failure);
+}
+bool shadow_subtract_triangles(const ShadowRing& subject,const ShadowRegion& subtract,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure){
+    return subtract_faces(subject,subtract,max_vertices,triangles,failure,false);
+}
+bool armor_subtract_triangles(const ShadowRing& subject,const ShadowRegion& subtract,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure){
+    return subtract_faces(subject,subtract,max_vertices,triangles,failure,true);
 }
 bool shadow_region_intersection_triangles(const ShadowRegion& a,const ShadowRegion& b,size_t max_vertices,std::vector<ShadowTriangle>& triangles,ShadowGeometryFailure& failure,bool repair_cast_contours){
     triangles.clear();failure=ShadowGeometryFailure::None;if(!a.data||!b.data){failure=ShadowGeometryFailure::InvalidInput;return false;}if(a.data->paths.empty()||b.data->paths.empty())return true;

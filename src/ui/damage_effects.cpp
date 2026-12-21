@@ -1,5 +1,8 @@
 #include "godot/app.hpp"
+#include "core/saddle_geometry.hpp"
 #include "core/damage_effects.hpp"
+#include "core/pressure_opening.hpp"
+#include "surface_sunlight.hpp"
 #include "core/debris.hpp"
 #include "core/presentation.hpp"
 #include "core/panels.hpp"
@@ -137,23 +140,277 @@ bool draw_kinetic_contact_flash(EffectBatch& batch,const Json& event,Vector2 at,
 struct LaserContact {Json beam;double first=0,last=0;std::deque<Json> samples;};
 struct LaserHistory {std::map<std::string,LaserContact> contacts;double time=-1;uint64_t used=0;};
 std::map<uint64_t,LaserHistory> laser_history;uint64_t laser_serial=0;
-void tank_jets(EffectBatch& batch,const Json& fluid,const std::function<Vector2(Vec2d)>& location,double orientation,double scale,double time,uint32_t seed){
-    auto* view=batch.view;const bool cryogenic=flag(fluid,"cryogenic");int jet_index=0;
-    for(const auto& jet:fluid.value("lastJets",Json::array())){
-        double liquid=number(jet,"liquidKgS"),vapor=number(jet,"vaporKgS"),flow=liquid+vapor,speed=number(jet,"speedMS");if(flow<1e-8||speed<=0||remaining(view)<=0)continue;
-        auto start=location({number(jet,"x"),number(jet,"y")});if(!onscreen(view,start,260)||!source_room(view))continue;count(view,"fuelJetSources");if(cryogenic)count(view,"cryogenicJets");
-        const auto normal=jet.value("normal",Json::object());Vec2d n{number(normal,"x",1),number(normal,"y")};n=rotate(n,orientation);double length=n.length();n=length>1e-10?n/length:Vec2d{1,0};uint32_t jet_seed=seed^uint32_t(++jet_index)*2654435761u;
-        // Transparent vapor itself has no smoke color. The pale plume represents
-        // entrained cold droplets in a two-phase jet, never combustion in vacuum.
-        for(int phase=0;phase<2;++phase){double phase_flow=phase?vapor:liquid;if(phase_flow<1e-8||(!cryogenic&&phase))continue;
-            double life=std::clamp((phase?5.:3.)/std::max(1.,speed),.016,phase?.24:.40),rate=(phase?26.:20.)/life;
-            int full=phase?26:20,amount=scale<4?2:scale<16?6:full;double density=std::clamp(std::sqrt(phase_flow)*.8,.10,1.);if(amount<full)count(view,"mergedParticleClouds");
-            for(int i=0;i<amount&&remaining(view)>0;++i){int64_t cycle=int64_t(std::floor(time*rate))-i*full/amount;uint32_t key=jet_seed^uint32_t(cycle)*747796405u^uint32_t(phase)*961748941u;double age=time-double(cycle)/rate;if(age<0||age>=life)continue;
-                Vec2d direction=rotate(n,(random(key+7)-.5)*(phase?.66:.14));double velocity=speed*(.65+random(key+11)*.55);Vector2 dir(float(direction.x),float(-direction.y));auto at=start+dir*float(age*velocity*scale);float fade=float(std::pow(1-age/life,1.5)*density);
-                if(phase){if(reserve_particle(view,at,80)){count(view,"flashBoilParticles");float radius=float(std::clamp((.006+age*velocity*.055)*scale,.65,24.));batch.radial(at,radius,Color(.78,.87,.92,fade*.24f));}}
-                else spark(batch,at,dir*float(std::clamp(velocity*scale*.002,1.,14.)),float(std::clamp(std::sqrt(number(jet,"areaM2"))*scale*.18,.7,2.3)),cryogenic?Color(.73,.84,.91,fade*.75f):Color(.65,.70,.68,fade*.75f),"liquidLeakDroplets");
+// Positions and aperture are in metres until the final projection. The
+// handed tangent also mirrors the *pattern*, including rotating fragments.
+struct ShellOutlet {
+    Vector2 origin,out,side;
+    double scale,radius,age;
+    uint32_t seed;
+    Vector2 arm; // screen-space offset from the moving centre of mass
+    // Evaluate each particle at its launch angle. With constant ship velocity
+    // the common translation cancels, but the outlet carries tangential speed.
+    Vector2 point(double axial,double lateral,double dt,double omega)const{
+        const auto delta=(out*float(axial)+side*float(lateral))*float(scale);
+        if(std::abs(omega*dt)<1.e-7)return origin+delta;
+        const auto travel=Vector2(arm.y,-arm.x)*float(omega*dt);
+        return origin+(arm+travel+delta).rotated(float(omega*dt))-arm;
+    }
+};
+
+// A folded strip of torn sheet with two differently lit faces and a narrow
+// bright cut edge. No added glow, collision object or independent draw call.
+void shell_chip(EffectBatch& batch,const ShellOutlet& b,Vector2 p,double age,double size,
+                double fade,uint32_t seed){
+    const double spin=2.*PI*random(seed+11)+age*(random(seed+12)-.5)*36.;
+    const double tilt=2.*PI*random(seed+13)+age*(random(seed+14)-.5)*27.;
+    const double projection=std::abs(std::cos(tilt));
+    const double glint=std::pow(std::abs(std::sin(tilt+spin*.4)),14.);
+    const float half=float(std::clamp(size*b.scale,.62,6.8));
+    const float width=std::max(.46f,half*float((.2+.42*random(seed+15))*(.24+.76*projection)));
+    const auto u=b.out*float(std::cos(spin))+b.side*float(std::sin(spin));
+    const auto v=b.side*float(std::cos(spin))-b.out*float(std::sin(spin));
+    const float alpha=float(fade*(.76+.24*random(seed+16)));
+    const float light=float(.29+.34*random(seed+17)+.34*glint);
+    const Color face(light*.96f,light,light*1.02f,alpha);
+    const Color dark(light*.31f,light*.36f,light*.4f,alpha);
+    const Color edge(.76+.24*glint,.8+.2*glint,.84+.16*glint,alpha);
+    if(half<1.4f){
+        batch.quad(p-u*half,p-v*width-u*(half*.45f),p+u*half,p+v*width,face,edge,face,dark);
+        return;
+    }
+    const auto left=p-u*half+v*(width*.13f),right=p+u*half-v*(width*.16f);
+    const auto bevel=v*std::min(.67f,width*.48f);
+    const auto a=p-u*(half*float(.52+.39*random(seed+18)))-v*width;
+    const auto c=p+u*(half*float(.12+.75*random(seed+19)))-v*(width*.63f);
+    batch.quad(left,a,c,right,face,dark,face,edge);
+    batch.quad(left,right,p+u*(half*.57f)+v*width,p-u*(half*.82f)+v*(width*.55f),dark,face,dark,face);
+    batch.quad(a,c,c+bevel,a+bevel,edge,edge,face,dark);
+}
+
+void shell_spall(EffectBatch& batch,const ShellOutlet& b,int samples,double omega){
+    if(b.age>=2.1)return;
+    int strips=0,fines=0;
+    for(int i=0;i<samples&&remaining(batch.view)>0;++i){
+        const uint32_t k=b.seed+uint32_t(i)*747796405u;
+        const double t=b.age-.085*random(k+1);
+        const double grain=std::pow(random(k+2),3.);
+        const double life=.48+.77*random(k+3)+.85*grain;
+        if(t<0.||t>=life)continue;
+        const double a=2.*PI*random(k+4);
+        const double rim=b.radius*(.69+.57*random(k+5));
+        // Large folded pieces coast more slowly than the fine spall.
+        const double speed=(7.+39.*random(k+6))/(1.+1.9*grain);
+        const double scatter=a+(random(k+7)-.5)*.88;
+        const double x=std::cos(a)*rim+t*speed*(.51+std::cos(scatter));
+        const double y=std::sin(a)*rim+t*speed*std::sin(scatter);
+        const auto pt=b.point(x,y,t,omega);
+        if(!reserve_particle(batch.view,pt))continue;
+        const double size=(.023+.28*grain)*std::clamp(std::sqrt(b.radius/6.),.22,1.24);
+        const double fade=std::min(1.,(1.-t/life)*2.);
+        shell_chip(batch,b,pt,t,size,fade,k);
+        if(size*b.scale>=1.4)++strips;else ++fines;
+    }
+    if(strips)count(batch.view,"shellMetalFragments",strips);
+    if(fines)count(batch.view,"shellFineFragments",fines);
+}
+
+// Optical proxy for unresolved droplets. Only the liquid supply scatters
+// light. Expanding gas broadens the fan but does not paint a white cloud.
+// The cross section fades with dilution and is sampled in metres. A fixed
+// exposure and angular distribution are artistic choices, not fluid inputs.
+void vacuum_spray(EffectBatch& batch,const ShellOutlet& b,double speed,double liquid,
+                  double vapor,bool cold,double sunlight,double omega,bool torn=false){
+    if(!(liquid>1.e-8&&speed>0.&&b.scale>0.&&b.age>0.)||remaining(batch.view)<=0)return;
+    const double gas=vapor/(liquid+vapor);
+    const double radius=std::max(.0001,b.radius);
+    const double lit=.12+.88*sunlight;
+    const double load=std::sqrt(liquid/(liquid+.48));
+    const double spread=(cold?.188:.062)+.35*std::sqrt(gas)+(torn?.19:0.);
+    // A broad release has a long, optically thick near field. Truncate
+    // brightness at a finite residence time, never past the moving front.
+    const double visible=torn?std::min(speed*1.9,4.8*radius+speed*.30):std::clamp(speed*.157+5.8*std::sqrt(radius),.32,40.);
+    const double reach=std::min(speed*b.age,visible);
+    if(reach*b.scale<.6)return;
+    auto* view=batch.view;
+    const double span=reach*b.scale;
+    // Only unresolved liquid close to the opening contributes a faint veil.
+    // Angular bins are symmetric and fixed in the emission frame. No spatial
+    // phase, crosswind or drifting noise field in a stationary vacuum jet.
+    const double optical=lit*load*(torn?.145:cold?.18:.095);
+    if(optical>.001&&reserve_particle(view,b.origin,float(span+radius*b.scale))){
+        const int steps=span>85.?24:12;
+        constexpr int bands=16;
+        Vector2 previous[bands+1];Color shade[bands+1];
+        for(int i=0;i<=steps;++i){
+            const double s=double(i)/steps,u=s*s,x=reach*u;
+            const double width=radius+spread*x;
+            const double half=std::max(width,.65/b.scale);
+            const double density=optical*(1.-u)*(1.-u)*(radius+.016)/(width+.016)
+                                 *std::min(1.,width*b.scale+.16);
+            Vector2 left;Color left_tint;
+            Vector2 prior_left;Color prior_tint;
+            for(int j=0;j<=bands;++j){
+                const double y=2.*j/bands-1.;
+                const auto p=b.point(x,half*y,x/speed,omega);
+                const double radial=std::max(0.,1.-y*y);
+                const double scatter=radial*radial*std::exp(-(torn?.65:2.5)*y*y);
+                const Color tint(.81,.88,.96,float(density*scatter));
+                if(i&&j)batch.quad(prior_left,previous[j],p,left,prior_tint,shade[j],tint,left_tint);
+                if(i){prior_left=previous[j];prior_tint=shade[j];}
+                left=previous[j]=p;left_tint=shade[j]=tint;
             }
         }
+        count(view,"jetScatteringSheets");
+    }
+    count(view,"ballisticSprays");
+    // Stable birth slots use simulation time. Keep a long, sparse ballistic
+    // tail of glints; small droplets occupy a wider fan than large drops.
+    const int samples=int(std::clamp(14.+std::sqrt(visible*b.scale)*8.+std::sqrt(radius*b.scale)*9.,8.,torn?320.:148.)*
+                          std::clamp(particle_limit(view)/720.,.28,1.));
+    // Birth cadence cannot depend on the growing leading edge of a new jet.
+    const double lifetime=std::clamp((visible*1.35)/speed,.012,torn?2.55:.52);
+    for(int i=0;i<samples&&remaining(view)>0;++i){
+        const uint32_t id=b.seed+uint32_t(i)*2654435761u;
+        const double phase=b.age/lifetime+random(id+2);
+        const double u=phase-std::floor(phase),t=u*lifetime;
+        if(t>b.age)continue;
+        const uint32_t key=id^uint32_t(std::fmod(std::floor(phase),4294967296.))*747796405u;
+        const double grain=std::pow(random(key+4),2.1);
+        const double slope=(random(key+6)+random(key+8)-1.)*spread*(1.83-1.37*grain);
+        const double dx=speed*(.53+.68*random(key+9))*t;
+        const auto p=b.point(dx,(random(key+11)*2.-1.)*radius*.87+slope*dx,t,omega);
+        const auto dir=(b.out+b.side*float(slope)).rotated(float(omega*t)).normalized();
+        const double alpha=lit*load*(.32+.65*grain)*std::pow(1.-u,1.15);
+        const float length=float(std::clamp(std::min(dx*.74,speed*.00021)*b.scale,.65,5.2));
+        spark(batch,p,dir*length,float((torn?.68:.49)+.69*grain),Color(.84,.91,.97,float(alpha)),
+              grain>.19?"liquidLeakDroplets":"flashBoilParticles");
+    }
+}
+
+// A rupture adds a brief, wider dispersal of fine ejecta. Steady discharge
+// remains owned by the live outlet, never a second copy of the same jet.
+void cold_burst(EffectBatch& batch,const ShellOutlet& b,double speed,double lost,int samples,double light,double omega){
+    if(b.age>=1.2||lost<=0.)return;
+    const double opacity=(.12+.88*light)*std::sqrt(lost/(lost+.075))*std::pow(1.-b.age/1.2,1.7);
+    for(int i=0;i<samples&&remaining(batch.view)>0;++i){
+        const uint32_t k=(b.seed^0x1e35a7bdu)+uint32_t(i)*2654435761u;
+        const double t=b.age-.105*random(k+1);
+        if(t<0.)continue;
+        const double lateral=random(k+3)+random(k+4)-1.;
+        const double drift=(random(k+5)+random(k+6)-1.)*1.18+lateral*.12;
+        const double distance=speed*(.35+.95*random(k+7))*t;
+        const auto pt=b.point(.18*b.radius+distance,lateral*b.radius*.93+drift*distance,t,omega);
+        const auto dir=(b.out+b.side*float(drift)).rotated(float(omega*t)).normalized();
+        spark(batch,pt,dir*float(std::clamp(speed*b.scale*.00032,.8,6.)),float(.53+.64*random(k+8)),
+              Color(.83,.92,1.,float(opacity*(.26+.55*random(k+9)))),"shellFlashBoilParticles");
+    }
+}
+template<class View> Vector2 outlet_arm(const View* view,const Json& part,double orientation,double scale,Vector2 local){
+    auto r=rotate(Vec2d{number(part,"x"),number(part,"y")}-view->lighting_com,orientation-number(part,"angle"));
+    return local+Vector2(float(r.x*scale),float(-r.y*scale));
+}
+void shell_effects(EffectBatch& batch,const Json& part,const std::function<Vector2(Vec2d)>& location,
+                   double orientation,double scale,double time,uint32_t seed,double light,double omega){
+    const double mirror=flag(part,"mirrored")?-1.:1.;
+    auto* view=batch.view;
+    uint32_t index=0;
+    for(const auto& site:part.at("cppSectionDamage")){
+        ++index;
+        const auto section=text(site,"section");
+        const bool external=section=="tank";
+        if(!external&&section!="vessel")continue;
+        const auto kind=text(site,"openingKind",flag(site,"penetrated")?"pierce":"surface");
+        const double radius=number(site,"openingRadiusM",number(site,"radiusM"));
+        const double age=time-number(site,"openedAtS",number(site,"timeS"));
+        if(kind=="surface"||!(radius>0.)||age<0.||!std::isfinite(radius+age))continue;
+        const Vec2d pos{number(site,"x"),number(site,"y")*mirror};
+        const auto start=location(pos);
+        if(!onscreen(view,start,float((radius*1.4+std::min(112.,age*89.+5.))*scale+160)))continue;
+        Vec2d normal=pos-Vec2d{number(site,"cx"),number(site,"cy")*mirror};
+        double flow=0.,lost=0.,speed=68.;
+        if(!external){
+            // Each internal branch draws from a finite paired inventory.
+            if(number(site,"bufferKg",1.)>0.&&number(site,"bufferSeconds",1.)>0.){
+                flow=number(site,"leakKgS");
+                lost=number(site,"lostKg");
+            }
+        }else if(part.contains("cppTankFluid")&&number(part,"fuelKg")>1.e-9){
+            // Physical outlets already carry the mirror transform. Match the
+            // closest live opening, not the rate summed over the whole tank.
+            const auto& fluid=part.at("cppTankFluid");
+            if(auto jets=fluid.find("lastJets");jets!=fluid.end()){
+                double nearest=std::max(.025,number(site,"radiusM"));
+                for(const auto& jet:*jets){
+                    const double delta=std::hypot(pos.x-number(jet,"x"),pos.y-number(jet,"y"));
+                    if(delta>nearest)continue;
+                    nearest=delta;
+                    speed=number(jet,"speedMS");
+                    flow=number(jet,"liquidKgS");
+                    const auto& n=jet.at("normal");
+                    // Use the local normal even on the first paused frame
+                    // of an older save whose cached jets used box faces.
+                    normal=spherical_outlet_normal(normal,{number(n,"x"),number(n,"y")});
+                    lost=std::min(flow*age,number(fluid,"ventedLiquidKg"));
+                }
+            }
+        }
+        const bool wet=flow>1.e-8&&lost>0.&&speed>0.&&std::isfinite(flow+lost+speed);
+        if(!wet&&age>=2.1)continue;
+        if(remaining(view)<=0||!source_room(view))break;
+        normal=rotate(normal.length()>1.e-7?normal/normal.length():Vec2d{0.,mirror},orientation);
+        const Vector2 out(float(normal.x),float(-normal.y));
+        const ShellOutlet outlet{start,out,Vector2(-out.y,out.x)*float(mirror),scale,radius,age,seed^(index*0x9e3779b9u),outlet_arm(view,part,orientation,scale,start-location({}))};
+        // Scale the sample count, never the size of the physical opening.
+        const double resolution=std::clamp((radius+1.)*scale/85.,.06,1.);
+        const double detail=resolution*std::min(1.,particle_limit(view)/720.);
+        const double sheet=kind=="melt"?.065:kind=="open"?1.:.23;
+        if(wet){
+            if(!external){count(view,"fuelJetSources");count(view,"cryogenicJets");}
+            if(!external)vacuum_spray(batch,outlet,speed,flow,0.,true,light,omega);
+            cold_burst(batch,outlet,speed,lost,int(4+detail*149),light,omega);
+        }
+        shell_spall(batch,outlet,int(sheet*(9+detail*244)),omega);
+    }
+}
+
+void tank_jets(EffectBatch& batch,const Json& part,const std::function<Vector2(Vec2d)>& location,double orientation,double scale,double time,uint32_t seed,bool spherical,double light,double omega){
+    const auto& fluid=part.at("cppTankFluid");
+    auto* view=batch.view;const bool cryogenic=flag(fluid,"cryogenic");int jet_index=0;
+    auto jets=fluid.find("lastJets");if(jets==fluid.end())return;
+    for(const auto& jet:*jets){
+        double liquid=number(jet,"liquidKgS"),vapor=number(jet,"vaporKgS"),flow=liquid+vapor,speed=number(jet,"speedMS");if(flow<1e-8||speed<=0||remaining(view)<=0)continue;
+        const Vec2d at{number(jet,"x"),number(jet,"y")};
+        Vec2d origin=at;
+        double age=time,radius=std::sqrt(std::max(0.,number(jet,"areaM2"))/PI);
+        bool torn=false;
+        if(spherical&&part.contains("cppSectionDamage")&&!flag(fluid,"completeRupture")){
+            const double mirror=flag(part,"mirrored")?-1.:1.;
+            double nearest=1.e100;
+            for(const auto& zone:part.at("cppSectionDamage")){
+                if(text(zone,"section")!="tank"||text(zone,"openingKind")!="open"||!flag(zone,"penetrated"))continue;
+                const double r=number(zone,"openingRadiusM");
+                const double d=(at-Vec2d{number(zone,"x"),mirror*number(zone,"y")}).length();
+                if(r<=0.||d>r+.0001||d>=nearest||radius<.5*r)continue;
+                nearest=d;
+                const auto mouth=pressure_opening(zone);
+                const auto projected=mouth.at(0.,0.);
+                origin={projected.x,projected.y*mirror};
+                age=std::max(0.,time-number(zone,"openedAtS"));
+                torn=true;
+            }
+            if(torn)radius/=std::sqrt(.90);
+        }
+        auto start=location(origin);
+        const float visibility=float(std::max(260.,(radius+std::min(age*speed,torn?1.9*speed:40.))*scale));
+        if(!onscreen(view,start,visibility)||!source_room(view))continue;
+        count(view,"fuelJetSources");if(cryogenic)count(view,"cryogenicJets");
+        if(torn)count(view,"tornTankSprays");
+        const auto normal=jet.value("normal",Json::object());Vec2d n{number(normal,"x",1),number(normal,"y")};
+        if(spherical)n=spherical_outlet_normal(at,n);
+        n=rotate(n,orientation);double length=n.length();n=length>1e-10?n/length:Vec2d{1,0};uint32_t jet_seed=seed^uint32_t(++jet_index)*2654435761u;
+        const Vector2 out(float(n.x),float(-n.y));
+        const ShellOutlet outlet{start,out,Vector2(-out.y,out.x),scale,radius,age,jet_seed,outlet_arm(view,part,orientation,scale,start-location({}))};
+        vacuum_spray(batch,outlet,speed,liquid,vapor,cryogenic,light,omega,torn);
     }
 }
 void released_cloud(EffectBatch& batch,const Json& piece,Vector2 center,Vec2d base,double scale,double time){
@@ -305,7 +562,40 @@ void draw_fragment_fracture_burst(EffectBatch& batch,const Catalog& catalog,cons
 #include "impact_effect_selftest.inc"
 void MoonFlightApp::draw_part_effects(MoonFlightCanvas* view,const Json& parts,Vector2 origin,double scale,double angle,double time){
     if(!catalog||scale<=0)return;const bool lab=view->context=="laboratory_scene",effects=lab||flag(preferences,"showEffects",true),particles=effects&&(lab?bool(get_meta("lab_particles",true)):flag(preferences,"showParticles",true));if(!effects)return;EffectBatch batch(view);particle_limit(view);
-    for(const auto& p:parts){if(flag(p,"destroyed")||!flag(p,"attached",true))continue;const auto& d=catalog->definition(p);double w=number(d,"width"),h=number(d,"height"),part_angle=number(p,"angle"),orientation=angle+part_angle;auto location=[&](Vec2d q){q=rotate(q,part_angle)+Vec2d{number(p,"x"),number(p,"y")};q=rotate(q,angle);return origin+Vector2(float(q.x*scale),float(-q.y*scale));};auto center=location({});if(!onscreen(view,center,float(std::hypot(w,h)*scale*.5+320))){count(view,"culledEffectParts");continue;}auto seed=hash(text(p,"id"));
+    double jet_light=lab?1.:-1.;
+    for(const auto& p:parts){if((flag(p,"destroyed")&&!flag(p,"cppArmorWreck"))||!flag(p,"attached",true))continue;const auto& d=catalog->definition(p);double w=number(d,"width"),h=number(d,"height"),part_angle=number(p,"angle"),orientation=angle+part_angle;auto location=[&](Vec2d q){q=rotate(q,part_angle)+Vec2d{number(p,"x"),number(p,"y")};q=rotate(q,angle);return origin+Vector2(float(q.x*scale),float(-q.y*scale));};auto center=location({});if(!onscreen(view,center,float(std::hypot(w,h)*scale*.5+320))){count(view,"culledEffectParts");continue;}auto seed=hash(text(p,"id"));
+        if(particles&&!lab&&p.contains("separationTimeS")){
+            // Each half emits small cold flecks from its cut face. A fixed
+            // seed and simulation time keep the spray stable during pause.
+            const double age=time-number(p,"separationTimeS");
+            const bool radial=text(d,"separationMode")=="radial";
+            const double span=radial?w:h;
+            if(age>=0.&&age<.88&&span*scale>3.&&source_room(view)){
+                const double side=number(p,"separationHalf")*(radial&&flag(p,"mirrored")?-1.:1.);
+                const int amount=std::clamp(8+int(std::sqrt(span)*3.),10,24);
+                const double speed=std::clamp(std::sqrt(span)*1.6,1.4,10.);
+                for(int i=0;i<amount&&remaining(view)>0;++i){
+                    const auto key=seed+uint32_t(i)*743u;
+                    const double life=.38+.5*random(key+1);
+                    const double t=age-random(key+2)*.045;
+                    if(t<0||t>=life)continue;
+                    const double sign=i%2?1.:-1.;
+                    const double start=sign*(radial?saddle_offset(span,(i/2)%2):span*(.1+.39*random(key+3)));
+                    const double along=sign*speed*(.32+random(key+4));
+                    const double across=speed*(random(key+5)-.5)*.64;
+                    const double edge=-side*(radial?h:w)*.5;
+                    auto fleck=[&](double dt){
+                        double x=edge+across*dt,y=start+along*dt;
+                        return location(radial?Vec2d{y,x}:Vec2d{x,y});
+                    };
+                    const auto at=fleck(t);
+                    const double fade=1.-t/life;
+                    spark(batch,at,(at-fleck(t-.009)).limit_length(4.2f),
+                          float(std::clamp(.014*scale,.85,2.1)*(.8+.45*random(key+6))),
+                          Color(.96f,.98f,1.f,float((.7+.3*random(key+7))*fade*(2.-fade))),"separationFlecks");
+                }
+            }
+        }
         const bool radiator=text(d,"category")=="thermal",open_radiator=radiator&&text(p,"radiatorMaterialId",text(d,"radiatorMaterialId"))=="graphite-copper";double pulse_age=time-number(p,"cppPulseTimeS",-100);bool pulse=pulse_age>=0&&pulse_age<.35&&number(p,"cppPulseAbsorbedJ")>0;
         if(radiator&&!open_radiator){
             int samples=std::max(w,h)*scale<12?1:PANEL_THERMAL_NODES;double sign=panel_root_sign(p);
@@ -331,10 +621,19 @@ void MoonFlightApp::draw_part_effects(MoonFlightCanvas* view,const Json& parts,V
             if(!part_view_indicator_visible(*this,view,p,{-w*.33,h*.25}))count(view,"batteryIndicatorOccluded");
             else{bool supply=!flag(p,"electronicsFailed")&&!flag(p,"thermalRunaway")&&number(p,"chargeWh",number(d,"capacityWh"))>1e-8;Vec2d led{-w*.33,h*.25*(flag(p,"mirrored")?-1:1)};auto at=location(led);float radius=float(std::max(.65,std::min(w,h)*.055*scale));if(supply){if(glow(batch,at,radius*2.8f,Color(1,.08,.08,.8)))count(view,"batteryGlow");}batch.radial(at,radius,supply?Color(1,.14,.14):Color(.33,.15,.15));count(view,"batteryIndicatorBodies");}
         }
-        if(!particles||remaining(view)<=0)continue;bool fragment_surface=p.contains("cppFragmentClip")||flag(p,"cppFragment")||flag(p,"cppFluidRemnant"),modeled_fuel=p.contains("cppTankFluid");if(!fragment_surface&&modeled_fuel&&number(p,"fuelKg")>1e-9)tank_jets(batch,p["cppTankFluid"],location,orientation,scale,time,seed);bool fuel=!fragment_surface&&!modeled_fuel&&number(p,"leakKgS")>0&&number(p,"fuelKg")>0,air=!fragment_surface&&number(p,"pressureLeakKPaS")>0&&number(p,"pressureKPa",101.3)>0,battery=!fragment_surface&&flag(p,"thermalRunaway");
+        if(!particles||remaining(view)<=0)continue;
+        bool fragment_surface=p.contains("cppFragmentClip")||flag(p,"cppFragment")||flag(p,"cppFluidRemnant"),modeled_fuel=p.contains("cppTankFluid");
+        const bool shell=!fragment_surface&&p.contains("cppSectionDamage")&&(d.contains("fusionVariant")||d.contains("sphereVariant"));
+        const auto& st=view->lighting_state;
+        const bool venting=!fragment_surface&&modeled_fuel&&number(p,"fuelKg")>1e-9&&
+            p["cppTankFluid"].contains("lastJets")&&!p["cppTankFluid"]["lastJets"].empty();
+        if(jet_light<0.&&(venting||shell))jet_light=part_sunlight_factor({st.x,st.y},st.t);
+        if(venting)tank_jets(batch,p,location,orientation,scale,time,seed,d.contains("sphereVariant"),jet_light,st.omega);
+        if(shell)shell_effects(batch,p,location,orientation,scale,time,seed,jet_light,st.omega);
+        bool fuel=!fragment_surface&&!modeled_fuel&&number(p,"leakKgS")>0&&number(p,"fuelKg")>0,air=!fragment_surface&&number(p,"pressureLeakKPaS")>0&&number(p,"pressureKPa",101.3)>0,battery=!fragment_surface&&flag(p,"thermalRunaway");
         if((fuel||air||battery)&&source_room(view)){Vec2d nozzle{-w*.45,0};for(const auto& site:p.value("cppImpactSites",Json::array()))if(flag(site,"penetrated")){nozzle={number(site,"x"),number(site,"y")};break;}auto start=location(nozzle);double heading=battery?orientation+PI/2:angle+number(p,"leakAngle",part_angle)+PI,life=battery?.65:air?1.2:1.6;int full=battery?28:air?20:32,amount=scale<3?2:scale<12?full/2:full;double rate=full/life;if(amount<full)count(view,"mergedParticleClouds");auto battery_emission=thermal_emission(number(p,"temperatureK",285),.8);
-            for(int i=0;i<amount&&remaining(view)>0;++i){int64_t cycle=int64_t(std::floor(time*rate))-i*full/amount;uint32_t n=seed^uint32_t(cycle*747796405ULL);double age=time-double(cycle)/rate;if(age<0||age>=life)continue;double jitter=(random(n+23)-.5)*(battery?1.7:.8),a=heading+jitter,speed=battery?2+random(n+71)*6:air?3+random(n+71)*9:5+random(n+71)*14;Vec2d v{std::cos(a),std::sin(a)};auto at=start+Vector2(float(v.x*age*speed*scale),float(-v.y*age*speed*scale));float fade=float(std::pow(1-age/life,1.7));Color color=battery&&battery_emission.visible?Color(float(battery_emission.rgb[0]),float(battery_emission.rgb[1]),float(battery_emission.rgb[2]),fade*.8f):fuel?Color(.67,.83,.94,fade*.30f):Color(.74,.79,.83,fade*.24f);if(battery)spark(batch,at,{float(v.x*4),float(-v.y*4)},1.2,color,"batteryParticles");else if(reserve_particle(view,at,60)){count(view,fuel?"fuelLeakParticles":"cabinLeakParticles");batch.radial(at,float(std::clamp((.02+age*.12)*scale,.5,14.)),color);}}
-            double flash_age=time-number(p,"cppFlashStartS",-100),flash_mass=number(p,"cppFlashInitialKg");if(fuel&&flash_mass>0&&flash_age>=0&&flash_age<2.4){int amount=std::clamp(int(32+flash_mass*3),32,96);if(scale<4)amount=4;else if(scale<12)amount=16;for(int i=0;i<amount&&remaining(view)>0;++i){uint32_t n=seed+i*5137;double delay=random(n+9)*.28,age=flash_age-delay,life=.7+random(n+18)*1.7;if(age<0||age>=life)continue;double a=heading+(random(n+28)-.5)*1.9,speed=8+random(n+38)*34;Vector2 dir(float(std::cos(a)),float(-std::sin(a)));auto at=start+dir*float(age*speed*scale);if(reserve_particle(view,at,80)){count(view,"flashBoilParticles");float radius=float(std::clamp((.10+age*.95)*scale,1.,44.)),alpha=float(.16*std::pow(1-age/life,1.5));batch.radial(at,radius,Color(.82,.91,.98,alpha));}}}
+            for(int i=0;i<amount&&remaining(view)>0;++i){int64_t cycle=int64_t(std::floor(time*rate))-i*full/amount;uint32_t n=seed^uint32_t(cycle*747796405ULL);double age=time-double(cycle)/rate;if(age<0||age>=life)continue;double jitter=(random(n+23)-.5)*(battery?1.7:.8),a=heading+jitter,speed=battery?2+random(n+71)*6:air?3+random(n+71)*9:5+random(n+71)*14;Vec2d v{std::cos(a),std::sin(a)};auto at=start+Vector2(float(v.x*age*speed*scale),float(-v.y*age*speed*scale));float fade=float(std::pow(1-age/life,1.7));Color color=battery&&battery_emission.visible?Color(float(battery_emission.rgb[0]),float(battery_emission.rgb[1]),float(battery_emission.rgb[2]),fade*.8f):fuel?Color(.67,.83,.94,fade*.30f):Color(.74,.79,.83,fade*.24f);if(battery||fuel)spark(batch,at,{float(v.x*4),float(-v.y*4)},1.2,color,battery?"batteryParticles":"fuelLeakParticles");else if(reserve_particle(view,at,60)){count(view,fuel?"fuelLeakParticles":"cabinLeakParticles");batch.radial(at,float(std::clamp((.02+age*.12)*scale,.5,14.)),color);}}
+            double flash_age=time-number(p,"cppFlashStartS",-100),flash_mass=number(p,"cppFlashInitialKg");if(fuel&&flash_mass>0&&flash_age>=0&&flash_age<2.4){int amount=std::clamp(int(32+flash_mass*3),32,96);if(scale<4)amount=4;else if(scale<12)amount=16;for(int i=0;i<amount&&remaining(view)>0;++i){uint32_t n=seed+i*5137;double delay=random(n+9)*.28,age=flash_age-delay,life=.7+random(n+18)*1.7;if(age<0||age>=life)continue;double a=heading+(random(n+28)-.5)*1.9,speed=8+random(n+38)*34;Vector2 dir(float(std::cos(a)),float(-std::sin(a)));auto at=start+dir*float(age*speed*scale);spark(batch,at,dir*2.f,.84f,Color(.82,.91,.98,float(.48*std::pow(1-age/life,1.5))),"flashBoilParticles");}}
             if(battery&&battery_emission.visible)glow(batch,start,float(std::min(32.,scale*.35)),Color(float(battery_emission.rgb[0]),float(battery_emission.rgb[1]),float(battery_emission.rgb[2]),float(battery_emission.intensity*.8)));
         }
         if(remaining(view)<=0)continue;for(const auto& site:p.value("cppImpactSites",Json::array())){if(remaining(view)<=0)break;State current=view->lighting_state;auto offset=rotate(Vec2d{number(p,"x"),number(p,"y")}-view->lighting_com,current.theta);current.x+=offset.x/1000;current.y+=offset.y/1000;current.vx-=current.omega*offset.y/1000;current.vy+=current.omega*offset.x/1000;current.theta+=part_angle;current.t=time;auto project=[&](State state){return center+Vector2(float((state.x-current.x)*1000*scale),float(-(state.y-current.y)*1000*scale));};uint32_t hit_seed=seed^uint32_t(std::max(0.,number(site,"timeS"))*1000003);impact_cloud(batch,site,current,time,scale,hit_seed,project,"impactParticles",impact_material(*catalog,p,d));}
@@ -347,7 +646,23 @@ void MoonFlightApp::draw_laser_effects(MoonFlightCanvas* view,const Json& beams,
     if(beams.is_array())for(const auto& beam:beams){double stamp=number(beam,"time",-100),age=time-stamp,power=number(beam,"absorbedW");if(age<-.001||age>.18||power<=0)continue;if(optical){
         auto to=beam.find("to");if(to==beam.end()||!optical->line_visible({number(*to,"x"),number(*to,"y")}))continue;
     }std::string key=text(beam,"ownerId")+":"+text(beam,"partId")+":"+text(beam,"targetId")+":"+text(beam,"targetPartId");double duration=std::clamp(number(beam,"absorbedJ")/power,0.,.25);auto found=history.contacts.find(key);if(found==history.contacts.end()){if(history.contacts.size()>=32)continue;LaserContact value{beam,stamp-duration,stamp};value.samples.push_back(beam);history.contacts.emplace(key,std::move(value));}else if(stamp>=found->second.last){auto& value=found->second;if(stamp>value.last+1e-9)value.samples.push_back(beam);else if(!value.samples.empty())value.samples.back()=beam;value.beam=beam;value.last=stamp;while(value.samples.size()>16||(value.samples.size()>1&&stamp-number(value.samples.front(),"time")>.25))value.samples.pop_front();}}
-    for(auto it=history.contacts.begin();it!=history.contacts.end();){if(time-it->second.last>.25||time<it->second.first-.01){it=history.contacts.erase(it);continue;}const auto& contact=it->second;const auto& beam=contact.beam;double age=std::max(0.,time-contact.last),power=number(beam,"absorbedW"),temperature=number(beam,"temperatureK",285);auto to=beam.value("to",Json::object());Vec2d position{number(to,"x"),number(to,"y")},motion{number(beam,"vx"),number(beam,"vy")};auto project=[&](Vec2d at){return center+Vector2(float((at.x-base.x)*1000*scale),float(-(at.y-base.y)*1000*scale));};auto hit=project(position+motion*age);double peak_temperature=temperature,peak_power=power;for(const auto& sample:contact.samples){peak_temperature=std::max(peak_temperature,number(sample,"temperatureK",285));peak_power=std::max(peak_power,number(sample,"absorbedW"));}float envelope=float((18+std::sqrt(std::min(peak_power,1e8))*.018)*1.2*.22*scale+80);bool visible=onscreen(view,hit,envelope);if(!visible)for(const auto& sample:contact.samples){auto q=sample.value("to",Json::object());Vec2d at{number(q,"x"),number(q,"y")};at=at+Vec2d{number(sample,"vx"),number(sample,"vy")}*std::max(0.,time-number(sample,"time"));if(onscreen(view,project(at),envelope)){visible=true;break;}}if(!visible){count(view,"culledLaserContacts");++it;continue;}if(!source_room(view)){++it;continue;}auto emission=thermal_emission(temperature,.75);if(age<.12&&emission.visible){float radius=float(std::clamp((.025+std::sqrt(power)*.00018)*scale+3,3.,55.));if(glow(batch,hit,radius,Color(float(emission.rgb[0]),float(emission.rgb[1]),float(emission.rgb[2]),float(emission.intensity*std::exp(-age/.045)*.95))))count(view,"laserContactGlow");}
+    for(auto it=history.contacts.begin();it!=history.contacts.end();){if(time-it->second.last>.25||time<it->second.first-.01){it=history.contacts.erase(it);continue;}const auto& contact=it->second;const auto& beam=contact.beam;double age=std::max(0.,time-contact.last),power=number(beam,"absorbedW"),temperature=number(beam,"temperatureK",285);auto to=beam.value("to",Json::object());Vec2d position{number(to,"x"),number(to,"y")},motion{number(beam,"vx"),number(beam,"vy")};auto project=[&](Vec2d at){return center+Vector2(float((at.x-base.x)*1000*scale),float(-(at.y-base.y)*1000*scale));};auto hit=project(position+motion*age);double peak_temperature=temperature,peak_power=power;for(const auto& sample:contact.samples){peak_temperature=std::max(peak_temperature,number(sample,"temperatureK",285));peak_power=std::max(peak_power,number(sample,"absorbedW"));}float envelope=float((18+std::sqrt(std::min(peak_power,1e8))*.018)*1.2*.22*scale+80);bool visible=onscreen(view,hit,envelope);if(!visible)for(const auto& sample:contact.samples){auto q=sample.value("to",Json::object());Vec2d at{number(q,"x"),number(q,"y")};at=at+Vec2d{number(sample,"vx"),number(sample,"vy")}*std::max(0.,time-number(sample,"time"));if(onscreen(view,project(at),envelope)){visible=true;break;}}if(!visible){count(view,"culledLaserContacts");++it;continue;}if(!source_room(view)){++it;continue;}auto emission=thermal_emission(temperature,.75);if(age<.12&&emission.visible){
+            const float raw=float((.025+std::sqrt(power)*.00018)*scale+3.);
+            // In the lab a whole 70 m vessel can fit in one view. Preserve a
+            // small optical bloom at that zoom without resizing the aperture.
+            const float radius=std::clamp(lab?std::hypot(raw,17.f):raw,3.f,55.f);
+            const float light=float(emission.intensity*std::exp(-age/.045));
+            const Color tint(float(emission.rgb[0]),float(emission.rgb[1]),float(emission.rgb[2]),light*.95f);
+            if(glow(batch,hit,radius,tint)){
+                count(view,"laserContactGlow");
+                if(lab){
+                    const float white=std::clamp(light*.82f,0.f,.82f);
+                    batch.radial(hit,std::clamp(radius*.20f,2.6f,5.f),
+                                 Color(tint.r+(1.f-tint.r)*white,tint.g+(1.f-tint.g)*white,
+                                       tint.b+(1.f-tint.b)*white,light));
+                }
+            }
+        }
         if(particles&&peak_temperature>=1100&&peak_power>0&&remaining(view)>0){uint32_t seed=hash(it->first);double rate=std::clamp(std::sqrt(peak_power)*.45,12.,180.),max_life=.22;int full=int(std::ceil(rate*max_life)),amount=scale<2?1:scale<8?std::min(5,full):scale<24?std::min(14,full):full;if(amount<full)count(view,"mergedParticleClouds");int64_t last=int64_t(std::floor(std::min(time,contact.last)*rate));
             for(int i=0;i<amount&&remaining(view)>0;++i){int64_t cycle=last-i*full/amount;double born=cycle/rate,life=.065+random(seed^uint32_t(cycle)*961748941u)*.155,elapsed=time-born;if(born<contact.first-1e-8||elapsed<0||elapsed>life)continue;const Json* birth_beam=&beam;double nearest=INFINITY;for(const auto& sample:contact.samples){double delta=std::abs(number(sample,"time")-born);if(delta<nearest){nearest=delta;birth_beam=&sample;}}double birth_temperature=number(*birth_beam,"temperatureK",285),birth_power=number(*birth_beam,"absorbedW");if(birth_temperature<1100||birth_power<=0)continue;auto dir=birth_beam->value("direction",Json::object()),surface_normal=birth_beam->value("normal",Json::object());Vec2d normal{number(surface_normal,"x",-number(dir,"x")),number(surface_normal,"y",-number(dir,"y"))};double norm=normal.length();normal=norm>1e-10?normal/norm:Vec2d{1,0};auto point_json=birth_beam->value("to",Json::object());Vec2d birth_position{number(point_json,"x"),number(point_json,"y")},birth_motion{number(*birth_beam,"vx"),number(*birth_beam,"vy")};uint32_t n=seed^uint32_t(cycle)*747796405u;double radius=.00005+random(n+1)*.00020,speed=18+std::sqrt(std::min(birth_power,1e8))*.018;Vec2d eject=rotate(normal,(random(n+2)-.5)*1.65)*(speed*(.4+random(n+3)*.8));Vec2d point=birth_position+birth_motion*(born-number(*birth_beam,"time"))+(birth_motion+eject/1000)*elapsed;auto at=project(point);auto heat=thermal_emission(fleck_temperature(birth_temperature,radius,elapsed),.7);if(!heat.visible)continue;Color color(float(heat.rgb[0]),float(heat.rgb[1]),float(heat.rgb[2]),float(std::pow(1-elapsed/life,.8)*(.35+.65*heat.intensity)));spark(batch,at,{float(eject.x*scale*.004),float(-eject.y*scale*.004)},float(std::clamp(radius*scale*4,.7,2.)),color,"laserAblationParticles");}
         }++it;

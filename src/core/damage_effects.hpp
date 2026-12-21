@@ -9,6 +9,11 @@ ThermalEmission thermal_emission(double temperature,double emissivity=1);
 // The same Planck spectrum/exposure, with a soft onset for dark-view panels.
 ThermalEmission panel_thermal_emission(double temperature,double emissivity=1);
 void record_surface_impact(Catalog&,Json& part,const Json& contact,double incident_j,double residual_j);
+// Returns true if the load belongs to an individual member or compartment.
+// positionLocalM, when available, is in the unreflected part frame.
+bool local_part_damage(Catalog&,Json& part,const Json& contact,double fraction,bool through,bool* opened=nullptr);
+// Capsule contacts are in the already mirrored part frame, in metres.
+void apply_capsule_heat(Catalog&,Json& part,Vec2d at,Vec2d normal,double fraction,double radius,double now);
 // Kinematics are metadata only; they do not change the damage calculation.
 Json with_impact_kinematics(Json contact,State body,const Json& part,const Json& mass,
                             Vec2d outward_normal_world,Vec2d incoming_relative_ms);

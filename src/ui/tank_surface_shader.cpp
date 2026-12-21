@@ -7,6 +7,7 @@
 #include "laser_visuals.hpp"
 #include "kkv_visuals.hpp"
 #include "infrared_visuals.hpp"
+#include "fusion_visuals.hpp"
 #include "authored_plume_shader.hpp"
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/classes/shader.hpp>
@@ -40,12 +41,17 @@ uniform vec4 armor_detail[99];
 uniform vec4 mf_engine_blackbody[128];
 varying vec2 frame_optical;
 varying vec2 tank_dimensions;
+varying vec4 mf_paint;
 )TANK0");
     code.append("#define MF_AUTHORED_PLUME\n"+authored_plume_shader_code());
     code.append(R"TANK0A(void vertex(){
     frame_optical=CUSTOM0.xy;tank_dimensions=CUSTOM0.zw;
+    // A decal needs the untinted texture sample after cylindrical reprojection.
+    // Save draw modulation before the canvas multiplies COLOR by TEXTURE.
+    mf_paint=vec4(0.0);
+    if(CUSTOM1.w< -1.5)mf_paint=vec4(CUSTOM1.xy,COLOR.r,COLOR.a);
 #ifdef MF_AUTHORED_PLUME
-    if(UV.x<=-9000.5){
+    if(UV.x<=-9000.5&&CUSTOM1.w>= -1.5){
         mf_authored_level=clamp(COLOR.r,0.0,1.0);
         mf_authored_rgba=CUSTOM1;
         VERTEX=mf_authored_plume_point(VERTEX,CUSTOM0,UV.y,mf_authored_level);
@@ -1030,6 +1036,7 @@ vec3 ntr_detail(vec2 p,float frequency,int seed,float pixel) {
     code.append(laser_material_shader_source());
     code.append(kkv_material_shader_source());
     code.append(infrared_material_shader_source());
+    code.append(fusion_material_shader_source());
     code.append(R"TANK4(vec3 ntr_finish(int material,float axial,vec2 cylinder,float slope_angle,float material_scale) {
     if(material>=14&&material<=22)return mf_battery_finish(material-14,axial,cylinder,slope_angle);
     if(material>=23&&material<=30){vec2 physical_optical=cylinder;physical_optical.x*=max(.001,material_scale);return mf_ciws_finish(material-23,axial,physical_optical,slope_angle);}
@@ -1132,8 +1139,36 @@ vec3 mf_engine_heat(vec3 metal,float nozzle_kelvin,float body_kelvin,vec2 therma
     return pow(max(exposed,vec3(0.0)),vec3(1.0/2.2));
 }
 )ENGINE_HEAT");
-    code.append(R"TANK4A(void fragment() {
+    code.append(R"PAINT(void fragment() {
     vec4 vertex_color=COLOR;
+    if(mf_paint.w>0.0){
+        // Unroll the visible half-cylinder around the original brush center.
+        // The extension past either rim is linear, never a repeated back face.
+        bool shell=tank_dimensions.x<0.0;
+        float radial=shell?frame_optical.x/max(frame_optical.y,.000001):frame_optical.x;
+        float across=clamp(radial,-1.0,1.0);
+        float arc=asin(across)+(radial-across);
+        vec2 paint_uv=UV+mf_paint.xy*arc;
+        vec4 pigment=texture(TEXTURE,paint_uv);
+        vec2 mask=step(vec2(0.0),paint_uv)*step(paint_uv,vec2(1.0));
+        float illumination=1.0;
+        // The projected preview outside the host stays translucent and unlit.
+        if(tank_dimensions.y>0.0){
+            float axial=shell?0.0:clamp(abs(frame_optical.y)-tank_dimensions.x,0.0,1.0);
+            float depth=sqrt(max(.00001,1.0-across*across-axial*axial));
+            vec3 n=normalize(vec3(sign(frame_optical.y)*axial*tank_dimensions.y,across,depth));
+            float diffuse=max(dot(n,normalize(vec3(-.10,0.0,1.0))),0.0);
+            // Reuse the painted tank's softbox, cap falloff and tone curve.
+            // A neutral response preserves the original pigment hue and alpha.
+            float softbox=tk_environment(n,clamp(.44*mf_roughness_scale,.08,.95)).r;
+            float exposure=1.35*(.07+.93*pow(diffuse,4.0))+.074*softbox;
+            exposure*=mix(1.0,.68,smoothstep(.10,.98,axial));
+            illumination=min(1.0,tk_tone(vec3(exposure)).r*1.04);
+        }
+        COLOR=vec4(pigment.rgb*(illumination*mf_paint.z),pigment.a*mf_paint.w*mask.x*mask.y);
+    } else {
+)PAINT");
+    code.append(R"TANK4A(
 #ifdef MF_AUTHORED_PLUME
     if(UV.x<=-9000.5) {
         COLOR=vec4(mf_authored_rgba.rgb,mf_authored_rgba.a*mf_authored_level);
@@ -1267,8 +1302,8 @@ vec3 mf_engine_heat(vec3 metal,float nozzle_kelvin,float body_kelvin,vec2 therma
     if(common_finish>=0)common_color=tk_finish(common_finish,common_normal,common_tx,common_ty,common_p,common_pixel,common_cap);
 )TANK4A");
     code.append(R"TANK4B(    // 0..13 engine/RCS, 14..22 battery, 23..30 CIWS, 31..39 laser, 50..58 KKV and 60..68 IR finishes share
-    // this analytic hardware protocol. Keep the decoder range in sync.
-    if(tank_tagged&&UV.x>=499.80&&UV.x<=636.20) {
+    // this analytic hardware protocol with 70..83 fusion and spherical tanks.
+    if(tank_tagged&&UV.x>=499.80&&UV.x<=666.20) {
         int ntr_material=int(round((UV.x-500.0)*.5));
         float slope_angle=(UV.x-(500.0+float(ntr_material)*2.0))/.125;
         if(ntr_material>=60&&ntr_material<=68){
@@ -1283,10 +1318,17 @@ vec3 mf_engine_heat(vec3 metal,float nozzle_kelvin,float body_kelvin,vec2 therma
             vec4 laser_finish=mf_laser_finish(ntr_material-31,UV.y,frame_optical,slope_angle);
             COLOR=vec4(laser_finish.rgb*clamp(vertex_color.r,0.0,1.0),laser_finish.a*vertex_color.a);
         }else{
-            vec3 hardware=ntr_finish(ntr_material,UV.y,frame_optical,slope_angle,vertex_color.g)*clamp(vertex_color.r,0.0,1.0);
+            vec3 hardware;
+            if(ntr_material>=70){
+                float px=max(length(vec2(panel_dx.y,panel_dy.y)),length(vec2(panel_metres_dx.x,panel_metres_dy.x)));
+                hardware=mf_fusion_finish(ntr_material,vec2(UV.y,frame_optical.x),frame_optical.y,px);
+            }else{
+                hardware=ntr_finish(ntr_material,UV.y,frame_optical,slope_angle,vertex_color.g);
+            }
+            hardware*=clamp(vertex_color.r,0.0,1.0);
             // Temperatures are encoded independently by each draw command.
             // Untagged hardware keeps G=B=1 and never enters this path.
-            if(ntr_material<=13&&vertex_color.g<0.9999&&vertex_color.b<0.9999)hardware=mf_engine_heat(hardware,vertex_color.g*8192.0,vertex_color.b*8192.0,tank_dimensions);
+            if((ntr_material<=13||ntr_material>=70)&&vertex_color.g<0.9999&&vertex_color.b<0.9999)hardware=mf_engine_heat(hardware,vertex_color.g*8192.0,vertex_color.b*8192.0,tank_dimensions);
             COLOR=vec4(hardware,vertex_color.a);
         }
     } else if(emissive_panel_tag) {
@@ -1332,6 +1374,7 @@ vec3 mf_engine_heat(vec3 metal,float nozzle_kelvin,float body_kelvin,vec2 therma
 #ifdef MF_AUTHORED_PLUME
     }
 #endif
+    }
 }
 )TANK4B");
     return code;

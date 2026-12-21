@@ -14,6 +14,8 @@ inline constexpr const char* THERMAL_RUNTIME_FIELDS[]={
     "weaponHeatGeneratedJ","gunConversionHeatJ","cppWeaponHeatAccountedJ",
     "lastWeaponWasteHeatW","lastCircuitHeatW","lastRadiatedHeatW",
     "lastThermalSourceHeatW","thermalLoopTemperatureK",
+    "laserSurfaceSite","laserSurfaceExposureS","laserSurfaceEnergyJ",
+    "laserSurfaceCapacityJK","laserSurfaceTemperatureK",
     "cppThermalAccountedTemperatureK"
 };
 inline void strip_thermal_runtime(Json& part){for(const auto* key:THERMAL_RUNTIME_FIELDS)part.erase(key);}

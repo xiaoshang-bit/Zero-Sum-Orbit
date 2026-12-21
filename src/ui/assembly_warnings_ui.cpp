@@ -1,4 +1,5 @@
 #include "assembly_warnings_ui.hpp"
+#include "lunar_palette.hpp"
 #include "core/blueprint_warnings.hpp"
 #include "core/blueprint_design.hpp"
 #include "core/panels.hpp"
@@ -22,7 +23,7 @@ String issue_text(MoonFlightApp& app,const Json& issue,bool detailed){
 }
 void update_blueprint_warnings(MoonFlightApp& app){
     if(app.page!="assembly"||!app.editor||!app.catalog||!app.status_label)return;
-    auto* label=app.status_label;label->set_name("AssemblyWarnings");label->add_theme_color_override("font_color",Color(1,.34,.29));label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);label->set_mouse_filter(Control::MOUSE_FILTER_PASS);label->set_clip_text(true);
+    auto* label=app.status_label;label->set_name("AssemblyWarnings");label->add_theme_color_override("font_color",lunar_palette::second_sun()?lunar_palette::color("#ffba99"):Color(1,.34,.29));label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);label->set_mouse_filter(Control::MOUSE_FILTER_PASS);label->set_clip_text(true);
     if(bool(app.get_meta("assembly_page_failed",false))){label->set_text(app.message);label->set_tooltip_text(app.message);return;}
     if(app.editor->placement_dragging())return;const auto revision=int64_t(app.editor->revision());
     assembly_assessments().prepare(*app.catalog);static const MoonFlightApp* assessed_app=nullptr;static const BlueprintEditor* assessed_editor=nullptr;static Json assessed_parts;static uint64_t assessed_generation=0;

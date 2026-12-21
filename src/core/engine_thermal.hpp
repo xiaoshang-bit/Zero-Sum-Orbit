@@ -32,8 +32,9 @@ inline double thermal_body_temperature(const Json& p,const Json& d,double capaci
 inline double thermal_local_fraction(const Json& d){return engine_thermal_active(d)?engine_nozzle_fraction(d):weapon_thermal_active(d)?weapon_local_fraction(d):0.;}
 inline void apply_thermal_body_heat(Json& p,const Json& d,double capacity,double joules){if(engine_thermal_active(d))apply_engine_body_heat(p,d,capacity,joules);else apply_weapon_body_heat(p,d,capacity,joules);}
 inline double engine_nozzle_area_fraction(const Json& d){return std::clamp(number(d,"nozzleRadiatingAreaFraction",.18),0.,.5);}
+inline bool engine_has_integrated_cooling(const Json& d){return d.contains("ntrVariant")||d.contains("fusionVariant");}
 inline double engine_radiated_power_w(const Json& p,const Json& d){
- const double width=number(d,"width"),height=number(d,"height"),area=number(d,"radiatingAreaM2",2*(width*height+width*.5+height*.5)),nozzle_area=area*engine_nozzle_area_fraction(d),body_area=area-nozzle_area,extra=d.contains("ntrVariant")?number(d,"builtInCoolingAreaM2"):0.;
+ const double width=number(d,"width"),height=number(d,"height"),area=number(d,"radiatingAreaM2",2*(width*height+width*.5+height*.5)),nozzle_area=area*engine_nozzle_area_fraction(d),body_area=area-nozzle_area,extra=engine_has_integrated_cooling(d)?number(d,"builtInCoolingAreaM2"):0.;
  const auto fourth=[](double temperature){return std::max(0.,std::pow(std::max(3.,temperature),4)-81.);};
  return 5.670374419e-8*((body_area*number(d,"emissivity",.025)+extra*number(d,"builtInCoolingEmissivity",.88))*fourth(engine_body_temperature(p,d))+nozzle_area*number(d,"nozzleEmissivity",.65)*fourth(engine_nozzle_temperature(p,d)));
 }

@@ -9,9 +9,14 @@
 
 namespace godot {
 class MoonFlightApp;
+class SubViewport;
+class TextureRect;
 
 struct DebugOverlayState {
     Control* root=nullptr;
+    SubViewport* text_viewport=nullptr;
+    TextureRect* text_layer=nullptr;
+    Vector2 layout_size{-1,-1};
     Label* title=nullptr;
     Label* footer=nullptr;
     std::array<Label*,4> headings{};

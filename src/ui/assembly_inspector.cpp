@@ -1,8 +1,11 @@
 #include "godot/app.hpp"
 #include "live_inputs.hpp"
+#include "decal_palette.hpp"
 #include "compact_numbers.hpp"
 #include "assembly_performance_profile.hpp"
 #include "core/tank_materials.hpp"
+#include "core/fusion_geometry.hpp"
+#include "core/part_limits.hpp"
 #include "core/armor_frame.hpp"
 #include "core/ciws_geometry.hpp"
 #include "core/kkv.hpp"
@@ -35,10 +38,14 @@ void refresh_inspector_panel(MoonFlightApp* app){
 }
 void MoonFlightApp::build_assembly_inspector(Control* parent){
     auto* scroll=memnew(ScrollContainer);parent->add_child(scroll);scroll->set_name("AssemblyPropertiesScroll");place(scroll,{12,12},parent->get_size()-Vector2(24,24));scroll->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);scroll->set_offset(SIDE_LEFT,12);scroll->set_offset(SIDE_TOP,12);scroll->set_offset(SIDE_RIGHT,-12);scroll->set_offset(SIDE_BOTTOM,-12);scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);auto* col=memnew(VBoxContainer);scroll->add_child(col);col->set_h_size_flags(Control::SIZE_EXPAND_FILL);col->add_theme_constant_override("separation",7);
+    if(bool(get_meta("decal_mode",false))){
+        build_decal_inspector(this,col);
+        return;
+    }
     label(col,u("属性"),24);selection_label=label(col,"",12);selection_label->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
     auto p=selected(this);set_meta("assembly_selection",p.is_null()?String():u(text(p,"id")));if(p.is_null())return;const auto& d=catalog->definition(p);
     auto* transform=memnew(HBoxContainer);col->add_child(transform);transform->add_theme_constant_override("separation",5);auto compact=[&](String caption,String field,double value,double low,double high,double step){auto* cell=memnew(VBoxContainer);transform->add_child(cell);cell->set_h_size_flags(Control::SIZE_EXPAND_FILL);auto* input=spin(cell,caption,field,value,low,high,step);input->set_custom_minimum_size({0,30});input->get_line_edit()->add_theme_constant_override("minimum_character_width",3);input->get_line_edit()->add_theme_font_size_override("font_size",12);input->get_line_edit()->set_expand_to_text_length_enabled(false);return input;};
-    property_x=compact("X / m","part_x",number(p,"x"),-250,250,.25);property_y=compact("Y / m","part_y",number(p,"y"),-250,250,.25);property_angle=compact(u("旋转 / °"),"part_angle",number(p,"angle")*180/PI,-3600,3600,90);
+    property_x=compact("X / m","part_x",number(p,"x"),-MAX_BLUEPRINT_COORDINATE_M,MAX_BLUEPRINT_COORDINATE_M,.25);property_y=compact("Y / m","part_y",number(p,"y"),-MAX_BLUEPRINT_COORDINATE_M,MAX_BLUEPRINT_COORDINATE_M,.25);property_angle=compact(u("旋转 / °"),"part_angle",number(p,"angle")*180/PI,-3600,3600,90);
     bool resizable=flag(d,"resizable",text(d,"category")=="tank"||number(d,"capacityWh")>0||number(d,"peakPowerW")>0);
     if(resizable){property_width=spin(col,u("宽度 / m"),"part_width",std::round(number(d,"designWidth",number(d,"width"))*10)/10,.05,100,.1);property_height=spin(col,u("高度 / m"),"part_height",std::round(number(d,"designHeight",number(d,"height"))*10)/10,.05,100,.1);}
     auto choose=[&](const std::string& key,String caption,const Json& values){label(col,caption,12);auto* o=option(col,"assembly_choice:"+u(key));o->set_name("AssemblyChoice_"+u(key));Json keys=Json::array();int i=0;for(auto& value:values){std::string id=value.is_string()?value.get<std::string>():text(value,"id");keys.push_back(id);o->add_item(u(value.is_string()?id:text(value,"name",id)));if(id==text(p,key,text(d,key)))o->select(i);++i;}set_meta("assembly_values_"+u(key),u(keys.dump()));};
@@ -48,9 +55,14 @@ void MoonFlightApp::build_assembly_inspector(Control* parent){
         auto* note=label(col,u("单向：上；双向：上、右；三向：上、右、左。主体朝向保持不变，实际喷口方向随零件旋转及镜像变化。"),11);note->set_name("AssemblyRcsDirectionNote");note->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
     }
     if(category=="tank"){
-        Json liquids=Json::array();for(auto& item:catalog->liquids.items()){auto v=item.value();v["id"]=item.key();liquids.push_back(v);}choose("fuelId",u("装载介质"),liquids);
+        Json liquids=Json::array();for(auto& item:catalog->liquids.items()){if(!can_store_liquid(d,item.key()))continue;auto v=item.value();v["name"]=raw(tr_text(text(v,"name",item.key())));v["id"]=item.key();liquids.push_back(v);}choose("fuelId",u("装载介质"),liquids);
+        if(d.contains("sphereVariant")){
+            auto* hint=label(col,tr_text(text(catalog->fuels.at("d-he3"),"description")),12);
+            hint->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+        }else{
         choose("tankMaterial",u("油箱材质"),tank_material_options());
         String protection=number(d,"tankProtectionMm")>0?u("本体防弹加成：")+u(text(catalog->materials.at(text(d,"tankProtectionMaterialId")),"name"))+u(" · 5 mm · 零间隙\n材料费 ")+money_value(number(d,"tankMaterialCostUSD"))+u("；不占外装甲层，也不增加装甲质量或外形。"):u("此材质仅改变罐体外观，无额外防弹加成。");auto* material_note=label(col,protection,11);material_note->set_name("AssemblyTankMaterialNote");material_note->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+        }
         spin(col,u("推进剂 / kg"),"assembly_value:fuelKg",number(p,"fuelKg"),0,number(d,"capacityKg"),.1);button(col,u("装满推进剂"),"assembly_fill:fuelKg");
     }
     if(number(d,"capacityWh")>0){spin(col,u("初始电量 / Wh"),"assembly_value:chargeWh",number(p,"chargeWh"),0,number(d,"capacityWh"),1);button(col,u("充满电池"),"assembly_fill:chargeWh");}
@@ -92,14 +104,24 @@ void MoonFlightApp::build_assembly_inspector(Control* parent){
     if(d.contains("laserId")||d.contains("gunId"))choose(d.contains("laserId")?"laserMode":"gunMode",u("射击控制"),Json::array({"manual","auto"}));
     if(number(d,"searchRangeKm")>0||number(d,"trackingRangeKm")>0){spin(col,u("探测角 / °"),"assembly_value:radarDetectionAngleDeg",number(p,"radarDetectionAngleDeg",number(d,"detectionAngleDeg",360)),1,360,1);spin(col,u("雷达朝向 / °"),"assembly_value:radarHeadingDeg",number(p,"radarHeadingDeg",0),-180,180,1);}
     if(number(d,"plateDepthM")>0){Json mats=Json::array();for(auto& item:catalog->materials.items()){auto m=item.value();m["id"]=item.key();mats.push_back(m);}choose("plateMaterialId",u("结构板材料"),mats);}
-    button(col,flag(p,"enabled",true)?u("初始状态：启用"):u("初始状态：停用"),"assembly_toggle:enabled");
+    if(d.contains("trussVariant")||d.contains("separationMode")){
+        const String dimensions=unit_value(number(d,"width"),"m",1)+u(" × ")+unit_value(number(d,"height"),"m",1);
+        auto* size=label(col,tr_text("固定尺寸")+u("  ")+dimensions,13);
+        size->set_name(d.contains("separationMode")?"AssemblySeparatorDimensions":"AssemblyTrussDimensions");
+        size->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+        auto* hint=label(col,tr_text(text(d,"description")),12);
+        hint->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+    }else button(col,flag(p,"enabled",true)?u("初始状态：启用"):u("初始状态：停用"),"assembly_toggle:enabled");
     build_armor_frame_controls(*this,col,p);
     if(is_armor_frame(p))build_assembly_armor(col,p);
     button(col,u("复制所选参数"),"part_json");button(col,u("应用剪贴板参数"),"assembly_paste_properties");
     auto summary=editor->summary();label(col,u("部件 ")+String::num_int64(summary["partCount"].get<int>())+u("　独立结构 ")+String::num_int64(summary["components"].size()),13);
 }
-void MoonFlightApp::refresh_assembly_inspector(){if(page!="assembly")return;auto p=selected(this);String current=p.is_null()?String():u(text(p,"id"));String shown=get_meta("assembly_selection",String());if(current!=shown&&!bool(get_meta("assembly_inspector_refresh_queued",false))){set_meta("assembly_inspector_refresh_queued",true);callable_mp_static(&refresh_inspector_panel).bind(this).call_deferred();}}
+void MoonFlightApp::refresh_assembly_inspector(){if(page!="assembly")return;
+    if(bool(get_meta("decal_mode",false))){refresh_decal_widgets(this);return;}
+    auto p=selected(this);String current=p.is_null()?String():u(text(p,"id"));String shown=get_meta("assembly_selection",String());if(current!=shown&&!bool(get_meta("assembly_inspector_refresh_queued",false))){set_meta("assembly_inspector_refresh_queued",true);callable_mp_static(&refresh_inspector_panel).bind(this).call_deferred();}}
 bool MoonFlightApp::assembly_action(String command){auto c=raw(command);if(c.rfind("assembly_",0)!=0||c=="assembly_fit")return false;
+    if(decal_palette_action(this,command))return true;
     if(c=="assembly_external_view"){set_meta("assembly_external_view",!bool(get_meta("assembly_external_view",false)));rebuild();return true;}
     if(c=="assembly_free_placement"||c=="assembly_grid_toggle"||c=="assembly_surface_toggle"){if(c=="assembly_free_placement"){set_meta("assembly_grid_lock",false);set_meta("assembly_surface_snap",false);}else{auto key=c=="assembly_grid_toggle"?"assembly_grid_lock":"assembly_surface_snap";set_meta(key,!bool(get_meta(key,true)));}rebuild();return true;}
     if(c=="assembly_budget"||c=="assembly_properties"||c=="assembly_budget_close"){set_meta("assembly_budget_open",c=="assembly_budget"?!bool(get_meta("assembly_budget_open",true)):false);rebuild();return true;}

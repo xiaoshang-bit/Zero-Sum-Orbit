@@ -14,6 +14,14 @@
 namespace godot {using namespace moonflight;
 namespace {
 void require(bool okay,const char* why){if(!okay)throw std::runtime_error(std::string("Dynamic plume controls: ")+why);}
+// The save serializer stamps the current wall-clock second on every call.
+// Compare the entire simulation, even when a read-only query spans that tick.
+Json comparable_save(const Simulation& sim){
+    auto snapshot=sim.save();
+    require(snapshot.at("savedAt").is_string(),"missing save timestamp");
+    snapshot.erase("savedAt");
+    return snapshot;
+}
 double level_of(const Json& jets){return jets.empty()?0:number(jets[0],"level");}
 Json physical(const Simulation& sim){const auto* ship=sim.player();return {{"time",sim.time},{"state",state_to_json(ship->state)},{"parts",ship->parts},{"fuelKg",number(ship->stats,"fuelKg")},{"energyWh",number(ship->stats,"energyWh")}};}
 void slider(MoonFlightApp& app,double level){auto* value=flight_ui::object<HSlider>(&app,"flight_throttle_slider");require(value&&value->is_editable(),"actual manual HSlider is absent or disabled");value->set_value(level);require(std::abs(app.sim->throttle-level)<1e-12,"actual slider signal did not reach canonical throttle");app.update_flight_hud();if(app.canvas)app.canvas->queue_redraw();}
@@ -32,7 +40,7 @@ void prepare(MoonFlightApp& app){
 Json run_controls(MoonFlightApp& app,const std::string& stop){
  prepare(app);const auto initial=physical(*app.sim);Json trace=Json::array();
  auto record=[&](const std::string& stage,double expected,bool unchanged=true){
-  app.update_flight_hud();const auto before=app.sim->save();const auto preview=paused_main_exhaust_preview(app,*app.sim->player());const auto after=app.sim->save();const auto& actual=app.sim->player()->runtime["lastEngineJets"];const auto shown=preview?*preview:actual;
+  app.update_flight_hud();const auto before=comparable_save(*app.sim);const auto preview=paused_main_exhaust_preview(app,*app.sim->player());const auto after=comparable_save(*app.sim);const auto& actual=app.sim->player()->runtime["lastEngineJets"];const auto shown=preview?*preview:actual;
   require(before==after,"a read-only exhaust preview changed the complete saved simulation");require(std::abs(level_of(shown)-expected)<1e-12,"displayed exhaust did not follow the same-ship control sequence");if(unchanged)require(physical(*app.sim)==initial,"paused controls consumed resources or moved the ship");
   trace.push_back({{"stage",stage},{"paused",app.sim->paused},{"requestedThrottle",app.sim->throttle},{"previewUsed",preview.has_value()},{"displayedLevel",level_of(shown)},{"lastIntegratedLevel",level_of(actual)},{"previewQueryLeavesFullSaveUnchanged",true},{"physicalStateUnchangedSinceInitialPause",physical(*app.sim)==initial},{"engineLatched",app.sim->engine_latched},{"status",flight_engine_operating_status(app)}});
  };
@@ -42,7 +50,7 @@ Json run_controls(MoonFlightApp& app,const std::string& stop){
  };
  record("initial-full",1.);slider(app,.25);record("paused-low",.25);if(stop=="low")return finish("paused-low");slider(app,.5);record("paused-mid",.5);if(stop=="mid")return finish("paused-mid");slider(app,0.);record("paused-zero",0.);if(stop=="off")return finish("paused-zero");slider(app,1.);record("paused-full",1.);if(stop=="full")return finish("paused-full");engine_button(app);record("paused-engine-off",0.);if(stop=="engine-off")return finish("paused-engine-off");engine_button(app);record("paused-engine-on",1.);if(stop=="engine-on")return finish("paused-engine-on");
  slider(app,.5);app.sim->paused=false;app.sim->tick(.05);record("resumed-half",.5,false);app.sim->paused=true;if(stop=="resumed")return finish("resumed-half");const auto saved=app.sim->save();app.sim->restore(saved);app.rebuild();const auto before_restore_controls=physical(*app.sim);slider(app,.25);require(physical(*app.sim)==before_restore_controls,"restored paused slider changed physical state");record("restored-paused-low",.25,false);if(stop=="restore")return finish("restored-paused-low");
- ai_button(app);require(friendly_ai_proxy_enabled(*app.sim->player()),"native AI toggle failed to enable proxy");require(!flight_ui::object<HSlider>(&app,"flight_throttle_slider")->is_editable()&&flight_ui::object<Button>(&app,"flight_engine_button")->is_disabled(),"AI proxy left ignored manual engine controls enabled");require(!paused_main_exhaust_preview(app,*app.sim->player()).has_value(),"manual preview overrode AI control");auto* caption=flight_ui::object<Label>(&app,"flight_throttle_caption");require(caption&&caption->get_text().contains("AI"),"AI throttle caption still presents an ignored manual value");trace.push_back({{"stage","ai-on"},{"manualControlsDisabled",true},{"aiStateExplicit",true},{"displayedThrottle",std::string(caption->get_text().utf8().get_data())}});if(stop=="ai-on")return finish("ai-on");
+ ai_button(app);require(friendly_ai_proxy_enabled(*app.sim->player()),"native AI toggle failed to enable proxy");require(flight_ui::object<HSlider>(&app,"flight_throttle_slider")->is_editable()&&!flight_ui::object<Button>(&app,"flight_engine_button")->is_disabled(),"AI proxy does not expose momentary manual engine controls");require(!paused_main_exhaust_preview(app,*app.sim->player()).has_value(),"manual preview overrode AI control");auto* caption=flight_ui::object<Label>(&app,"flight_throttle_caption");require(caption&&caption->get_text().contains("AI"),"AI throttle caption still presents an ignored manual value");trace.push_back({{"stage","ai-on"},{"manualControlsDisabled",false},{"aiStateExplicit",true},{"displayedThrottle",std::string(caption->get_text().utf8().get_data())}});if(stop=="ai-on")return finish("ai-on");
  ai_button(app);require(!friendly_ai_proxy_enabled(*app.sim->player()),"native AI toggle failed to restore manual control");require(flight_ui::object<HSlider>(&app,"flight_throttle_slider")->is_editable()&&!flight_ui::object<Button>(&app,"flight_engine_button")->is_disabled(),"closing AI did not re-enable manual engine controls");slider(app,.25);engine_button(app);record("ai-off-paused-low",.25,false);return finish("ai-off-paused-low");
 }
 double tank_fuel(const MoonFlightApp& app){double total=0;for(const auto& part:app.sim->player()->parts)if(!flag(part,"destroyed")&&flag(part,"attached",true)&&number(app.catalog->definition(part),"capacityKg")>0)total+=number(part,"fuelKg");return total;}
@@ -81,7 +89,7 @@ Json run_chemical_controls(MoonFlightApp& app,const std::string& stop){
   app.set_meta("fixture_verification",flight_ui::s(result.dump()));if(app.canvas)app.canvas->queue_redraw();return result;
  };
  burn(1.);burn(.49);if(stop=="half")return finish("running-half");burn(0.);if(stop=="off")return finish("running-off");burn(1.);if(stop=="full")return finish("running-full");
- const auto physical_before=physical(*app.sim);slider(app,.49);const auto query_before=app.sim->save();const auto preview=paused_main_exhaust_preview(app,*app.sim->player());const auto query_after=app.sim->save();
+ const auto physical_before=physical(*app.sim);slider(app,.49);const auto query_before=comparable_save(*app.sim);const auto preview=paused_main_exhaust_preview(app,*app.sim->player());const auto query_after=comparable_save(*app.sim);
  require(preview&&std::abs(level_of(*preview)-.49)<1e-12&&query_before==query_after,"the actual initial AJ10 paused preview is not49% or changes the saved physics");
  require(physical(*app.sim)==physical_before,"paused AJ10 slider advanced physical state");
  require(level_of(app.sim->player()->runtime["lastEngineJets"])==1.,"paused AJ10 preview rewrote the full-thrust integrated snapshot");

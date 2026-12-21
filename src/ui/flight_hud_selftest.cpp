@@ -1,7 +1,9 @@
+#include <godot_cpp/classes/input_event_mouse_motion.hpp>
 #include <godot_cpp/classes/menu_button.hpp>
 #include <godot_cpp/classes/popup_menu.hpp>
 #include <godot_cpp/classes/style_box_flat.hpp>
 #include "godot/app.hpp"
+#include "lunar_palette.hpp"
 #include "core/navigation.hpp"
 #include "core/celestial_system.hpp"
 #include "core/celestial.hpp"
@@ -12,6 +14,7 @@
 #include "core/combat_benchmark.hpp"
 #include "core/damage_effects.hpp"
 #include "navigation_lunar.hpp"
+#include "navigation_display.hpp"
 #include "fleet_agent_ui.hpp"
 #include "kkv_control.hpp"
 #include "celestial_map_model.hpp"
@@ -149,6 +152,12 @@ Json MoonFlightApp::self_test_flight_hud(){
     report["checks"].push_back("engine_latch_keyboard_release_held_buttons_translation_and_throttle");
 
     require(!button_for("flight_telemetry")&&!button_for("flight_zoom_in")&&!button_for("flight_zoom_out")&&!button_for("flight_zoom_reset"),"removed detailed-data and lower zoom controls do not occupy the HUD");
+    for(const char* key:{"flight_clock","flight_status_caption","flight_engine_caption","flight_throttle_caption"}){
+        auto* item=Object::cast_to<Label>(object(key));
+        require(item&&item->get_theme_color("font_color").g>.67f,"star field labels retain high-contrast light ink");
+    }
+    auto* plate_caption=Object::cast_to<Label>(object("flight_attitude_status"));
+    require(plate_caption&&plate_caption->get_theme_color("font_color").is_equal_approx(lunar_palette::color(lunar_palette::muted)),"panel labels use the active theme");
     auto* telemetry_control=Object::cast_to<Control>(screen->find_child("FlightTelemetry",true,false));require(telemetry_control&&!Object::cast_to<Panel>(telemetry_control),"telemetry is a transparent control without a panel border");
     auto* attitude_panel=Object::cast_to<Control>(screen->find_child("FlightAttitudePanel",true,false));
     for(const auto& name:{"FlightRadarPanel","FlightInfraredPanel"}){auto* sensor_panel=Object::cast_to<Control>(screen->find_child(name,true,false));require(sensor_panel&&attitude_panel&&std::abs(sensor_panel->get_position().y+sensor_panel->get_size().y-attitude_panel->get_position().y-attitude_panel->get_size().y)<.1,"sensor panel bottom aligns with the attitude panel: "+std::string(name));}
@@ -380,6 +389,44 @@ Json MoonFlightApp::self_test_flight_hud(){
             live_picker->select(index);live_picker->emit_signal("item_selected",index);
             focused(id,"native dropdown "+id);exercised.push_back(id);
         }
+        // Use the native pointer path, including release. The first click only
+        // selects. The second retargets the camera without fitting the system.
+        const auto original_time=sim->time;
+        const auto previous_message=message;
+        for(const std::string id:{"triton","moon","phobos","sun"}){
+            map_focus=id=="sun"?"body:earth":"body:sun";
+            const auto initial=body(id,original_time);
+            const double zoom=require_celestial_body(id).radius_km*7.375;
+            const auto size=canvas->get_size();
+            const auto pointer=size*.5f+Vector2(52.f,-33.f);
+            span_km=zoom;
+            const double units=zoom/std::min(size.x,size.y);
+            camera=Vec2d{initial.x-52.*units,initial.y-33.*units}-map_reference();
+            const auto first_focus=map_focus;
+            auto click_body=[&](bool second){
+                Ref<InputEventMouseButton> e;e.instantiate();
+                e->set_button_index(MOUSE_BUTTON_LEFT);e->set_position(pointer);
+                e->set_pressed(true);e->set_double_click(second);canvas->_gui_input(e);
+                e->set_pressed(false);e->set_double_click(false);canvas->_gui_input(e);
+            };
+            click_body(false);
+            require(map_focus==first_focus&&span_km==zoom,"single click keeps original frame and zoom "+id);
+            click_body(true);
+            require(map_focus=="body:"+id&&camera.length()==0.&&span_km==zoom,"double click follows without fitting "+id);
+            require(raw(picker()->get_item_metadata(picker()->get_selected()))==id,"double click updates catalog picker "+id);
+            require(!bool(get_meta("navigation_has_pending",false))&&!dragging,"no pending maneuver after release "+id);
+            sim->time=original_time+18732.;
+            const auto moved=body(id,sim->time);
+            require((map_reference()-Vec2d{moved.x,moved.y}).length()<1e-8&&span_km==zoom,"follow during warp "+id);
+            camera={3.,-9.};
+            sync_scene();sync_scene(true);
+            require((camera-Vec2d{3.,-9.}).length()<1e-6&&span_km==zoom,"local pan survives restore "+id);
+            sim->time=original_time;
+            require((map_reference()-Vec2d{initial.x,initial.y}).length()<1e-8,"time rollback updates tracked body "+id);
+            unchanged_world("double click "+id);
+        }
+        show_message(previous_message);
+        report["checks"].push_back("double_click_body_preserves_zoom_tracks_time_and_restores_pan");
         // The close-view regression must cover the complete live catalog, not
         // only the three historically exercised bodies.  Drive every stable
         // ID through the same native floor action and verify that its physical
@@ -424,8 +471,75 @@ Json MoonFlightApp::self_test_flight_hud(){
     press("flight_coast_warp");require(sim->warp==1000&&flag(maneuver_plan(*sim->player()),"coastWarp"),"coast checkbox resumes eligible automatic acceleration");
     choose_warp(100.);update_flight_coast_warp();require(sim->warp==100&&!bool(get_meta("flight_coast_owns_warp",false))&&bool(get_meta("flight_coast_manual_override",false)),"manual multiplier choice wins over the automatic scheduler");
     update_flight_coast_warp();require(sim->warp==100,"manual multiplier override remains stable during the same coast segment");
+    {
+        auto& hull=*sim->player();
+        const auto previous_mode=sim->mode;
+        const double previous_hold=hull.hold_angle;
+        prepare_coast(1.,5288.);
+        auto& plan=maneuver_plan(hull);
+        auto& node=plan["nodes"][0];
+        node["time"]=hull.state.t+5288.;
+        node["vector"]={{"x",10.},{"y",0.}};
+        plan["active"]=false;plan["alignId"]=node["id"];
+        sim->executing=false;sim->mode="hold";
+        sim->input_axial=sim->input_lateral=0.;
+        record_manual_maneuver_impulse(*sim,hull,{-2e-8,5e-8},1.);
+        require(text(node,"state")=="pending"&&number(node,"deliveredX")==0.&&number(node,"deliveredY")==0.,
+            "attitude-only RCS drift must not claim a manual burn before AI execution");
+        hull.runtime["lastNetThrustN"]=100.;
+        record_manual_maneuver_impulse(*sim,hull,{.0001,0.},1.);
+        require(text(node,"state")=="executing"&&std::abs(number(node,"deliveredX")-.1)<1e-9,
+            "a real manual burn still credits its delivered impulse");
+        // Reproduce an old save or a restart with partial credit on a future node.
+        hull.runtime["lastNetThrustN"]=0.;
+        plan.erase("alignId");plan["active"]=true;sim->executing=true;
+        manual_maneuver_control(*sim,hull,.01);update_flight_coast_warp();
+        require(text(node,"state")=="pending"&&std::abs(number(node,"deliveredX")-.1)<1e-9&&sim->warp==1000.,
+            "a future node resumes automatic coast without losing previously delivered impulse");
+        sim->settings["warpPolicy"]={{"crashOrbit",true}};
+        sim->warp=1.;update_flight_coast_warp();
+        require(sim->warp==1.&&!bool(get_meta("flight_coast_manual_override",false)),
+            "temporary safety cap stays in force without being recorded as a player override");
+        sim->settings.erase("warpPolicy");update_flight_coast_warp();
+        require(sim->warp==1000.,"coast resumes once the temporary cap clears");
+        sim->mode=previous_mode;hull.hold_angle=previous_hold;
+        report["checks"].push_back("ai_coast_after_manual_alignment_and_transient_cap");
+    }
     prepare_coast(10);update_flight_coast_warp();sim->paused=true;update_flight_coast_warp();require(sim->warp==10&&!bool(get_meta("flight_coast_owns_warp",false)),"pause releases automatic acceleration and restores the selected multiplier");
     prepare_coast(10);update_flight_coast_warp();maneuver_plan(*sim->player())["nodes"][0]["time"]=sim->time+100;update_flight_coast_warp();require(sim->warp==10,"approaching ignition exits accelerated coast before the guard boundary");
+    {
+        auto& hull=*sim->player();
+        const auto original_state=hull.state;
+        const double hold=hull.hold_angle;
+        // This HUD fixture has a different engine from the training craft.
+        // Pick a time inside the 60 s minimum alignment lead for any ship.
+        prepare_coast(1.,55.);
+        auto& plan=maneuver_plan(hull);
+        auto& node=plan["nodes"][0];
+        node["time"]=hull.state.t+55.;
+        const auto drive=sim->drive(hull);
+        const double target=wrap_angle(-std::atan2(number(drive,"fy"),number(drive,"fx")));
+        node["vector"]={{"x",633.06},{"y",0.}};
+        plan["status"]="预先对准 · 等待点火";
+        hull.state.theta=target+.3;hull.state.omega=0.;
+        update_flight_coast_warp();
+        require(sim->warp==1.,"AI keeps the selected speed during an active turn");
+        hull.state.theta=target;hull.state.omega=.001;
+        update_flight_coast_warp();
+        require(sim->warp==1.,"passing the right heading with residual spin cannot start fast coast");
+        hull.state.omega=0.;
+        update_flight_coast_warp();
+        require(sim->warp==100.&&sim->executing,"settled AI resumes coast even with the old prealignment caption");
+        node["time"]=hull.state.t+40.;update_flight_coast_warp();
+        require(sim->warp==10.,"settled AI selects 10x near ignition");
+        node["time"]=hull.state.t+4.;update_flight_coast_warp();
+        require(sim->warp==1.&&!bool(get_meta("flight_coast_owns_warp",false)),"AI restores 1x in the final seconds");
+        node["time"]=hull.state.t+55.;hull.state.theta=target+.3;
+        choose_warp(.5);hull.state.theta=target;update_flight_coast_warp();
+        require(sim->warp==.5,"a player selection during alignment overrides automatic coast");
+        hull.state=original_state;hull.hold_angle=hold;
+        report["checks"].push_back("ai_coast_after_settling_then_restore_before_ignition");
+    }
     prepare_coast(10000);update_flight_coast_warp();require(sim->warp==10000&&!bool(get_meta("flight_coast_owns_warp",false)),"coast assistance never reduces a user-selected higher multiplier");
     prepare_coast(10);update_flight_coast_warp();update_flight_hud();
     {auto* turn_left=Object::cast_to<Button>(find_hud(screen,[&](Node* node){return Object::cast_to<Button>(node)&&node->has_meta("flight_hold_key")&&int64_t(node->get_meta("flight_hold_key"))==int64_t(KEY_A);}));require(turn_left&&turn_left->is_disabled(),"high-warp (>10x) coast disables held turn buttons");}
@@ -461,8 +575,68 @@ Json MoonFlightApp::self_test_flight_hud(){
     // A large requested impulse is visibly red, and returns to neutral when affordable.
     navigation_action("stop");maneuver_plan(*sim->player())["nodes"]=Json::array();sim->nodes=Json::array();
     auto budget_node=maneuver_add_node(*sim,sim->time+351);maneuver_edit_node(*sim,text(budget_node,"id"),{{"prograde",5000}});update_navigation_panel();
-    auto* dv=Object::cast_to<Label>(object("flight_dv_summary"));require(dv&&dv->get_theme_color("font_color").r>.95&&dv->get_theme_color("font_color").g<.4&&dv->get_text().contains(u("不足")),"insufficient executable delta-v is visibly red");
-    maneuver_edit_node(*sim,text(budget_node,"id"),{{"prograde",2}});update_navigation_panel();require(dv->get_theme_color("font_color").g>.7&&!dv->get_text().contains(u("不足")),"affordable delta-v restores normal text");
+    auto* dv=Object::cast_to<Label>(object("flight_dv_summary"));require(dv&&dv->get_theme_color("font_color").is_equal_approx(lunar_palette::second_sun()?lunar_palette::color("#aa2321"):Color(1,.28,.28))&&dv->get_text().contains(u("不足")),"insufficient executable delta-v is visibly red");
+    maneuver_edit_node(*sim,text(budget_node,"id"),{{"prograde",2}});update_navigation_panel();require(dv->get_theme_color("font_color").is_equal_approx(lunar_palette::color(lunar_palette::muted))&&!dv->get_text().contains(u("不足")),"affordable delta-v restores normal text");
+    {
+        sim->target_id="";sim->paused=true;update_flight_hud();
+        auto& node_plan=maneuver_plan(*sim->player());
+        node_plan["selectedId"]=nullptr;
+        update_flight_hud();
+        for(auto command:{"flight_node_execute","flight_node_align","flight_node_reverse"}){
+            auto* b=button_for(command);
+            require(b&&b->is_visible_in_tree()&&!b->is_disabled(),"committed node exposes a direct bottom control without a target: "+std::string(command));
+        }
+        map_view=true;set_meta("navigation_dragging",true);
+        Json drag={{"shipId",sim->player_id},{"kind","prograde"},{"id",budget_node["id"]},
+            {"initial",2.},{"startX",100},{"startY",100},{"axis",{{"x",1.},{"y",0.}}}};
+        set_meta("navigation_drag",u(drag.dump()));
+        Ref<InputEventMouseMotion> motion;motion.instantiate();motion->set_position({110,100});
+        canvas_navigation_input(canvas,motion);
+        require(number(sim->nodes[0],"prograde")==22.,"normal maneuver handle gains 20 m/s in 10 px");
+        motion->set_shift_pressed(true);motion->set_position({120,100});canvas_navigation_input(canvas,motion);
+        require(number(sim->nodes[0],"prograde")==24.,"Shift reduces sensitivity tenfold without a jump");
+        set_meta("navigation_dragging",false);set_meta("navigation_drag_moved",false);
+        maneuver_edit_node(*sim,text(budget_node,"id"),{{"prograde",2.}});
+        const auto initial=state_to_json(sim->player()->state);
+        press("flight_node_align");
+        const double forward=sim->player()->hold_angle;
+        require(sim->mode=="hold"&&!sim->engine_latched&&!sim->executing,"manual alignment commands attitude only");
+        press("flight_node_reverse");
+        require(std::abs(std::abs(wrap_angle(sim->player()->hold_angle-forward))-PI)<1e-8&&
+            !sim->engine_latched&&state_to_json(sim->player()->state)==initial,"reverse button commands the opposite heading without instant rotation or ignition");
+        press("flight_node_execute");
+        require(sim->executing&&!sim->paused&&friendly_ai_proxy_enabled(*sim->player())&&
+            button_for("flight_abort")->is_visible_in_tree()&&!button_for("flight_node_execute")->is_visible(),
+            "direct AI execution resumes guidance and switches to abort");
+        auto* prograde=button_for("mode:prograde");
+        auto* thrust=button_for("engine");
+        auto* trim=Object::cast_to<HSlider>(object("flight_throttle_slider"));
+        auto still_running=[&]{
+            return sim->executing&&flag(maneuver_plan(*sim->player()),"active")&&friendly_ai_proxy_enabled(*sim->player());
+        };
+        require(prograde&&thrust&&trim&&trim->is_editable()&&!thrust->is_disabled(),"AI pilot exposes temporary manual controls");
+        prograde->emit_signal("button_down");
+        require(still_running()&&sim->pilot_override()&&sim->pilot_attitude=="prograde","hold prograde overrides without cancelling AI");
+        prograde->emit_signal("button_up");prograde->emit_signal("pressed");
+        require(still_running()&&!sim->pilot_override(),"releasing prograde hands back to AI without latching");
+        trim->emit_signal("drag_started");trim->set_value(.31);trim->emit_signal("drag_ended",true);
+        require(still_running()&&!sim->engine_latched&&std::abs(pilot_throttle-.31)<1e-6,"idle throttle is a preset, not an ignition");
+        thrust->emit_signal("button_down");
+        require(still_running()&&sim->pilot_override()&&sim->engine_latched&&std::abs(sim->throttle-.31)<1e-6,"held engine uses manual throttle");
+        thrust->emit_signal("button_up");thrust->emit_signal("pressed");
+        require(still_running()&&!sim->pilot_override()&&!sim->engine_latched,"engine released without tail thrust");
+        keyboard(KEY_A,true);keyboard(KEY_W,true);keyboard(KEY_A,false);
+        require(still_running()&&sim->input_turn==0&&sim->engine_latched,"each held key releases independently");
+        keyboard(KEY_W,false);
+        require(still_running()&&!sim->pilot_override(),"both keys released to AI");
+        held(KEY_D,true);release_proxy_input();
+        require(still_running()&&!sim->pilot_override()&&flight_keys.empty(),"focus loss drops held controls and keeps AI");
+        pilot_throttle=1.;
+        report["checks"].push_back("temporary_proxy_pilot_steer_thrust_release");
+        abort_and_take_manual();
+        require(!sim->executing&&!sim->nodes.empty(),"abort keeps pending nodes for editing");
+        report["checks"].push_back("direct_maneuver_forward_reverse_execute_abort_without_target");
+    }
     sim->target_id="";sim->paused=true;update_flight_hud();ai_task(1);require(sim->executing&&!sim->paused&&friendly_ai_proxy_enabled(*sim->player()),"executing the real AI menu command starts finite maneuver guidance, resumes flight and enables the proxy");auto* proxy_frame=Object::cast_to<Panel>(screen->find_child("FlightPauseFrame",true,false));Ref<StyleBoxFlat> proxy_edge;if(proxy_frame)proxy_edge=proxy_frame->get_theme_stylebox("panel");require(proxy_frame&&proxy_frame->is_visible()&&proxy_edge.is_valid()&&proxy_edge->get_border_color().g>proxy_edge->get_border_color().r+.2,"active guidance displays the green proxy border");abort_and_take_manual();
     maneuver_plan(*sim->player())["nodes"]=Json::array();sim->nodes=Json::array();auto* near_target_ship=sim->ship("hud-selftest-target");near_target_ship->faction="friendly";near_target_ship->state=sim->player()->state;near_target_ship->state.x+=.5;sim->target_id="ship:hud-selftest-target";update_systems(*sim,0);rebuild();ai_task(1);require(flag(sim->player()->runtime.value("rendezvous",Json::object()),"active"),"merged execute starts nearby target rendezvous without a separate button");abort_and_take_manual();
     report["checks"].push_back("compact_contact_anchor_blank_dismiss_red_dv_and_unified_execution");
@@ -500,6 +674,84 @@ Json MoonFlightApp::self_test_flight_hud(){
     Ref<InputEventMouseButton> pe_click;pe_click.instantiate();pe_click->set_button_index(MOUSE_BUTTON_LEFT);pe_click->set_position(pe_point);pe_click->set_pressed(true);require(canvas_navigation_input(canvas,pe_click),"clicking the visible lunar Pe marker begins real node selection");pe_click->set_pressed(false);require(canvas_navigation_input(canvas,pe_click),"releasing the lunar Pe marker creates the local maneuver node");require(sim->nodes.size()==1&&!flag(sim->nodes[0],"committed")&&text(sim->nodes[0]["anchor"],"body")=="moon","lunar Pe marker creates an editable temporary Moon-frame node");require(state_to_json(lunar_ship->state)==before_lunar_plan,"adding the lunar Pe node preserves the physical state");
     navigation_lunar_preview(this,true,true);update_navigation_panel();
     auto* capture=Object::cast_to<Button>(object("flight_lunar_capture_button"));require(capture&&!capture->is_disabled(),"safe lunar flyby enables the bottom capture action");capture->emit_signal("pressed");require(sim->nodes.size()==1&&flag(sim->nodes[0],"committed")&&number(sim->nodes[0],"prograde")<0,"capture button replaces the temporary site with an actual retrograde maneuver");require(state_to_json(lunar_ship->state)==before_lunar_plan&&number(orbital_elements(lunar_ship->state,"moon"),"e")>1,"planning capture never changes position or velocity or grants capture");auto capture_preview=maneuver_preview(*sim,true);require(!capture_preview["nodes"].empty()&&number(capture_preview["nodes"][0],"seconds")>0&&number(capture_preview["nodes"][0],"dv")>0,"lunar capture is budgeted as a finite main-engine burn");navigation_lunar_preview(this,true,true);update_navigation_panel();lunar_summary=Object::cast_to<Label>(object("flight_lunar_summary"));require(lunar_summary&&lunar_summary->get_text().contains(u("尚未捕获")),"planned lunar capture stays labelled as a current flyby until execution");ai_task(1);require(sim->executing&&!sim->paused&&state_to_json(lunar_ship->state)==before_lunar_plan,"normal execute starts lunar guidance without teleporting the ship: "+Json{{"message",raw(message)},{"executing",sim->executing},{"paused",sim->paused},{"unchangedState",state_to_json(lunar_ship->state)==before_lunar_plan},{"controllable",sim->controllable(*lunar_ship)},{"unsafe",flag(capture_preview,"unsafe")},{"totalDv",capture_preview.value("totalDv",Json())},{"availableDv",capture_preview.value("availableDv",Json())},{"power",capture_preview.value("power",Json())},{"reachable",capture_preview["nodes"][0].value("reachable",Json())},{"planActive",flag(maneuver_plan(*lunar_ship),"active")},{"nodeState",text(sim->nodes[0],"state")}}.dump());abort_and_take_manual();report["checks"].push_back("lunar_soi_flyby_periapsis_marker_capture_node_and_finite_execution");
+    {
+        // Reproduce the 400 km training-ship report through the real planner,
+        // renderer sampling and mouse handler, including the far return arc.
+        auto* ship=sim->player();
+        auto plan_from_leo=[&](double prograde){
+            ship->frame="earth";ship->runtime.erase("maneuverPlan");sim->nodes=Json::array();
+            ship->state=circular_state("earth",400.,.35);sim->time=0;sim->target_id="";sim->paused=true;
+            auto node=maneuver_add_node(*sim,500.);
+            maneuver_edit_node(*sim,text(node,"id"),{{"prograde",prograde},{"radial",0.}});
+            return maneuver_preview(*sim,true);
+        };
+        map_view=true;map_focus="body:earth";span_km=480000.;camera={};flight_drawer="";
+        const auto plan=plan_from_leo(3000.);
+        const auto departure=state_from_json(plan.at("nodes").front().at("after"));
+        const auto el=orbital_elements(departure,"earth");
+        const auto period=number(el,"period");
+        const auto earth=body("earth",0);
+        const navigation_display::Frame frame{{{earth.x,earth.y},1600,900,span_km},"earth",0};
+        const auto curve=navigation_display::maneuver(plan,frame);
+        require(!curve.points.empty()&&!curve.limited&&period>3*86400&&number(plan,"end")<7200,
+            "a multi-day map must not lengthen the underlying short execution forecast");
+        require(std::abs(curve.points.back().time-departure.t-period)<.01&&
+            (curve.points.back().screen-frame.screen(departure)).length()<.001,
+            "the gold LEO plan closes at one post-burn period");
+        const auto powered=maneuver_burn_preview(*sim,*ship,plan);
+        const auto visible=navigation_display::node_path(plan,powered,frame);
+        const auto& leg=powered.at("legs").front();
+        const auto start=frame.screen(state_from_json(plan.at("nodes").front().at("before")));
+        const auto first=std::find_if(visible.points.begin(),visible.points.end(),[](const auto& p){return p.planned;});
+        require(first!=visible.points.end()&&std::abs(first->time-500.)<.001&&(first->screen-start).length()<.001,
+            "finite course begins at the node instead of an earlier ignition");
+        const auto& arc=leg.at("coast").front();
+        const auto source=state_from_json(arc.at("start"));
+        const auto return_time=source.t+(number(arc,"endTime")-source.t)*.55;
+        const auto target=frame.screen(conic_state_at(source,return_time,text(arc,"reference")));
+        const auto hit=navigation_display::nearest(visible,target,0.,1);
+        require(hit.distance<.31&&std::abs(hit.time-return_time)<400,"the rendered finite return arc is selectable");
+        rebuild();canvas->set_size({1600,900});navigation_lunar_preview(this,true,true);
+        set_meta("navigation_hits",String("[]"));set_meta("navigation_lunar_hit",String("{}"));
+        Ref<InputEventMouseButton> click;click.instantiate();click->set_button_index(MOUSE_BUTTON_LEFT);
+        click->set_position({float(target.x),float(target.y)});click->set_pressed(true);
+        canvas_navigation_input(canvas,click);click->set_pressed(false);
+        require(canvas_navigation_input(canvas,click)&&sim->nodes.size()==2&&
+            std::abs(number(sim->nodes.back(),"time")-return_time)<400,"clicking the rendered return arc creates the second node");
+        auto later=maneuver_preview(*sim);
+        const auto next_burn=maneuver_burn_preview(*sim,*ship,later);
+        apply_maneuver_sites(later,next_burn);
+        const auto second_center=frame.screen(state_from_json(later.at("nodes").back().at("before")));
+        require(!navigation_display::node_path(later,next_burn,frame).points.empty()&&(second_center-target).length()<.6,
+            "the next node stays on the clicked finite coast "+Json{{"gapPx",(second_center-target).length()},{"wantedS",return_time},{"pickedS",number(sim->nodes.back(),"time")},{"cachedS",number(later.at("nodes").back().at("before"),"t")},{"actualS",hit.time},{"span",span_km},{"frame",map_frame_body()},{"width",canvas->get_size().x},{"reason",text(next_burn,"reason")}}.dump());
+        report["nodeStart"]={{"startTime",first->time},{"centerGapPx",(first->screen-start).length()},
+            {"pickErrorPx",hit.distance},{"secondGapPx",(second_center-target).length()},{"secondTime",return_time}};
+        const auto impact=plan_from_leo(-500.);
+        const auto fall=navigation_display::maneuver(impact,frame);
+        require(!impact.at("impacts").empty()&&!fall.points.empty()&&
+            std::abs(fall.points.back().time-number(impact.at("impacts").back(),"t"))<.01,
+            "a surface crossing stops the plan without a fictitious return arc");
+        const auto escape=plan_from_leo(3500.);
+        const auto& legs=escape.at("displaySegments");
+        require(legs.size()==3&&text(legs[1],"endReason")=="soi-exit"&&text(legs[2],"reference")==celestial_root_id(),
+            "an Earth escape continues under the Sun");
+        const auto join=state_from_json(legs[2].at("start"));
+        const auto local=conic_state_at(state_from_json(legs[1].at("start")),number(legs[1],"endTime"),"earth");
+        const auto center=body("earth",join.t);
+        require(state_to_json(join)==state_to_json(local)&&std::abs(std::hypot(join.x-center.x,join.y-center.y)-celestial_soi_radius("earth"))<.001,
+            "outward transition preserves the inertial state and crosses Earth's SOI within one meter");
+        auto sun=body(celestial_root_id(),0.);
+        const navigation_display::Frame solar{{{sun.x,sun.y},1600,900,5e8},celestial_root_id(),0};
+        const auto heliocentric=navigation_display::maneuver(escape,solar);
+        require(!heliocentric.limited&&heliocentric.points.back().time>join.t+86400.*90,
+            "Earth departure is visible for months on the solar map");
+        auto second=maneuver_add_node(*sim,join.t+86400.*30,text(sim->nodes.front(),"id"));
+        require(text(second.at("anchor"),"body")==celestial_root_id(),"a node on the outgoing solar arc has a solar anchor");
+        report["orbitPreview"]={{"integratedEndS",number(plan,"end")},{"postBurnPeriodS",period},
+            {"apoapsisRadiusKm",number(el,"ra")},{"returnPickErrorPx",hit.distance},{"returnPickErrorS",std::abs(hit.time-return_time)},
+            {"soiExitS",join.t},{"solarEndS",heliocentric.points.back().time},{"impactEndS",fall.points.back().time}};
+        report["checks"].push_back("leo_full_postburn_orbit_click_impact_and_solar_continuation");
+    }
     {
         // Solar-system maneuver nodes (heliocentric + planetary) must display,
         // compute full planned curves, execute, and delete via Delete key even

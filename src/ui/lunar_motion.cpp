@@ -6,9 +6,6 @@
 #include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/base_button.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
-#include <godot_cpp/classes/line_edit.hpp>
-#include <godot_cpp/classes/slider.hpp>
-#include <godot_cpp/classes/text_edit.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <algorithm>
 #include <cmath>
@@ -18,34 +15,20 @@ namespace {
 Control* control_for(uint64_t id) {
     return Object::cast_to<Control>(ObjectDB::get_instance(id));
 }
-float approach(float value,float target,float step) {
-    return value<target?std::min(value+step,target):std::max(value-step,target);
-}
 }
 void LunarMotion::_ready() {
     set_process(false);
     get_tree()->connect("node_added",callable_mp(this,&LunarMotion::attach));
 }
 void LunarMotion::attach(Node* node) {
-    auto* control=Object::cast_to<Control>(node);
-    if(!control || !get_parent()->is_ancestor_of(node)) return;
     auto* button=Object::cast_to<BaseButton>(node);
-    if(!button && !Object::cast_to<Slider>(node) && !Object::cast_to<LineEdit>(node) && !Object::cast_to<TextEdit>(node)) return;
-    const int64_t id=control->get_instance_id();
-    auto cue=callable_mp(this,&LunarMotion::signal_cue);
-    if(control->is_connected("mouse_entered",cue.bind(id,int(Enter)))) return;
-    control->connect("mouse_entered",cue.bind(id,int(Enter)));
-    control->connect("mouse_exited",cue.bind(id,int(Exit)));
-    control->connect("focus_entered",cue.bind(id,int(Focus)));
-    control->connect("focus_exited",cue.bind(id,int(Blur)));
-    if(button) {
-        button->connect("button_down",cue.bind(id,int(Down)));
-        button->connect("button_up",cue.bind(id,int(Up)));
-    }
-    control->connect("tree_exiting",callable_mp(this,&LunarMotion::forget).bind(id));
+    if(!button || !get_parent()->is_ancestor_of(node)) return;
+    auto cue=callable_mp(this,&LunarMotion::button_down).bind(int64_t(button->get_instance_id()));
+    if(!button->is_connected("button_down",cue)) button->connect("button_down",cue);
 }
-void LunarMotion::forget(int64_t id) {
-    feedback.erase(id);
+void LunarMotion::button_down(int64_t id) {
+    auto* button=Object::cast_to<BaseButton>(control_for(id));
+    if(button && !button->is_disabled()) play_click(button->is_toggle_mode());
 }
 void LunarMotion::play_click(bool toggle) {
     auto* app=Object::cast_to<MoonFlightApp>(get_parent());
@@ -78,60 +61,24 @@ void LunarMotion::play_click(bool toggle) {
     click_player->set_pitch_scale(toggle?.90f:1.f);
     click_player->play();
 }
-void LunarMotion::signal_cue(int64_t id,int64_t cue) {
-    auto* control=control_for(id);
-    if(!control) return;
-    auto* button=Object::cast_to<BaseButton>(control);
-    if(button && button->is_disabled() && (cue==Enter || cue==Down)) return;
-    auto draw=callable_mp(this,&LunarMotion::draw_accent).bind(id);
-    if(!control->is_connected("draw",draw)) control->connect("draw",draw);
-    auto& state=feedback[id];
-    switch(cue) {
-        case Enter: state.hover=true; break;
-        case Exit: state.hover=false; break;
-        case Focus: state.focus=true; break;
-        case Blur: state.focus=false; break;
-        case Down: state.down=true; state.pressure=1; play_click(button&&button->is_toggle_mode()); break;
-        case Up: state.down=false; break;
-    }
-    set_process(true);
-}
-void LunarMotion::draw_accent(int64_t id) {
-    const auto found=feedback.find(id);
-    if(found==feedback.end()) return;
-    auto* control=control_for(id);
-    if(!control) return;
-    if(auto* button=Object::cast_to<BaseButton>(control);button && button->is_disabled()) return;
-    const auto size=control->get_size();
-    if(size.x<16 || size.y<10) return;
-    const auto& state=found->second;
-    const float amount=std::max(state.light,state.pressure);
-    if(amount<=0) return;
-    const float span=std::min(46.f,(size.x-12)*.66f)*amount*(1-.24f*state.pressure);
-    const Vector2 center(size.x*.5f,size.y-2.5f);
-    auto color=Color(.82f,.80f,.76f,.76f).lerp(Color(.94f,.92f,.87f,1),state.pressure);
-    color.a*=amount;
-    control->draw_line(center-Vector2(span*.5f,0),center+Vector2(span*.5f,0),color,1.4f,true);
-}
 bool LunarMotion::verify_button(Control* button) {
-    const auto id=button->get_instance_id();
     const auto bounds=button->get_rect();
-    button->emit_signal("mouse_entered");
-    _process(.04);
-    if(feedback.count(id)==0 || feedback.at(id).light<=0 || feedback.at(id).light>=1) return false;
-    button->emit_signal("button_down");
-    button->emit_signal("button_up");
-    _process(.035);
-    if(feedback.at(id).pressure<=0 || feedback.at(id).pressure>=1) return false;
-    button->emit_signal("mouse_exited");
-    _process(.25);
-    return feedback.count(id)==0 && button->get_rect()==bounds;
+    const auto cue=callable_mp(this,&LunarMotion::button_down).bind(int64_t(button->get_instance_id()));
+    if(!button->is_connected("button_down",cue)) return false;
+    for(const char* event:{"mouse_entered","focus_entered","button_down","button_up","focus_exited","mouse_exited"}){
+        button->emit_signal(event);
+        if(!button->get_signal_connection_list("draw").is_empty() || button->get_rect()!=bounds) return false;
+    }
+    return true;
 }
 void LunarMotion::present(Control* screen,const String& page,const String& section) {
     if(last_page==page && last_section==section) return;
     for(const auto& item:entering) if(auto* c=control_for(item.id)) c->set_modulate(item.original);
     entering.clear();
     last_page=page; last_section=section; elapsed=0;
+    // The dropdown owns the only animation on these screens. The shared
+    // title and sky must stay at full opacity when navigating in place.
+    if(page=="menu" || page=="start" || page=="create")return;
     // Fade chrome only. A live ship, blueprint or material preview has its own lighting.
     for(int i=0;i<screen->get_child_count();++i) {
         auto* c=Object::cast_to<Control>(screen->get_child(i));
@@ -147,19 +94,6 @@ void LunarMotion::present(Control* screen,const String& page,const String& secti
 void LunarMotion::_process(double delta) {
     const float dt=std::max(0.f,float(delta));
     bool active=false;
-    for(auto it=feedback.begin();it!=feedback.end();) {
-        auto* c=control_for(it->first);
-        if(!c || !c->is_inside_tree()) {it=feedback.erase(it);continue;}
-        auto& state=it->second;
-        const float target=state.hover || state.focus?1.f:0.f;
-        const float pressure=state.down?1.f:0.f;
-        state.light=approach(state.light,target,dt*7.5f);
-        state.pressure=approach(state.pressure,pressure,dt*6.f);
-        c->queue_redraw();
-        active|=state.light!=target || state.pressure!=pressure;
-        if(state.light==0 && state.pressure==0) it=feedback.erase(it);
-        else ++it;
-    }
     if(!entering.empty()) {
         elapsed+=dt;
         const float t=std::min(1.f,elapsed/.18f);

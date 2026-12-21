@@ -20,3 +20,6 @@
 *.woff2 binary
 godot/assets/planets/*_2x.png filter=lfs diff=lfs merge=lfs -text
 godot/assets/planets/*_4x.png filter=lfs diff=lfs merge=lfs -text
+# Preserve supplied HTML and SDK checksums on Windows checkouts.
+godot/assets/intro/shang_hong.html -text
+third_party/webview2/* -text

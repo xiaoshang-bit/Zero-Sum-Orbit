@@ -1,4 +1,5 @@
 #include "debris.hpp"
+#include "local_vacuum_motion.hpp"
 #include "collision.hpp"
 #include "systems.hpp"
 #include "cheats.hpp"
@@ -8,10 +9,11 @@
 #include "reactor.hpp"
 #include "rtg.hpp"
 #include "armor_frame.hpp"
+#include "tank_venting.hpp"
+#include "truss_geometry.hpp"
+#include "fusion_structure.hpp"
+#include "simulation_workers.hpp"
 #include <array>
-#include <atomic>
-#include <thread>
-#include <exception>
 #include <unordered_map>
 namespace moonflight {
 namespace {
@@ -103,18 +105,71 @@ struct BulkOwner { State state;std::string id,faction; };
 struct BulkJob {
     Json* destination=nullptr;Ship* destination_ship=nullptr;BulkOwner owner;
     Json part,whole,source,reactor_source,rtg_source;
-    State state;CollisionRing outline;Vec2d dry_com;
+    State state;CollisionRing outline;Vec2d dry_com;FusionRings engine_cells;
     double time=0,dry=0,width=0,height=0,source_inertia=1;
     int pieces=0;bool fission=false,rtg=false,intern_visual=false;
     std::vector<Json> shards;
 };
 void prepare_bulk_geometry(const Catalog& catalog,const Json& def,BulkJob& job){
             job.width=number(def,"width");job.height=number(def,"height");
+            if(def.contains("fusionVariant"))job.engine_cells=fusion_remaining(job.part,def);
             auto source=job.part;source["x"]=source["y"]=source["angle"]=0;source["destroyed"]=false;source["attached"]=true;if(source.contains("fuelKg"))source["fuelKg"]=0;
             for(const auto& ring:part_extent_hull(catalog,source,true))job.outline.insert(job.outline.end(),ring.begin(),ring.end());job.outline=collision_convex_hull(job.outline);if(job.outline.size()<3)return;
             Json source_parts=Json::array();source_parts.push_back(std::move(source));
             auto source_properties=catalog.mass_properties(source_parts,false);auto source_cm=source_properties["com"];job.dry_com={number(source_cm,"x"),number(source_cm,"y")};job.source_inertia=number(source_properties,"inertiaKgM2",1);
             job.source=std::move(source_parts[0]);
+}
+// Count exactly the members that will receive mass and a collider.
+int fracture_count(const Json& part,const Json& def, double dry) {
+    if (def.contains("trussVariant"))
+        return int(truss_beams(part,number(def,"width"),number(def,"height")).size());
+    if(def.contains("fusionVariant"))return int(fusion_remaining(part,def).size());
+    return dry<30 ? 4 : dry>1000 ? 10 : 6;
+}
+// A rod already isolated by the joint graph is a single free rigid body.
+// There is no second breakup at the origin of its former bounding rectangle.
+bool detached_rod(const Json& part){
+    return flag(part,"cppDetachedRod")&&is_truss(part);
+}
+Json rod_fragment(const Json& part,const Json& def,const Ship& ship,Vec2d com,double time){
+    const auto beams=truss_beams(part,number(def,"width"),number(def,"height"));
+    const double mass=number(def,"dryMassKg");
+    if(beams.size()!=1||!(mass>0.))return nullptr;
+    auto beam=beams.front();
+    // FragmentOrigin and the clip polygon use the reflected part frame.
+    // The artwork retains its mirror flag and original member index.
+    if(flag(part,"mirrored")){beam.a.y=-beam.a.y;beam.b.y=-beam.b.y;}
+    const auto center=(beam.a+beam.b)*.5,axis=beam.b-beam.a;
+    const double length=axis.length(),width=beam.width;
+    if(!(length>0.&&width>0.))return nullptr;
+    const auto n=Vec2d{-axis.y,axis.x}*(.5*width/length);
+    Json polygon=Json::array();
+    for(auto q:{beam.a-n,beam.b-n,beam.b+n,beam.a+n})
+        polygon.push_back({{"x",q.x-center.x},{"y",q.y-center.y}});
+    State state=ship.state;
+    const double angle=number(part,"angle");
+    const auto offset=rotate(Vec2d{number(part,"x"),number(part,"y")}-com+rotate(center,angle),state.theta);
+    state.x+=offset.x/1000.; state.y+=offset.y/1000.;
+    state.vx-=state.omega*offset.y/1000.; state.vy+=state.omega*offset.x/1000.;
+    state.theta=wrap_angle(state.theta+angle);
+    const double inertia=mass*(length*length+width*width)/12.;
+    Json source=part;
+    for(auto field:{"cppDetachedRod","cppTrussSplitPending","cppTrussContact","cppImpactSites"})source.erase(field);
+    source["x"]=source["y"]=source["angle"]=0.;
+    source["destroyed"]=false;source["attached"]=true;
+    strip_fragment_emitters(source);
+    Json fragment={{"age",0.},{"attached",false},{"bornTimeS",time},{"destroyed",false},
+        {"breakupEnergyBudgetJ",0.},{"breakupEnergyJ",0.},{"cppFragment",true},
+        {"fragmentInertiaKgM2",inertia},{"fragmentMassKg",mass},{"fragmentRadiusM",.5*std::hypot(length,width)},
+        {"fragmentOriginX",center.x},{"fragmentOriginY",center.y},{"inertialFallback",false},
+        {"health",std::max(.1,mass*.05)},{"hitUntil",state.t+.02},{"temperatureK",number(part,"temperatureK",285.)},
+        {"ownerFaction",ship.faction},{"ownerId",ship.id},{"sourcePartId",text(part,"id")},
+        {"sourceTypeId",text(part,"typeId")},{"typeId",text(part,"typeId")},
+        {"sourceInertiaKgM2",inertia},{"sourceOmega",ship.state.omega}};
+    fragment["fragmentPolygon"]=std::move(polygon);
+    fragment["fragmentSource"]=std::move(source);
+    store(fragment,state);
+    return fragment;
 }
 void build_bulk_shards(BulkJob& job){
     if(job.pieces<1||job.outline.size()<3)return;
@@ -125,8 +180,43 @@ void build_bulk_shards(BulkJob& job){
         // intact-body proxy must not trim curved artwork from the new shards;
         // once born, each shard keeps its own saved fragmentPolygon collider.
         const double width=job.width,height=job.height;const auto& outline=job.outline;
-        struct Tile{CollisionRing polygon;Vec2d center,velocity;double area=0,mass=0,inertia=0,spin=0;};std::vector<Tile> tiles;std::vector<Vec2d> seeds;double x0=1e100,x1=-1e100,y0=x0,y1=x1;for(auto q:outline){x0=std::min(x0,q.x);x1=std::max(x1,q.x);y0=std::min(y0,q.y);y1=std::max(y1,q.y);}for(int i=0;i<pieces;++i){int col=i%3,row=i/3,rows=(pieces+2)/3;seeds.push_back({x0+(col+.35+.3*random())/3*(x1-x0),y0+(row+.35+.3*random())/rows*(y1-y0)});}
-        double total_area=0;for(int i=0;i<pieces;++i){auto polygon=outline;for(int j=0;j<pieces&&!polygon.empty();++j)if(j!=i)polygon=clip_convex_halfplane(polygon,seeds[j]-seeds[i],(seeds[j].dot(seeds[j])-seeds[i].dot(seeds[i]))/2);double area=polygon_area(polygon);if(polygon.size()<3||area<1e-10)continue;auto center=polygon_centroid(polygon);tiles.push_back({polygon,center,{},area});total_area+=area;}
+        struct Tile{CollisionRing polygon;Vec2d center,velocity;double area=0,mass=0,inertia=0,spin=0;};std::vector<Tile> tiles;
+        double total_area=0;
+        if (is_truss(part)||!job.engine_cells.empty()) {
+            // Split at the joints. Voronoi cells of the outer hull would
+            // create massive, invisible fragments in every empty opening.
+            auto members=job.engine_cells.empty()?truss_polygons(part,width,height):std::move(job.engine_cells);
+            if (is_truss(part)&&members.size()>size_t(pieces)) return; // keep the whole remnant
+            for (auto& ring : members) {
+                if(flag(part,"mirrored")){
+                    for(auto& q:ring)q.y=-q.y;
+                    std::reverse(ring.begin(),ring.end());
+                }
+                const double area=polygon_area(ring);
+                const auto center=polygon_centroid(ring);
+                tiles.push_back({std::move(ring),center,{},area});
+                total_area+=area;
+            }
+            // A pierced strut may have dozens of clipping subdivisions.
+            // Use the largest real faces as collision proxies for close chips.
+            // The weighted centres, total area and source inertia include all
+            // faces. Never fill the gaps with a single large convex hull.
+            if(tiles.size()>size_t(pieces)){
+                std::stable_sort(tiles.begin(),tiles.end(),[](const Tile& a,const Tile& b){return a.area>b.area;});
+                for(size_t i=pieces;i<tiles.size();++i){
+                    const auto& t=tiles[i];
+                    auto distance=[&](const Tile& a){auto v=a.center-t.center;return v.dot(v);};
+                    auto& group=*std::min_element(tiles.begin(),tiles.begin()+pieces,
+                        [&](const Tile& a,const Tile& b){return distance(a)<distance(b);});
+                    group.center=(group.center*group.area+t.center*t.area)/(group.area+t.area);
+                    group.area+=t.area;
+                }
+                tiles.resize(pieces);
+            }
+        } else {
+            std::vector<Vec2d> seeds;double x0=1e100,x1=-1e100,y0=x0,y1=x1;for(auto q:outline){x0=std::min(x0,q.x);x1=std::max(x1,q.x);y0=std::min(y0,q.y);y1=std::max(y1,q.y);}for(int i=0;i<pieces;++i){int col=i%3,row=i/3,rows=(pieces+2)/3;seeds.push_back({x0+(col+.35+.3*random())/3*(x1-x0),y0+(row+.35+.3*random())/rows*(y1-y0)});}
+        for(int i=0;i<pieces;++i){auto polygon=outline;for(int j=0;j<pieces&&!polygon.empty();++j)if(j!=i)polygon=clip_convex_halfplane(polygon,seeds[j]-seeds[i],(seeds[j].dot(seeds[j])-seeds[i].dot(seeds[i]))/2);double area=polygon_area(polygon);if(polygon.size()<3||area<1e-10)continue;auto center=polygon_centroid(polygon);tiles.push_back({polygon,center,{},area});total_area+=area;}
+        }
         if(tiles.empty()||total_area<=0)return;
         const Vec2d dry_com=job.dry_com;const double source_inertia=job.source_inertia;
         // Preserve the exact footprint. Uniform components use area masses;
@@ -177,6 +267,69 @@ void build_bulk_shards(BulkJob& job){
 }
 }
 
+// A failed vessel under a clad frame remains dead hardware on that hull.
+// Do this before reserving shard slots or transferring any fluid inventory.
+struct RetainingFrames{
+    const Ship* owner=nullptr;
+    struct Seat {const Json* frame;std::vector<Vec2d> stations;};
+    std::vector<Seat> seats;
+    void prepare(const Ship& hull){
+        if(owner==&hull)return;
+        owner=&hull;seats.clear();
+        for(const auto& frame:hull.parts){
+            if(!is_armor_frame(frame)||!live(frame)||!frame.contains("armor"))continue;
+            for(const auto& layer:frame.at("armor"))if(number(layer,"thicknessMm")>0){
+                seats.push_back({&frame,armor_frame_profile(frame)});break;
+            }
+        }
+    }
+};
+static bool retain_armored_vessel(Simulation& sim,Ship& ship,Json& p,RetainingFrames& frames){
+    if(is_armor_frame(p))return false;
+    const auto& def=sim.catalog->definition(p);
+    const auto kind=text(def,"category");
+    if(kind!="tank"&&kind!="crew")return false;
+    std::string seat;
+    double clearance=1e100;
+    frames.prepare(ship);
+    for(const auto& support:frames.seats){
+        const auto& frame=*support.frame;
+        // frameProtectedIds can include the entire connected stack. Test the
+        // actual station in the frame's local (possibly tapered) envelope.
+        const auto q=rotate({number(p,"x")-number(frame,"x"),number(p,"y")-number(frame,"y")},-number(frame,"angle"));
+        const auto& stations=support.stations;
+        for(size_t i=1;i<stations.size();++i){
+            const auto a=stations[i-1],b=stations[i];
+            if(q.x<a.x||q.x>b.x||b.x<=a.x)continue;
+            const double radius=a.y+(b.y-a.y)*(q.x-a.x)/(b.x-a.x);
+            if(std::abs(q.y)>=radius)break;
+            const double score=text(frame,"frameHostId")==text(p,"id")?-1.:radius-std::abs(q.y);
+            if(score<clearance){seat=text(frame,"id");clearance=score;}
+            break;
+        }
+        if(clearance<0.)break;
+    }
+    if(seat.empty())return false;
+    p["cppArmorWreck"]=true;p["cppWreckFrameId"]=seat;p["cppDebrisSpawned"]=true;
+    p["attached"]=true;p["health"]=0.;p["electronicsFailed"]=true;
+    if(p.contains("chargeWh"))p["chargeWh"]=0.;
+    if(kind=="crew"){
+        p["crewDisabled"]=true;p["crewAlive"]=0;
+        if(number(p,"pressureLeakKPaS")<=0.)p["pressureLeakKPaS"]=number(p,"pressureKPa",101.325)/3.;
+    }else if(number(p,"fuelKg")>0.&&!tank_has_opening(p)){
+        // Catastrophic failure with no prior through-hole. Use the last
+        // local wound if present, otherwise a single failed shell seam.
+        Json site={{"penetrated",true},{"face","top"},{"x",0.},{"y",number(def,"height")*.5},{"radiusM",.012}};
+        if(p.contains("cppImpactSites")&&!p["cppImpactSites"].empty()){
+            const auto& last=p["cppImpactSites"].back();
+            for(const auto* field:{"x","y","face","radiusM"})if(last.contains(field))site[field]=last[field];
+        }
+        record_tank_puncture(*sim.catalog,p,def,site,Json::object(),0.);
+    }
+    ship.runtime["separatedHull"]=true;
+    return true;
+}
+
 void emit_destroyed_debris(Simulation& sim,Ship& ship,const Json& before_mass){
     DebrisEmissionBatch::Index independent(sim);
     auto* matching=DebrisEmissionBatch::active_;while(matching&&matching->simulation!=&sim)matching=matching->parent;
@@ -185,12 +338,60 @@ void emit_destroyed_debris(Simulation& sim,Ship& ship,const Json& before_mass){
     auto index=[&]{inventory.prepare();};
     auto added=[&](const Json& piece){inventory.added(piece);};
     auto removed=[&](const Json& piece){inventory.removed(piece);};
+    RetainingFrames frames;
     auto cm=before_mass.value("com",Json::object());
     for(auto& part:ship.parts)if(flag(part,"destroyed")&&!flag(part,"cppDebrisSpawned")){
         // A locally torn outer frame belongs to the supporting hull sections.
         // Its explicit holes/tears are retained; it is never a solid component
         // that disintegrates into ordinary filled-polygon shards.
         if(is_armor_frame(part)){part["cppDebrisSpawned"]=true;continue;}
+        if(flag(part,"cppFusionChips")&&(part.contains("cppFusionModules")||part.contains("cppFusionRings"))){
+            // A cut only releases the intersected material. Its impulse budget
+            // comes from that contact. Do not enqueue an intact engine or a
+            // second explosion at the source part's old bounding-box centre.
+            index();
+            part.erase("cppFusionChips");
+            const auto& def=sim.catalog->definition(part);
+            const int pieces=std::min({fracture_count(part,def,number(def,"dryMassKg")),part.contains("cppFusionModules")?2:12,
+                int(MAX_PHYSICAL_FRAGMENTS)-int(fragments),int(MAX_DEBRIS_RECORDS)-int(sim.debris.size())});
+            if(pieces<1)continue;
+            BulkJob job;
+            job.part=part;job.owner={ship.state,ship.id,ship.faction};
+            job.time=sim.time;job.dry=number(def,"dryMassKg");job.pieces=pieces;
+            if(!(job.dry>0.))continue;
+            job.state=ship.state;
+            auto d=rotate(Vec2d{number(part,"x")-number(cm,"x"),number(part,"y")-number(cm,"y")},ship.state.theta);
+            job.state.x+=d.x/1000.;job.state.y+=d.y/1000.;
+            job.state.vx-=ship.state.omega*d.y/1000.;job.state.vy+=ship.state.omega*d.x/1000.;
+            job.state.theta=wrap_angle(job.state.theta+number(part,"angle"));
+            job.intern_visual=true;
+            prepare_bulk_geometry(*sim.catalog,def,job);
+            build_bulk_shards(job);
+            if(job.shards.empty())continue;
+            auto visual=sim.retain_debris_visual_source(std::move(job.source));
+            for(auto& fragment:job.shards){
+                fragment["id"]="df-"+std::to_string(sim.next_id++);
+                fragment["fragmentSource"]=visual;
+                sim.debris.push_back(std::move(fragment));added(sim.debris.back());lifecycle_count(sim,"emitted");
+            }
+            part["cppDebrisSpawned"]=true;
+            continue;
+        }
+        if(detached_rod(part)){
+            index();
+            // The partitioner keeps this span on the hull if it cannot be
+            // transferred. Never evict another body just to generate a flash.
+            if(fragments>=MAX_PHYSICAL_FRAGMENTS||sim.debris.size()>=MAX_DEBRIS_RECORDS)continue;
+            auto rod=rod_fragment(part,sim.catalog->definition(part),ship,{number(cm,"x"),number(cm,"y")},sim.time);
+            if(rod.is_null())continue;
+            rod["id"]="df-"+std::to_string(sim.next_id++);
+            sim.debris.push_back(std::move(rod));
+            added(sim.debris.back());lifecycle_count(sim,"emitted");
+            ship.runtime["separatedHull"]=true;
+            part["cppDebrisSpawned"]=true;
+            continue;
+        }
+        if(retain_armored_vessel(sim,ship,part,frames))continue;
         // Preserve thermal inventory if the bounded debris store is entirely hot.
         if(sim.debris.size()>=MAX_DEBRIS_RECORDS&&std::none_of(sim.debris.begin(),sim.debris.end(),[&](const Json& q){return !hot_reactor(sim,q)&&!wet_fluid(q);}))continue;
         index();ship.runtime["separatedHull"]=true;part["cppDebrisSpawned"]=true;if(ids.find(text(part,"id"))!=ids.end())continue;
@@ -207,7 +408,7 @@ void emit_destroyed_debris(Simulation& sim,Ship& ship,const Json& before_mass){
         if(text(def,"category")=="crew"){part["pressureKPa"]=d["pressureKPa"]=0.;part["pressureLeakKPaS"]=d["pressureLeakKPaS"]=0.;}
         if(wet){d["cppFluidRemnant"]=true;d["temperatureK"]=number(d["cppTankFluid"],"fluidTemperatureK",285);part["fuelKg"]=0;strip_tank_fluid_state(part);part["cppFluidTransferred"]=true;}else if(d.contains("fuelKg"))d["fuelKg"]=0;d["ownerFaction"]=ship.faction;d["bornTimeS"]=sim.time;store(d,state);sim.debris.push_back(std::move(d));added(sim.debris.back());lifecycle_count(sim,"emitted");
         if(is_fission_reactor(def))clear_reactor_inventory(part,true);else if(is_rtg(def))clear_rtg_inventory(part);
-        double dry=number(def,"dryMassKg");if(!(dry>0))continue;int pieces=dry<30?4:dry>1000?10:6;
+        double dry=number(def,"dryMassKg");if(!(dry>0))continue;int pieces=fracture_count(part,def,dry);
         while(fragments+pieces>MAX_PHYSICAL_FRAGMENTS){auto old=std::find_if(sim.debris.begin(),sim.debris.end(),[&](const Json& q){return flag(q,"cppFragment")&&!hot_reactor(sim,q);});if(old==sim.debris.end()){pieces=std::max(0,int(MAX_PHYSICAL_FRAGMENTS)-int(fragments));break;}removed(*old);sim.debris.erase(old);lifecycle_count(sim,"retired");lifecycle_count(sim,"evicted");}
         if(pieces<1)continue;
         BulkJob job;job.part=part;job.owner={ship.state,ship.id,ship.faction};job.state=state;job.time=sim.time;job.dry=dry;job.pieces=pieces;
@@ -233,21 +434,23 @@ void emit_destroyed_debris_bulk(Simulation& sim){
     // An explicit caller-owned index must see every append/eviction through
     // its ordinary emitter. Small or saturated bursts retain that same path.
     if(DebrisEmissionBatch::active_||!sim.debris.is_array()){fallback();return;}
-    size_t pending=0,fragments=0;bool eligible=true;
+    RetainingFrames frames;
+    size_t pending=0,fragments=0,additional=0;bool eligible=true;
     for(auto* ship:ships)for(auto& p:ship->parts)if(flag(p,"destroyed")&&!flag(p,"cppDebrisSpawned")){
-        ++pending;if(is_armor_frame(p))eligible=false;
+        if(retain_armored_vessel(sim,*ship,p,frames))continue;
+        ++pending;if(is_armor_frame(p)||detached_rod(p))eligible=false;
+        if(sim.catalog->definition(p).contains("fusionVariant"))eligible=false;
+        if(is_truss(p))additional+=std::max(0,fracture_count(p,sim.catalog->definition(p),0)-10);
     }
     // Most subsequent substeps have thousands of existing shards and no new
     // breakup. Preserve the ordinary empty-pass telemetry without building an
     // unused ID table; oversized imported stores still take the normal trim.
     if(pending==0&&sim.debris.size()<=MAX_DEBRIS_RECORDS){lifecycle_current(sim);return;}
-    if(!eligible||pending<8||sim.debris.size()+pending*11>MAX_DEBRIS_RECORDS){fallback();return;}
-    unsigned workers=std::min(8u,std::max(1u,std::thread::hardware_concurrency()));
-    if(workers<2){fallback();return;}
+    if(!eligible||pending<8||sim.debris.size()+pending*11+additional>MAX_DEBRIS_RECORDS){fallback();return;}
     std::unordered_map<std::string,bool> ids;ids.reserve(sim.debris.size()+pending);
     for(const auto& d:sim.debris){ids.emplace(text(d,"id"),true);fragments+=flag(d,"cppFragment");}
     for(auto* ship:ships)for(auto& p:ship->parts)if(flag(p,"destroyed")&&!flag(p,"cppDebrisSpawned")&&!ids.emplace(text(p,"id"),true).second)eligible=false;
-    if(!eligible||fragments+pending*10>MAX_PHYSICAL_FRAGMENTS){fallback();return;}
+    if(!eligible||fragments+pending*10+additional>MAX_PHYSICAL_FRAGMENTS){fallback();return;}
     std::vector<BulkJob> jobs;jobs.reserve(pending);
     try{for(auto* ship_ptr:ships){auto& ship=*ship_ptr;auto cm=ship.stats.value("com",Json::object());
         for(auto& original:ship.parts)if(flag(original,"destroyed")&&!flag(original,"cppDebrisSpawned")){
@@ -262,17 +465,16 @@ void emit_destroyed_debris_bulk(Simulation& sim){
             if(text(def,"category")=="crew"){part["pressureKPa"]=d["pressureKPa"]=0.;part["pressureLeakKPaS"]=d["pressureLeakKPaS"]=0.;}
             if(wet){d["cppFluidRemnant"]=true;d["temperatureK"]=number(d["cppTankFluid"],"fluidTemperatureK",285);part["fuelKg"]=0;strip_tank_fluid_state(part);part["cppFluidTransferred"]=true;}else if(d.contains("fuelKg"))d["fuelKg"]=0;d["ownerFaction"]=ship.faction;d["bornTimeS"]=sim.time;store(d,state);job.whole=std::move(d);
             if(job.fission)clear_reactor_inventory(part,true);else if(job.rtg)clear_rtg_inventory(part);
-            const double dry=number(def,"dryMassKg");job.dry=dry;if(!(dry>0))continue;job.pieces=dry<30?4:dry>1000?10:6;
+            const double dry=number(def,"dryMassKg");job.dry=dry;if(!(dry>0))continue;job.pieces=fracture_count(part,def,dry);
             prepare_bulk_geometry(*sim.catalog,def,job);
         }
     }}catch(...){jobs.clear();fallback();return;}
     for(auto& job:jobs)job.intern_visual=true;
-    std::atomic<size_t> next{0};std::vector<std::exception_ptr> errors(jobs.size());
-    auto execute=[&]{for(;;){const size_t index=next.fetch_add(1,std::memory_order_relaxed);if(index>=jobs.size())return;try{build_bulk_shards(jobs[index]);}catch(...){errors[index]=std::current_exception();}}};
-    std::vector<std::thread> pool;workers=std::clamp(workers,1u,8u);
-    try{pool.reserve(workers-1);for(unsigned i=1;i<workers;++i)pool.emplace_back(execute);}catch(...){/* Complete all unclaimed jobs on this thread and any workers that did start. */}
-    execute();for(auto& thread:pool)thread.join();
-    for(const auto& error:errors)if(error){jobs.clear();fallback();return;}
+    try{
+        parallel_batches(jobs.size(),4,[&](size_t begin,size_t end){
+            for(size_t i=begin;i<end;++i)build_bulk_shards(jobs[i]);
+        });
+    }catch(...){jobs.clear();fallback();return;}
     for(auto& job:jobs){*job.destination=std::move(job.part);job.destination_ship->runtime["separatedHull"]=true;
         if(!job.shards.empty()){if(job.fission)clear_reactor_inventory(job.whole,true);else if(job.rtg)clear_rtg_inventory(job.whole);}
         sim.debris.push_back(std::move(job.whole));lifecycle_count(sim,"emitted");
@@ -284,40 +486,147 @@ void emit_destroyed_debris_bulk(Simulation& sim){
     lifecycle_current(sim);
 }
 
+namespace {
+State integrate_debris(State previous,double dt,bool vacuum,const Json& piece,double& residual){
+    State next;
+    if(vacuum){
+        if(!std::isfinite(dt))throw std::invalid_argument("Invalid integration time");
+        next=previous;next.x+=previous.vx*dt;
+        residual=vacuum_step_y(next.y,previous.vy*dt,piece);
+        next.t+=dt;
+    }else next=rk4(previous,dt);
+    next.theta=wrap_angle(previous.theta+previous.omega*dt);
+    return next;
+}
+
+const char* environment_contact(State previous,State next,double dt,double radius){
+    for(auto id:{"earth","moon"}){
+        const auto b=body(id,next.t);
+        const Vec2d a=position(previous)-Vec2d{b.x-b.vx*dt,b.y-b.vy*dt};
+        const Vec2d z=position(next)-Vec2d{b.x,b.y},segment=z-a;
+        const double f=segment.dot(segment)>0?std::clamp(-a.dot(segment)/segment.dot(segment),0.,1.):0;
+        const bool earth=std::string_view(id)=="earth";
+        if((a+segment*f).length()<=b.r+(earth?ATMOSPHERE_KM:0)+radius)return earth?"atmosphere":"impact";
+    }
+    return nullptr;
+}
+
+// Only ordinary dry fragments have no inventory to update or catalog
+// definition to resolve. Each worker produces a numeric result in its own
+// slot. Shared records, detached parts, visual IDs and counters stay untouched.
+struct ShardMotion {
+    State next;
+    double age=0,temperature=0,residual=0;
+    const char* contact=nullptr;
+    unsigned char kind=0;
+    bool dry=false,moved=false,keep=false;
+};
+
+ShardMotion predict_shard(const Json& d,unsigned char kind,double dt,bool vacuum){
+    ShardMotion out;
+    out.kind=kind;
+    out.dry=kind==0&&flag(d,"cppFragment")&&!wet_fluid(d);
+    if(!out.dry)return out;
+
+    const double age=number(d,"age"),lifetime=debris_lifetime_s(d);
+    out.age=age+dt;
+    out.keep=out.age<lifetime;
+    if(age>=lifetime)return out;
+
+    const double mass=number(d,"fragmentMassKg"),radius=number(d,"fragmentRadiusM");
+    const State previous=state_of(d);
+    out.next=integrate_debris(previous,dt,vacuum,d,out.residual);
+    out.moved=true;
+    out.temperature=passive_thermal_step(number(d,"temperatureK",285),std::max(1.,mass*500),0,4*PI*std::pow(radius,2),.6,dt);
+    if(!flag(d,"destroyed"))out.contact=environment_contact(previous,out.next,dt,radius/1000);
+    return out;
+}
+}
+
 void advance_debris(Simulation& sim,double dt){
-    // This synchronous pass has no external callback or catalog writer. A
-    // short-lived table avoids decoding the same base type for every shard;
-    // the string views borrow catalog object keys only during this call.
+    // The immutable type table borrows stable catalog keys only for this pass.
     std::unordered_map<std::string_view,unsigned char> types;
     const bool batch_types=sim.debris.size()>=64;
-    if(batch_types&&sim.catalog->parts.is_object()){types.reserve(sim.catalog->parts.size());for(const auto& item:sim.catalog->parts.items())types.emplace(item.key(),static_cast<unsigned char>((is_fission_reactor(item.value())?1:0)|(is_rtg(item.value())?2:0)));}
+    if(batch_types&&sim.catalog->parts.is_object()){
+        types.reserve(sim.catalog->parts.size());
+        for(const auto& item:sim.catalog->parts.items())
+            types.emplace(item.key(),static_cast<unsigned char>((is_fission_reactor(item.value())?1:0)|(is_rtg(item.value())?2:0)));
+    }
+    const auto& lookup=types;
+    const bool vacuum=flag(sim.settings,"localVacuum");
+    auto predict=[&](const Json& d){
+        if(!batch_types)return predict_shard(d,debris_kind(sim,d),dt,vacuum);
+        const auto type=d.find("typeId");
+        const auto found=lookup.find(type!=d.end()&&type->is_string()?std::string_view(type->get_ref<const std::string&>()):std::string_view{});
+        return predict_shard(d,found==lookup.end()?0:found->second,dt,vacuum);
+    };
+    constexpr size_t grain=128;
+    std::vector<ShardMotion> motion;
+    if(sim.debris.is_array()&&sim.debris.size()>=2*grain&&simulation_workers()>1&&flag(sim.settings,"parallelDebris",true)){
+        const auto& records=sim.debris.get_ref<const Json::array_t&>();
+        motion.resize(records.size());
+        try{
+            parallel_batches(records.size(),grain,[&](size_t begin,size_t end){
+                for(size_t i=begin;i<end;++i)motion[i]=predict(records[i]);
+            });
+        }catch(...){
+            // No output was committed. Replay serially to retain original
+            // validation order for malformed imported records.
+            motion.clear();
+        }
+    }
+
     struct Retention {unsigned char kind=0,decision=2;}; // 0 retire,1 keep,2 reread protected inventory
     std::vector<Retention> retention;retention.reserve(sim.debris.size());
-    const bool vacuum=flag(sim.settings,"localVacuum");
     for(auto& d:sim.debris){
-        unsigned char kind;
-        if(batch_types){auto type=d.find("typeId");const auto found=types.find(type!=d.end()&&type->is_string()?std::string_view(type->get_ref<const std::string&>()):std::string_view{});kind=found==types.end()?0:found->second;}
-        else kind=debris_kind(sim,d);
-        retention.push_back({kind,2});auto& keep=retention.back().decision;
-        bool fission=(kind&1)&&!flag(d,"reactorThermalTransferred"),radioisotope=(kind&2)&&rtg_source_fraction(d)>0,nuclear=fission||radioisotope;
-        if(fission)advance_reactor_remnant(d,sim.catalog->definition(d),dt);else if(radioisotope){const bool integrated=flag(d,"reactorIntegratedThisStep");d.erase("reactorIntegratedThisStep");if(!integrated)advance_rtg_remnant(d,sim.catalog->definition(d),sim.time-dt,dt);}
-        // For an ordinary dry physical shard none of the remaining operations
-        // changes its mass, radius, retirement limit or inventory protection.
-        // Cache those reads only for this local iteration. Wet/nuclear/whole
-        // remnants retain the original final inventory/lifetime checks.
-        const bool dry=kind==0&&flag(d,"cppFragment")&&!wet_fluid(d);
-        const double age=dry?number(d,"age"):0,lifetime=dry?debris_lifetime_s(d):0;
-        if(dry?age>=lifetime:number(d,"age")>=debris_lifetime_s(d)&&!hot_inventory(d,kind)&&!wet_fluid(d)){
-            const double updated_age=(dry?age:number(d,"age"))+dt;d["age"]=updated_age;if(dry)keep=updated_age<lifetime;continue;
+        const auto step=motion.empty()?predict(d):motion[retention.size()];
+        const auto kind=step.kind;
+        retention.push_back({kind,2});
+        if(step.dry){
+            if(step.moved){
+                store(d,step.next);
+                if(vacuum)remember_vacuum_step(d,step.residual);
+            }
+            d["age"]=step.age;
+            if(step.moved)d["temperatureK"]=step.temperature;
+            if(step.contact)destroy(sim,d,step.contact);
+            retention.back().decision=step.keep;
+            continue;
         }
-        const double mass=dry?number(d,"fragmentMassKg"):0,fragment_radius=dry?number(d,"fragmentRadiusM"):0;
-        State previous=state_of(d),next;
-        if(vacuum){if(!std::isfinite(dt))throw std::invalid_argument("Invalid integration time");next=previous;next.x+=previous.vx*dt;next.y+=previous.vy*dt;next.t+=dt;}else next=rk4(previous,dt);next.theta=wrap_angle(previous.theta+previous.omega*dt);
-        if(!dry&&wet_fluid(d)){double before=number(d,"fuelKg");const auto& def=sim.catalog->definition(d);auto vent=advance_tank_venting(*sim.catalog,d,def,dt,false);auto impulse=rotate(vent.impulse_local_ns,next.theta);next.vx+=impulse.x/std::max(.001,before)/1000;next.vy+=impulse.y/std::max(.001,before)/1000;double inertia=std::max(.001,before*(std::pow(number(def,"width"),2)+std::pow(number(def,"height"),2))/12);next.omega+=vent.local_torque_ns/inertia;d["temperatureK"]=number(d["cppTankFluid"],"fluidTemperatureK",285);}
-        store(d,next);const double updated_age=(dry?age:number(d,"age"))+dt;d["age"]=updated_age;
-        if((dry||flag(d,"cppFragment"))&&!nuclear)d["temperatureK"]=passive_thermal_step(number(d,"temperatureK",285),std::max(1.,(dry?mass:number(d,"fragmentMassKg"))*500),0,4*PI*std::pow(dry?fragment_radius:number(d,"fragmentRadiusM"),2),.6,dt);
-        if(!flag(d,"destroyed")){double radius;if(dry||flag(d,"cppFragment"))radius=(dry?fragment_radius:number(d,"fragmentRadiusM"))/1000;else{const auto& def=sim.catalog->definition(d);radius=std::hypot(number(def,"width"),number(def,"height"))/2000;}for(auto id:{"earth","moon"}){auto b=body(id,next.t);Vec2d a=position(previous)-Vec2d{b.x-b.vx*dt,b.y-b.vy*dt},z=position(next)-Vec2d{b.x,b.y},segment=z-a;double f=segment.dot(segment)>0?std::clamp(-a.dot(segment)/segment.dot(segment),0.,1.):0;if((a+segment*f).length()<=b.r+(std::string(id)=="earth"?ATMOSPHERE_KM:0)+radius){destroy(sim,d,std::string(id)=="earth"?"atmosphere":"impact");break;}}}
-        if(dry)keep=updated_age<lifetime;
+
+        // Wet, thermal and whole remnants may write inventory or consult
+        // mutable catalog caches. Handle them on the caller in source order.
+        const bool fission=(kind&1)&&!flag(d,"reactorThermalTransferred");
+        const bool radioisotope=(kind&2)&&rtg_source_fraction(d)>0;
+        if(fission)advance_reactor_remnant(d,sim.catalog->definition(d),dt);
+        else if(radioisotope){
+            const bool integrated=flag(d,"reactorIntegratedThisStep");
+            d.erase("reactorIntegratedThisStep");
+            if(!integrated)advance_rtg_remnant(d,sim.catalog->definition(d),sim.time-dt,dt);
+        }
+        if(number(d,"age")>=debris_lifetime_s(d)&&!hot_inventory(d,kind)&&!wet_fluid(d)){
+            d["age"]=number(d,"age")+dt;
+            continue;
+        }
+        double residual=0.;
+        State previous=state_of(d),next=integrate_debris(previous,dt,vacuum,d,residual);
+        if(vacuum)remember_vacuum_step(d,residual);
+        if(wet_fluid(d)){
+            double before=number(d,"fuelKg");const auto& def=sim.catalog->definition(d);
+            auto vent=advance_tank_venting(*sim.catalog,d,def,dt,false);auto impulse=rotate(vent.impulse_local_ns,next.theta);
+            next.vx+=impulse.x/std::max(.001,before)/1000;next.vy+=impulse.y/std::max(.001,before)/1000;
+            double inertia=std::max(.001,before*(std::pow(number(def,"width"),2)+std::pow(number(def,"height"),2))/12);
+            next.omega+=vent.local_torque_ns/inertia;d["temperatureK"]=number(d["cppTankFluid"],"fluidTemperatureK",285);
+        }
+        store(d,next);d["age"]=number(d,"age")+dt;
+        if(flag(d,"cppFragment")&&!fission&&!radioisotope)
+            d["temperatureK"]=passive_thermal_step(number(d,"temperatureK",285),std::max(1.,number(d,"fragmentMassKg")*500),0,4*PI*std::pow(number(d,"fragmentRadiusM"),2),.6,dt);
+        if(!flag(d,"destroyed")){
+            double radius;
+            if(flag(d,"cppFragment"))radius=number(d,"fragmentRadiusM")/1000;
+            else{const auto& def=sim.catalog->definition(d);radius=std::hypot(number(def,"width"),number(def,"height"))/2000;}
+            if(const auto reason=environment_contact(previous,next,dt,radius))destroy(sim,d,reason);
+        }
     }
     auto retire=[&](const Json& d){lifecycle_count(sim,"retired");lifecycle_count(sim,flag(d,"cppDebrisCollisionDisabled")?"contactBudget":flag(d,"destroyed")?"destroyed":"expired");};
     if(sim.debris.is_array()){

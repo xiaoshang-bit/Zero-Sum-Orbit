@@ -13,6 +13,68 @@
 using namespace moonflight;
 namespace godot {
 namespace {
+bool fragment_decal_fixture(MoonFlightApp& app,const std::string& kind){
+    if(kind!="fragment-materials-decals")return false;
+    app.cancel_laboratory();
+    Json parts=Json::array();
+    const std::vector<std::string> types={"tank-small","crew-cabin","structural-side-plate"};
+    for(int i=0;i<6;++i){
+        const int column=i%3;
+        auto part=app.catalog->default_part(types[column],"p-paint-"+std::to_string(i),(column-1)*5.6,i<3?1.95:-1.95);
+        part["size"]={{"width",4.},{"height",2.1}};
+        part["fuelKg"]=0.;
+        part["angle"]=column==1?-.13:.08;
+        part["mirrored"]=column==1;
+        if(column==2)part["plateMaterialId"]="MAT-046";
+        part["decals"]=Json::array({{{"id","cn"},{"x",.2},{"y",.08},{"angle",-.07},{"width",2.7},{"height",1.8},{"opacity",1.},{"mirrored",false}}});
+        parts.push_back(std::move(part));
+    }
+    Json blueprint={{"name","Fragment decal continuity"},{"rootId","p-paint-0"},{"parts",parts}};
+    app.editor->set_blueprint(blueprint);
+    app.sim->reset(blueprint,false);
+    app.sim->ships.resize(1);
+    auto* hull=app.sim->player();
+    hull->parts=parts;
+    hull->stats=app.catalog->mass_properties(parts);
+    hull->state=circular_state("earth",400,0);
+    hull->state.theta=0.;
+    const auto mass=hull->stats;
+    const auto rng=app.sim->rng_state;
+    for(auto& part:hull->parts){
+        part["health"]=0.;
+        part["destroyed"]=true;
+        part["attached"]=false;
+    }
+    emit_destroyed_debris(*app.sim,*hull,mass);
+    std::set<std::string> sources;
+    size_t fragments=0;
+    for(auto& piece:app.sim->debris)if(flag(piece,"cppFragment")){
+        const auto& source=piece.at("fragmentSource");
+        if(!source.contains("decals")||source.at("decals")!=parts[0].at("decals"))
+            throw std::runtime_error("Decal did not survive fragment source creation");
+        ++fragments;
+        sources.insert(text(piece,"sourcePartId"));
+        // Frozen visual inspection only. The upper row shows the partition
+        // in place. In the lower row pull the same paint apart at the seams.
+        if(text(piece,"sourcePartId")>="p-paint-3"){
+            auto& state=piece["s"];
+            const auto delta=rotate({number(piece,"fragmentOriginX"),number(piece,"fragmentOriginY")},number(state,"theta"))*.00030;
+            piece["x"]=state["x"]=number(state,"x")+delta.x;
+            piece["y"]=state["y"]=number(state,"y")+delta.y;
+        }
+    }
+    if(sources.size()!=parts.size())throw std::runtime_error("Missing decal fixture source");
+    app.sim->paused=true;app.started=true;app.page="flight";app.map_view=false;
+    app.ship_scale=75.;app.camera={-number(mass.at("com"),"x"),-number(mass.at("com"),"y")};
+    app.flight_drawer="";app.flight_part_id.clear();
+    app.preferences["showEffects"]=false;app.preferences["showParticles"]=false;
+    app.preferences["showPartBoxes"]=false;app.preferences["materialDetail"]="high";
+    app.set_meta("fixture_verification",String::utf8(Json{{"case",kind},{"sourceTypes",types},{"decalSources",sources.size()},
+        {"physicalFragmentCount",fragments},{"fragmentsWithDecalSource",fragments},{"rngUnchanged",rng==app.sim->rng_state},
+        {"frozen",true},{"secondRowSeparatedForDisplay",true}}.dump().c_str()));
+    app.rebuild();
+    return true;
+}
 bool fragment_variation_fixture(MoonFlightApp& app,const std::string& kind){
     if(kind!="fragment-variation"&&kind!="fragment-variation-reference"&&kind!="fragment-variation-late")return false;
     const bool reference=kind=="fragment-variation-reference";const double age=kind=="fragment-variation-late"?.9:.12;
@@ -93,6 +155,7 @@ bool impact_surface_fixture(MoonFlightApp& app,const std::string& kind){
 }
 }
 bool apply_fragment_material_fixture(MoonFlightApp& app,const std::string& kind){
+    if(fragment_decal_fixture(app,kind))return true;
     if(fragment_variation_fixture(app,kind))return true;
     if(impact_surface_fixture(app,kind))return true;
     if(kind!="fragment-materials"&&kind!="fragment-materials-spin"&&kind!="fragment-materials-small")return false;

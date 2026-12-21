@@ -181,6 +181,16 @@
         "liquid-hydrogen": 1
       },
       "description": "单工质液氢经电热汽化与加热后喷出。需要外部有限液氢库存及大功率电热供电，不使用液氧，不自带反应堆。"
+    },
+    {
+      "id": "d-he3",
+      "name": "氘 / 氦-3",
+      "kind": "fusion",
+      "recipe": {
+        "liquid-deuterium": 0.4,
+        "liquid-helium3": 0.6
+      },
+      "description": "氘和氦-3 分罐储存，按质量比 2∶3 同时供应，缺少任一工质就会停机。"
     }
   ],
   "engines": [
@@ -597,6 +607,67 @@
           "mixtureRatio": 2.6
         }
       }
+    },
+    {
+      "name": "代达罗斯-雷龙",
+      "fusionVariant": "bronto",
+      "description": "概念型脉冲聚变引擎。参考代达罗斯二级，适合长程巡航。",
+      "sourceReferences": [
+        "https://www.icarusinterstellar.org/papers/ASPW2010-Daedalus-Engines%28Obousy%29.pdf#page=15"
+      ],
+      "referencePulseHz": 250,
+      "parameterSource": "Daedalus concept average stage performance, game hardware scaled independently.",
+      "id": "fusion-daedalus-bronto",
+      "kind": "fusion",
+      "performance": {
+        "d-he3": {
+          "thrustN": 663000,
+          "ispSeconds": 939158.6321526719,
+          "massFlowKgS": 0.07198697068403909,
+          "jetPowerW": 3053114999999.9995
+        }
+      }
+    },
+    {
+      "name": "代达罗斯-泰坦",
+      "fusionVariant": "titan",
+      "description": "重型脉冲聚变引擎。参考代达罗斯一级，适合推进大型舰船。机身球体为内置结构，仍需外接储罐。",
+      "sourceReferences": [
+        "https://www.icarusinterstellar.org/papers/ASPW2010-Daedalus-Engines%28Obousy%29.pdf#page=15"
+      ],
+      "referencePulseHz": 250,
+      "parameterSource": "Daedalus concept average stage performance, game hardware scaled independently.",
+      "id": "fusion-daedalus-titan",
+      "kind": "fusion",
+      "performance": {
+        "d-he3": {
+          "thrustN": 7540000,
+          "ispSeconds": 1080899.185756604,
+          "massFlowKgS": 0.7113207547169811,
+          "jetPowerW": 39962000000000.0
+        }
+      }
+    },
+    {
+      "name": "磁约束引擎 · Z-Pinch",
+      "fusionVariant": "z-pinch",
+      "description": "长桁架磁约束脉冲引擎。以 NASA 的 Z-Pinch 概念性能为参考，游戏改用氘和氦-3。",
+      "sourceReferences": [
+        "https://ntrs.nasa.gov/api/citations/20110008519/downloads/20110008519.pdf",
+        "https://ntrs.nasa.gov/api/citations/20120002875/downloads/20120002875.pdf"
+      ],
+      "referencePulseHz": 10,
+      "parameterSource": "Concept average performance. D-He3 conversion of D-T / lithium reference is fictional.",
+      "id": "fusion-z-pinch",
+      "kind": "fusion",
+      "performance": {
+        "d-he3": {
+          "thrustN": 38120,
+          "ispSeconds": 19436,
+          "massFlowKgS": 0.19999784955092934,
+          "jetPowerW": 3632875061.5639997
+        }
+      }
     }
   ],
   "liquids": [
@@ -753,6 +824,45 @@
       "priceUSDkg": 4000,
       "parameterSource": "ideal-monatomic-gas blowdown closure; effective dense-gas storage density and cost are game estimates",
       "description": "高压气体/超临界等效质量库存。使用有限气体质量、压力和能量账本；不是低温液氙，不使用液体闪蒸。未求解高压真实气体状态方程。"
+    },
+    {
+      "id": "liquid-deuterium",
+      "name": "液氘",
+      "densityKgM3": 163.83,
+      "boilingTemperatureK": 23.65,
+      "minimumLiquidTemperatureK": 18.7,
+      "molarMassKgMol": 0.004028,
+      "referenceTemperatureK": 23.65,
+      "cryogenic": true,
+      "storagePressurePa": 120000,
+      "liquidSpecificHeatJkgK": 5300,
+      "latentHeatJkg": 305000,
+      "wallConductanceWm2K": 0.0002,
+      "priceUSDkg": 6000,
+      "sourceReferences": [
+        "https://encyclopedia.airliquide.com/deuterium",
+        "https://pdg.lbl.gov/2024/AtomicNuclearProperties/HTML/deuterium_liquid.html"
+      ],
+      "parameterSource": "Liquid density and normal boiling point from linked references. Leak, pressure, thermal limits, insulation and price are game estimates."
+    },
+    {
+      "id": "liquid-helium3",
+      "name": "液氦-3",
+      "densityKgM3": 59,
+      "boilingTemperatureK": 3.19,
+      "minimumLiquidTemperatureK": 0.3,
+      "molarMassKgMol": 0.003016,
+      "referenceTemperatureK": 3.19,
+      "cryogenic": true,
+      "storagePressurePa": 120000,
+      "liquidSpecificHeatJkgK": 4600,
+      "latentHeatJkg": 8100,
+      "wallConductanceWm2K": 0.0002,
+      "priceUSDkg": 2000000,
+      "sourceReferences": [
+        "https://zumbuhllab.unibas.ch/fileadmin/user_upload/zumbuhllab/PW_Blockkurs/Heinzel_p110-120_LHelium.pdf"
+      ],
+      "parameterSource": "Liquid density and normal boiling point from linked references. Leak, pressure, thermal limits, insulation and price are game estimates."
     }
   ]
 }

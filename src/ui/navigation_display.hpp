@@ -1,7 +1,9 @@
 #pragma once
 #include "orbit_display.hpp"
+#include "core/orbit_map_coast.hpp"
 #include "celestial_map_model.hpp"
 #include <functional>
+#include <climits>
 
 namespace moonflight::navigation_display {
 // Future states remain root-inertial. Only the selected map body's translation
@@ -18,7 +20,7 @@ struct Frame {
         return {camera.width*.5+relative.x*scale,camera.height*.5-relative.y*scale};
     }
 };
-struct Sample {Vec2d screen;double time=0;int stage=0;bool planned=false;};
+struct Sample {Vec2d screen;double time=0;int stage=0;bool planned=false,powered=false;};
 struct Curve {
     std::vector<Sample> points;
     size_t evaluations=0;
@@ -92,7 +94,7 @@ inline Curve conic(State source,const std::string& reference,double end,const Fr
     const double energy=std::pow(std::hypot(source.vx-focus.vx,source.vy-focus.vy),2)*.5-focus.mu/radius;
     const double speed=std::sqrt(std::max(0.,2*(energy+focus.mu/periapsis)));
     const auto motion=orbit_display_detail::relative_motion_bound(reference,frame.reference);
-    auto evaluate=[&](double time){return conic_state_at(source,time,reference);};
+    auto evaluate=[&](double time){return sample_conic(source,time,reference,focus,elements);};
     auto acceleration=[&](State left,State mid,State right){
         const auto center=body(reference,mid.t);
         const double local_radius=std::hypot(mid.x-center.x,mid.y-center.y);
@@ -127,23 +129,50 @@ inline void concatenate(Curve& to,Curve from){
     to.maximum_visible_error_bound=std::max(to.maximum_visible_error_bound,from.maximum_visible_error_bound);
     to.points.insert(to.points.end(),from.points.begin(),from.points.end());
 }
-inline Curve segments(const Json& descriptions,const Frame& frame){
+inline Curve segments(const Json& descriptions,const Frame& frame,int first_stage=0){
     Curve out;if(!descriptions.is_array())return out;
     for(const auto& segment:descriptions){
-        if(!segment.contains("start")||!segment["start"].is_object())continue;
+        if(number(segment,"stage")<first_stage||!segment.contains("start")||!segment["start"].is_object())continue;
         const auto source=state_from_json(segment["start"]);const auto reference=text(segment,"reference");
         concatenate(out,conic(source,reference,number(segment,"endTime",source.t),frame,int(number(segment,"stage")),flag(segment,"planned")));
     }
     return out;
 }
-inline Curve numerical(const Json& points,const Frame& frame){
+inline Curve numerical(const Json& points,const Frame& frame,int stop_stage=INT_MAX){
     Curve out;if(!points.is_array())return out;
     for(size_t i=1;i<points.size();++i){
         const auto& left=points[i-1];const auto& right=points[i];
+        if(number(right,"stage")>=stop_stage)break;
         if(number(left,"stage")!=number(right,"stage"))continue;
         append_hermite(out,state_from_json(left),state_from_json(right),frame,int(number(right,"stage")),flag(right,"planned"));
     }
     return out;
+}
+inline Curve maneuver(const Json& preview,const Frame& frame){
+    auto descriptions=preview.find("displaySegments");
+    if(descriptions==preview.end()||descriptions->empty())return numerical(preview.at("points"),frame);
+    const int first_stage=int(number(preview,"numericalBeforeStage",0));
+    if(!first_stage)return segments(*descriptions,frame);
+    auto curve=numerical(preview.at("points"),frame,first_stage);
+    concatenate(curve,segments(*descriptions,frame,first_stage));
+    return curve;
+}
+// The same samples drive the amber plan, hover readout and mouse hits.
+// Once a plan exists, the original orbit is drawn separately. Do not
+// make hidden pre-burn chords into selectable parts of the new route.
+inline Curve node_path(const Json& preview,const Json& burn,const Frame& frame){
+    if(!burn.contains("legs")||burn.at("legs").empty())return maneuver(preview,frame);
+    Curve curve;
+    for(const auto& leg:burn.at("legs")){
+        // The integrator ends its last sample precisely at cutoff. The
+        // following coast starts at the same state, even for partial burns.
+        auto thrust=numerical(leg.at("points"),frame);
+        for(auto& sample:thrust.points)sample.powered=true;
+        concatenate(curve,std::move(thrust));
+        if(leg.contains("coastPoints"))concatenate(curve,numerical(leg.at("coastPoints"),frame));
+        else concatenate(curve,segments(leg.at("coast"),frame));
+    }
+    return curve;
 }
 inline Curve transfer(const Json& plan,const Frame& frame){
     const auto descriptions=plan.find("displaySegments");

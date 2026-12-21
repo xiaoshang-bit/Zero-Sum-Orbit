@@ -76,9 +76,16 @@ void MoonFlightApp::draw_demand_chart(MoonFlightCanvas* view){
     const auto key=raw(view->context.substr(7));bool actual=bool(view->get_meta("actual",false));auto now=Time::get_singleton()->get_ticks_msec();
     if(actual&&now-uint64_t(get_meta("demand_updated",uint64_t(0)))>=250){auto b=budget(this,true);set_meta("demand_data",s(b.dump()));set_meta("demand_updated",now);}
     auto b=Json::parse(raw(String(get_meta("demand_data",String("{}")))));if(!b.contains("totals"))return;auto list=rows(b,key);double limit=number(b["capacity"],key),total=number(b["totals"],key),maximum=std::max({1.,limit,total})*1.12;float width=view->get_size().x,height=float(list.size()*26+8);if(std::abs(view->get_custom_minimum_size().y-height)>.1)view->set_custom_minimum_size({0,height});
-    view->draw_rect(Rect2({0,0},{width,height}),Color::hex(0x1b1b1aff));String tooltip;
+    const bool paper=lunar_palette::second_sun();
+    const Color label_ink=paper?Color::html(lunar_palette::text):Color(.91,.90,.86);
+    const Color value_ink=paper?label_ink:Color(.94,.93,.90);
+    const Color track_fill=paper?Color::html(lunar_palette::track):Color::hex(0x30302eff);
+    const Color amount_fill=Color::html(lunar_palette::fill);
+    const Color limit_mark=paper?Color::html("#ac4332"):Color::hex(0xe5dfd2ff);
+    const Color warning=paper?Color::html("#a33326"):Color(1,.52,.4);
+    view->draw_rect(Rect2({0,0},{width,height}),Color::html(lunar_palette::panel));String tooltip;
     for(size_t i=0;i<list.size();++i){auto row=list[i];float y=4+float(i)*26;double amount=number(row,"value");String name=s(text(row,"name"));tooltip+=name+": "+value(this,amount,key)+"\n";
-        float track=std::max(40.f,width*.27f),track_x=std::max(75.f,width*.43f),value_x=track_x+track+6;view->draw_string(ui_font,{4,y+17},name.left(std::max(5,int((track_x-8)/11))),HORIZONTAL_ALIGNMENT_LEFT,track_x-7,11,Color(.91,.90,.86));view->draw_rect(Rect2({track_x,y+6},{track,12}),Color::hex(0x30302eff));view->draw_rect(Rect2({track_x,y+6},{float(track*amount/maximum),12}),i==0&&total>limit+1e-8?Color(.85,.33,.27):Color::hex(0xc5c0b4ff));float mark=track_x+float(track*limit/maximum);view->draw_line({mark,y+3},{mark,y+21},Color::hex(0xe5dfd2ff),2);view->draw_string(ui_font,{value_x,y+17},value(this,amount,key),HORIZONTAL_ALIGNMENT_LEFT,std::max(10.f,width-value_x-2),10,Color(.94,.93,.90));
+        float track=std::max(40.f,width*.27f),track_x=std::max(75.f,width*.43f),value_x=track_x+track+6;view->draw_string(ui_font,{4,y+17},name.left(std::max(5,int((track_x-8)/11))),HORIZONTAL_ALIGNMENT_LEFT,track_x-7,11,label_ink);view->draw_rect(Rect2({track_x,y+6},{track,12}),track_fill);view->draw_rect(Rect2({track_x,y+6},{float(track*amount/maximum),12}),i==0&&total>limit+1e-8?Color(.85,.33,.27):amount_fill);float mark=track_x+float(track*limit/maximum);view->draw_line({mark,y+3},{mark,y+21},limit_mark,2);view->draw_string(ui_font,{value_x,y+17},value(this,amount,key),HORIZONTAL_ALIGNMENT_LEFT,std::max(10.f,width-value_x-2),10,value_ink);
     }view->set_tooltip_text(tooltip);
     const bool measured=flag(b,"actual")&&flag(b,"telemetryReady",true);
     String note=tr_text(measured?"可用额定参考 · ":"额定能力 · ")+value(this,limit,key)+s("；")+(total>limit+1e-8?tr_text("参考缺口 ")+value(this,total-limit,key):tr_text("参考余量 ")+value(this,limit-total,key));
@@ -97,7 +104,7 @@ void MoonFlightApp::draw_demand_chart(MoonFlightCanvas* view){
         const auto environment=b.value("environment",Json::object());const auto solar=environment.value(measured?"solarAbsorbedW":"solarAbsorbedMaxW",Json::object());
         note+=(measured?s("\n日照外热（已计负载） "):s("\n日照外热上界（另列） "))+unit_value(number(solar,key),"W",1);
     }
-    if(has_meta("demand_note_"+s(key)))if(auto* label=Object::cast_to<Label>(get_meta("demand_note_"+s(key)).get_validated_object())){label->set_text(note);label->add_theme_color_override("font_color",total>limit+1e-8?Color(1,.52,.4):Color::html(lunar_palette::muted));}
+    if(has_meta("demand_note_"+s(key)))if(auto* label=Object::cast_to<Label>(get_meta("demand_note_"+s(key)).get_validated_object())){label->set_text(note);label->add_theme_color_override("font_color",total>limit+1e-8?warning:Color::html(lunar_palette::muted));}
 }
 void MoonFlightApp::update_demand_charts(){
     if(!has_meta("demand_canvas_power")||!screen)return;auto* c=Object::cast_to<Control>(get_meta("demand_canvas_power").get_validated_object());if(!c||!screen->is_ancestor_of(c))return;auto now=Time::get_singleton()->get_ticks_msec();if(now-uint64_t(get_meta("demand_updated",uint64_t(0)))<250)return;if(page=="assembly"&&editor&&(editor->placement_dragging()||same_design_budget(this))){set_meta("demand_updated",now);return;}auto data=budget(this,page=="flight");set_meta("demand_data",s(data.dump()));set_meta("demand_updated",now);

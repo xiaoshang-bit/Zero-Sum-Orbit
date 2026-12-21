@@ -1,5 +1,7 @@
 #include "orbit.hpp"
 #include "celestial_system.hpp"
+#include "orbit_map_coast.hpp"
+#include "shape_forecast.hpp"
 #include <limits>
 #include <stdexcept>
 #include <chrono>
@@ -14,7 +16,11 @@ State circular_state(const std::string& id,double altitude,double phase){auto b=
 State conic_state_at(State s,double time){return conic_state_at(s,time,primary_body(s));}
 State conic_state_at(State s,double time,const std::string& reference){
     if(!std::isfinite(time)||std::abs(time-s.t)>1e12)throw std::invalid_argument("Conic propagation exceeds range");
-    const auto& ref=reference;auto b=body(ref,s.t),future=body(ref,time);auto el=orbital_elements(s,ref);
+    return sample_conic(s,time,reference,body(reference,s.t),orbital_elements(s,reference));
+}
+State sample_conic(State s,double time,const std::string& reference,const Body& b,const Json& el){
+    if(!std::isfinite(time)||std::abs(time-s.t)>1e12)throw std::invalid_argument("Conic propagation exceeds range");
+    const auto future=body(reference,time);
     double a=number(el,"a"),e=number(el,"e"),h=number(el,"h"),dt=time-s.t;
     if(a>0&&e<1-1e-8&&std::abs(h)>1e-9){
         Vec2d direction=e>1e-8?Vec2d{number(el,"ex")/e,number(el,"ey")/e}:Vec2d{s.x-b.x,s.y-b.y}/number(el,"r");
@@ -40,8 +46,8 @@ State conic_state_at(State s,double time,const std::string& reference){
     while(std::abs(dt-elapsed)>1e-7&&budget--){double step=std::copysign(std::min(std::abs(dt-elapsed),std::max(1.,std::abs(dt)/2048)),dt);auto a0=acceleration(p),p2=p+v*(step/2),v2=v+a0*(step/2),p3=p+v2*(step/2),v3=v+acceleration(p2)*(step/2),p4=p+v3*step,v4=v+acceleration(p3)*step;p=p+(v+v2*2+v3*2+v4)*(step/6);v=v+(a0+acceleration(p2)*2+acceleration(p3)*2+acceleration(p4))*(step/6);elapsed+=step;}
     q.x=future.x+p.x;q.y=future.y+p.y;q.vx=future.vx+v.x;q.vy=future.vy+v.y;q.t=time;return q;
 }
-OrbitPath orbit_path(State s,int samples,double maximum_seconds){
-    OrbitPath out;out.reference=primary_body(s);samples=std::clamp(samples,32,768);
+static OrbitPath orbit_path_in_frame(State s,int samples,double maximum_seconds,const std::string& reference,double stop){
+    OrbitPath out;out.reference=reference;samples=std::clamp(samples,32,768);
     auto origin=body(out.reference,s.t);auto el=orbital_elements(s,out.reference);double period=number(el,"period",maximum_seconds);
     bool bound=std::isfinite(period)&&period>0&&number(el,"e")<1-1e-8;
     double open_horizon=std::min(maximum_seconds,172800.);
@@ -55,31 +61,94 @@ OrbitPath orbit_path(State s,int samples,double maximum_seconds){
             open_horizon=std::min(maximum_seconds,3.15576e7);
         }
     }
+    // A finite stop comes from the maneuver map and can be farther away
+    // than the legacy open-orbit sample window.
+    if(!bound&&std::isfinite(stop))open_horizon=std::min(stop-s.t,1e11);
     double horizon=bound?std::min(period,1e11):open_horizon;
-    out.closed=bound&&period<=1e11;
+    out.closed=bound&&period<=1e11&&s.t+period<=stop;
+    horizon=std::min(horizon,stop-s.t);
     double e=number(el,"e"),a=number(el,"a"),E0=0,M0=0,n=0,surface_time=std::numeric_limits<double>::infinity();
     if(bound&&e>1e-8){E0=std::atan2(((s.x-origin.x)*(s.vx-origin.vx)+(s.y-origin.y)*(s.vy-origin.vy))/(e*std::sqrt(origin.mu*a)),(1-number(el,"r")/a)/e);M0=E0-e*std::sin(E0);n=std::sqrt(origin.mu/(a*a*a));
-        if(number(el,"rp")<origin.r&&number(el,"r")>origin.r){double entry=2*PI-std::acos(std::clamp((1-origin.r/a)/e,-1.,1.)),mean=entry-e*std::sin(entry),elapsed=std::fmod(mean-M0+4*PI,2*PI);surface_time=s.t+elapsed/n;}
+        if(!irregular_celestial_shape(out.reference)&&number(el,"rp")<origin.r&&number(el,"r")>origin.r){double entry=2*PI-std::acos(std::clamp((1-origin.r/a)/e,-1.,1.)),mean=entry-e*std::sin(entry),elapsed=std::fmod(mean-M0+4*PI,2*PI);surface_time=s.t+elapsed/n;}
     }
     std::vector<std::string> check_bodies;check_bodies.push_back(out.reference);
     for(const auto& child:celestial_children(out.reference))check_bodies.push_back(child);
     if(out.reference=="earth"||out.reference=="moon")for(const auto& id:active_celestial_bodies())if(std::find(check_bodies.begin(),check_bodies.end(),id)==check_bodies.end())check_bodies.push_back(id);
+    const ShapeForecast shapes(out.reference,number(el,"rp"),number(el,"ra",std::numeric_limits<double>::infinity()));
+    check_bodies.erase(std::remove_if(check_bodies.begin(),check_bodies.end(),irregular_celestial_shape),check_bodies.end());
+    const auto at=[&](double time){return sample_conic(s,time,out.reference,origin,el);};
     auto collision=[&](State q){for(const auto& id:check_bodies){auto b=body(id,q.t);if(std::hypot(q.x-b.x,q.y-b.y)<=b.r)return true;}return false;};
     auto display=[&](State q){auto center=body(out.reference,q.t);q.x+=origin.x-center.x;q.y+=origin.y-center.y;return q;};
     State before=s;out.points.push_back(display(s));
     for(int i=1;i<=samples;++i){
         double t=s.t+horizon*i/samples;
         if(bound&&out.closed&&e>1e-8){double E=E0+2*PI*i/samples;t=s.t+(E-e*std::sin(E)-M0)/n;}
-        t=std::min(t,surface_time);auto q=conic_state_at(s,t,out.reference);
+        t=std::min({t,surface_time,stop});auto q=at(t);
+        double impact_time=shapes.first_impact(before,q,at);
         if(collision(q)||t>=surface_time){
-            double low=before.t,high=t;for(int k=0;k<32;++k){double mid=(low+high)/2;if(collision(conic_state_at(s,mid,out.reference)))high=mid;else low=mid;}
-            out.impact=display(conic_state_at(s,(low+high)/2,out.reference));out.points.push_back(out.impact);out.impacted=true;out.closed=false;break;
+            double low=before.t,high=t;for(int k=0;k<32;++k){double mid=(low+high)/2;if(collision(at(mid)))high=mid;else low=mid;}
+            impact_time=std::min(impact_time,(low+high)/2);
+        }
+        if(std::isfinite(impact_time)){
+            out.impact=display(at(impact_time));out.points.push_back(out.impact);out.impacted=true;out.closed=false;break;
         }
         out.points.push_back(display(q));before=q;
     }
     if(out.closed&&!out.points.empty()){out.points.back().x=out.points.front().x;out.points.back().y=out.points.front().y;}
     return out;
 }
+OrbitPath orbit_path(State s,int samples,double maximum_seconds){
+    return orbit_path_in_frame(s,samples,maximum_seconds,primary_body(s),std::numeric_limits<double>::infinity());
+}
+
+// Search only the outward branch. A very eccentric *bound* conic can leave
+// the sphere before apoapsis and be back inside by the end of one period.
+static double outward_crossing(State start,const std::string& reference,double stop){
+    const double never=std::numeric_limits<double>::infinity();
+    const auto& def=require_celestial_body(reference);
+    const double radius=def.soi_radius_km;
+    if(def.parent.empty()||!(radius>0)||!std::isfinite(radius)||stop<=start.t)return never;
+    const auto el=orbital_elements(start,reference);
+    if(number(el,"ra",never)<=radius)return never;
+    // Allow time for an inward leg followed by escape, even at zero excess speed.
+    const double span=4*std::sqrt(radius*radius*radius/def.mu);
+    double lo=start.t,hi=std::min(stop,start.t+std::min({span,number(el,"toApo",never),1e11}));
+    auto outside=[&](double t){
+        auto p=conic_state_at(start,t,reference);auto center=body(reference,t);
+        return std::hypot(p.x-center.x,p.y-center.y)>radius;
+    };
+    if(!(hi>lo)||!outside(hi))return never;
+    for(int i=0;i<48&&hi-lo>1e-6;++i){
+        const double mid=lo+(hi-lo)*.5;
+        if(outside(mid))hi=mid;else lo=mid;
+    }
+    return hi;
+}
+
+MapCoast planned_map_coast(State start,const std::string& reference,double stop){
+    const double crossing=outward_crossing(start,reference,stop);
+    const double until=std::min(stop,crossing);
+    // Open solar orbits have a finite display horizon. Open local orbits
+    // must first reach the parent boundary, even on a slow departure.
+    const double span=std::isfinite(until)?until-start.t:3.15576e7;
+    auto path=orbit_path_in_frame(start,384,span,reference,until);
+    const bool exits=!path.impacted&&std::isfinite(crossing)&&path.points.back().t>=crossing-1e-5;
+    const auto end=conic_state_at(start,exits?crossing:path.points.back().t,reference);
+    return {std::move(path),end,exits};
+}
+
+State planned_coast_state_at(State start,double time){
+    // A new node picked on the solar continuation must use that same patch.
+    auto reference=primary_body(start);
+    while(time>start.t){
+        const double crossing=outward_crossing(start,reference,time);
+        if(!std::isfinite(crossing))break;
+        start=conic_state_at(start,crossing,reference);
+        reference=celestial_frame_parent(reference);
+    }
+    return conic_state_at(start,time,reference);
+}
+
 namespace {
 std::string& frame_slot(){static thread_local std::string frame="earth";return frame;}
 }

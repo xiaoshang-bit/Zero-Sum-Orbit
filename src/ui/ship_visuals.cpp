@@ -1,24 +1,33 @@
 #include "assembly_draw_cache.hpp"
+#include "decal_render.hpp"
 #include "fragment_key_cache.hpp"
 #include "fragment_visual_variation.hpp"
 #include "godot/app.hpp"
 #include "view_camera.hpp"
 #include "core/catalog.hpp"
 #include "core/celestial_system.hpp"
+#include "surface_sunlight.hpp"
 #include "core/collision.hpp"
 #include "core/damage_effects.hpp"
 #include "core/debris.hpp"
 #include "core/tank_materials.hpp"
 #include "core/crew_model.hpp"
 #include "core/armor_frame.hpp"
+#include "core/truss_connectivity.hpp"
+#include "core/pressure_opening.hpp"
+#include "core/saddle_geometry.hpp"
 #include "core/panels.hpp"
 #include "core/weapon_thermal.hpp"
 #include "tank_surface_shader.hpp"
 #include "armor_surface_materials.hpp"
 #include "tank_connector_geometry.hpp"
 #include "part_view.hpp"
+#include "structures_selftest.hpp"
 #include "frame_visual_geometry.hpp"
 #include "ntr_visuals.hpp"
+#include "fusion_visuals.hpp"
+#include "core/fusion_geometry.hpp"
+#include "core/fusion_structure.hpp"
 #include "part_visual_cache.hpp"
 #include "panel_visual_roots.hpp"
 #include "chemical_engine_visuals.hpp"
@@ -109,7 +118,22 @@ struct PartMesh {
             Array arrays;arrays.resize(Mesh::ARRAY_MAX);arrays[Mesh::ARRAY_VERTEX]=packed_vertices;arrays[Mesh::ARRAY_COLOR]=packed_colors;
             if(!uv.is_empty()){PackedVector2Array values;values.resize(count);std::copy_n(uv.ptr()+begin,count,values.ptrw());arrays[Mesh::ARRAY_TEX_UV]=values;}
             BitField<Mesh::ArrayFormat> flags(0);
-            if(!optical.is_empty()){const bool metric=!optical_shape.is_empty()||(physical_size.x>0&&physical_size.y>0);const int stride=metric?4:2;PackedFloat32Array payload;payload.resize(count*stride);for(int64_t i=0;i<count;++i){payload.set(i*stride,optical[begin+i].x);payload.set(i*stride+1,optical[begin+i].y);if(metric){payload.set(i*stride+2,optical_shape.is_empty()?physical_size.x:optical_shape[begin+i].x);payload.set(i*stride+3,optical_shape.is_empty()?physical_size.y:optical_shape[begin+i].y);}}arrays[Mesh::ARRAY_CUSTOM0]=payload;flags=BitField<Mesh::ArrayFormat>(uint64_t(Mesh::ARRAY_FORMAT_CUSTOM0)|(uint64_t(metric?Mesh::ARRAY_CUSTOM_RGBA_FLOAT:Mesh::ARRAY_CUSTOM_RG_FLOAT)<<Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT));}
+            if(!optical.is_empty()){
+                const bool metric=!optical_shape.is_empty()||(physical_size.x>0&&physical_size.y>0);
+                const int stride=metric?4:2;
+                PackedFloat32Array payload;payload.resize(count*stride);
+                // A single writable view avoids repeated engine calls and
+                // copy-on-write checks at every new cut vertex.
+                auto* dst=payload.ptrw();
+                const auto* src=optical.ptr()+begin;
+                const auto* shape=optical_shape.is_empty()?nullptr:optical_shape.ptr()+begin;
+                for(int64_t i=0;i<count;++i){
+                    *dst++=src[i].x;*dst++=src[i].y;
+                    if(metric){const auto size=shape?shape[i]:physical_size;*dst++=size.x;*dst++=size.y;}
+                }
+                arrays[Mesh::ARRAY_CUSTOM0]=payload;
+                flags=BitField<Mesh::ArrayFormat>(uint64_t(Mesh::ARRAY_FORMAT_CUSTOM0)|(uint64_t(metric?Mesh::ARRAY_CUSTOM_RGBA_FLOAT:Mesh::ARRAY_CUSTOM_RG_FLOAT)<<Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT));
+            }
             mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES,arrays,Array(),Dictionary(),flags);
         }return mesh;
     }
@@ -145,17 +169,102 @@ void track_composite_peak(const PartMesh& mesh,size_t* peak){if(peak)*peak=std::
 // or material-coordinate metadata. Results are bounded by PartMesh's budget.
 void cut_visual_opening(PartMesh& mesh,std::vector<Vector2> hole){
     if(hole.size()<3||mesh.vertices.empty())return;double area=0;Vector2 lo=hole.front(),hi=lo;for(size_t i=0;i<hole.size();++i){area+=hole[i].cross(hole[(i+1)%hole.size()]);lo.x=std::min(lo.x,hole[i].x);lo.y=std::min(lo.y,hole[i].y);hi.x=std::max(hi.x,hole[i].x);hi.y=std::max(hi.y,hole[i].y);}if(area<0)std::reverse(hole.begin(),hole.end());PartMesh result;
+    result.vertex_limit=mesh.vertex_limit;
     for(size_t i=0;i+2<mesh.vertices.size();i+=3){auto va=mesh.vertices[i],vb=mesh.vertices[i+1],vc=mesh.vertices[i+2];Vector2 a(va.x,va.y),b(vb.x,vb.y),c(vc.x,vc.y);auto ca=mesh.colors[i],cb=mesh.colors[i+1],cc=mesh.colors[i+2];
         if(std::max({a.x,b.x,c.x})<lo.x||std::min({a.x,b.x,c.x})>hi.x||std::max({a.y,b.y,c.y})<lo.y||std::min({a.y,b.y,c.y})>hi.y){result.triangle(a,b,c,ca,cb,cc);continue;}
         double denominator=(b-a).cross(c-a);if(std::abs(denominator)<1e-9)continue;auto color=[&](Vector2 q){double u=(b-q).cross(c-q)/denominator,v=(c-q).cross(a-q)/denominator,w=1-u-v;return Color(float(ca.r*u+cb.r*v+cc.r*w),float(ca.g*u+cb.g*v+cc.g*w),float(ca.b*u+cb.b*v+cc.b*w),float(ca.a*u+cb.a*v+cc.a*w));};std::vector<Vector2> inside={a,b,c};
         for(size_t edge=0;edge<hole.size()&&!inside.empty();++edge){auto from=hole[edge],direction=hole[(edge+1)%hole.size()]-from;std::vector<Vector2> keep,outside;for(size_t k=0;k<inside.size();++k){auto q=inside[k],r=inside[(k+1)%inside.size()];double x=direction.cross(q-from),y=direction.cross(r-from);if(x>=0)keep.push_back(q);else outside.push_back(q);if((x>=0)!=(y>=0)){auto at=q+(r-q)*float(x/(x-y));keep.push_back(at);outside.push_back(at);}}for(size_t j=1;j+1<outside.size();++j)result.triangle(outside[0],outside[j],outside[j+1],color(outside[0]),color(outside[j]),color(outside[j+1]));inside=std::move(keep);}
     }if(!result.rejected)mesh=std::move(result);
 }
+// Use the same metre-space wound for the solid, thermal, shadow and paint
+// passes. The engine's impact log is in reflected coordinates, whereas its
+// accumulated section damage is recorded on the original material.
+struct EngineTear {
+    Vec2d center,u,v;
+    double wear,phase,aperture;
+    bool torn,melt;
+    Vec2d edge(int step)const{
+        // Unequal arc lengths along a superellipse keep the cut convex
+        // for clipping while breaking up the silhouette of the exposed lip.
+        const double a=(step%24+(torn&&step%6!=0?.41*std::sin((step%24)*2.65+phase):0.))*PI/12.;
+        if(!torn)return u*std::cos(a)+v*std::sin(a);
+        auto shape=[](double x){return std::copysign(std::pow(std::abs(x),.74),x);};
+        return u*shape(std::cos(a))+v*shape(std::sin(a));
+    }
+};
+bool engine_section(const Json& zone){
+    const auto name=text(zone,"section");
+    return name=="coil"||name=="core"||name=="frame"||name=="feed"||name=="nozzle"||name=="mount";
+}
+bool has_engine_tear(const Json& part,const Json& hit){
+    auto zones=part.find("cppSectionDamage");if(zones==part.end())return false;
+    const double x=number(hit,"x"),y=number(hit,"y")*(flag(part,"mirrored")?-1.:1.);
+    for(const auto& zone:*zones)if((engine_section(zone)||flag(zone,"penetrated"))&&
+        std::hypot(x-number(zone,"x"),y-number(zone,"y"))<=std::max({.021,number(hit,"radiusM"),number(zone,"radiusM")}))return true;
+    return false;
+}
+EngineTear engine_tear(const Json& part,const Json& zone){
+    const auto type=text(part,"typeId"),section=text(zone,"section");
+    const double x=number(zone,"x"),y=number(zone,"y"),sign=flag(part,"mirrored")?-1.:1.;
+    const double wear=std::clamp(number(zone,"damage"),0.,1.),growth=std::sqrt(wear);
+    const auto kind=text(zone,"openingKind",flag(zone,"penetrated")?"pierce":"surface");
+    const bool torn=kind=="open",melt=kind=="melt";
+    const double aperture=kind=="surface"?0.:std::max(0.,number(zone,"openingRadiusM",number(zone,"radiusM")));
+    const double phase=std::remainder(x*7.23+y*13.07,2.*PI);
+    const bool along=section=="frame"||section=="coil";
+    const double a=(section=="coil"?PI*.5:0.)+(along?.17:.52)*std::sin(phase);
+    // The small orifice is surrounded by deformed material. Scale the
+    // crushed zone by the hardware gauge, independently of the camera.
+    const double gauge=type=="engine-daedalus-titan"?1.36:type=="engine-daedalus-bronto"?.82:.55;
+    // Only the abrasion / heat halo grows with wear. The actual clear
+    // opening always has the simulation's minor radius, including at zoom.
+    const double depth=std::max(aperture/.68,gauge*(.22+.72*growth+(aperture>0.?.17:0.)));
+    const double aspect=torn?(along?1.95:1.48)+.27*std::cos(phase*1.7):
+                        melt?1.05:aperture>0.?1.13:2.15;
+    const double length=depth*aspect;
+    return {{x,y*sign},{length*std::cos(a),sign*length*std::sin(a)},
+            {-depth*std::sin(a),sign*depth*std::cos(a)},wear,phase,aperture/depth,torn,melt};
+}
+double opening_pixels(const Json& hit,double scale){
+    // A melted tank wall can have a subpixel hole. Only its optical bloom
+    // should have a screen-space minimum, never the hole or its shadow.
+    return std::max(flag(hit,"tankMelt")?0.:1.6,number(hit,"radiusM")*scale);
+}
+bool sectioned_truss(const Json& part){
+    const auto kind=truss_kind(part);
+    return kind==TrussKind::Giant||kind==TrussKind::Adapter;
+}
+bool fusion_piece(const Json& part){
+    return part.contains("cppFusionModules")||part.contains("cppFusionRings");
+}
+bool modular_fusion(const Json& part){
+    // Legacy cut cells may still be present on a loaded dev118 ship.
+    return part.contains("cppFusionModules")&&!part.contains("cppFusionRings");
+}
 // Subtract a convex opening from complete triangles, preserving interpolated colors.
 // This leaves transparent geometry; the star field/grid is visible through a hole.
 void cut_penetrations(PartMesh& mesh,const Json& part,double scale,size_t* peak=nullptr,bool decal=false){
-    track_composite_peak(mesh,peak);const auto fragment_bounds=decal?fragment_mark_bounds(part,scale,mesh):FragmentMarkBounds{};
-    int openings=0;for(const auto& hit:part.value("cppImpactSites",Json::array())){if(!flag(hit,"penetrated")||openings++>=12)continue;Vector2 center(float(number(hit,"x")*scale),float(-number(hit,"y")*scale));double radius=std::max(number(hit,"radiusM")*scale,1.6);std::vector<Vector2> hole;for(int i=0;i<12;++i){double angle=i*2*PI/12;hole.push_back(center+Vector2(float(std::cos(angle)*radius),float(std::sin(angle)*radius)));}PartMesh result;result.vertex_limit=mesh.vertex_limit;
+    track_composite_peak(mesh,peak);
+    if(mesh.vertices.empty())return;
+    // These parts already cut gaps per member. A second through-hole here
+    // would also remove unrelated diagonals, shadows and service runs.
+    if(sectioned_truss(part)||modular_fusion(part))return;
+    const auto fragment_bounds=decal?fragment_mark_bounds(part,scale,mesh):FragmentMarkBounds{};
+    if(auto sections=part.find("cppSectionDamage");sections!=part.end()&&!mesh.vertices.empty()){
+        for(const auto& zone:*sections)if(engine_section(zone)){
+            const auto tear=engine_tear(part,zone);
+            if(!(tear.aperture>0.))continue;
+            std::vector<Vector2> hole;
+            for(int i=0;i<24;i+=tear.torn?2:1){
+                const auto q=tear.center+tear.edge(i)*tear.aperture;
+                hole.emplace_back(float(q.x*scale),float(-q.y*scale));
+            }
+            cut_visual_opening(mesh,std::move(hole));
+            track_composite_peak(mesh,peak);
+        }
+    }
+    const auto sites=part.find("cppImpactSites");if(sites==part.end())return;
+    int openings=0;for(const auto& hit:*sites){if(!flag(hit,"penetrated")||has_engine_tear(part,hit)||openings++>=12)continue;Vector2 center(float(number(hit,"x")*scale),float(-number(hit,"y")*scale));double radius=opening_pixels(hit,scale);if(radius<=0.)continue;std::vector<Vector2> hole;for(int i=0;i<12;++i){double angle=i*2*PI/12;hole.push_back(center+Vector2(float(std::cos(angle)*radius),float(std::sin(angle)*radius)));}PartMesh result;result.vertex_limit=mesh.vertex_limit;
         // Repeated holes must not spend the decal budget subdividing triangles
         // which the final shard clip will remove. Keep all retained arithmetic.
         auto emit=[&](Vector2 a,Vector2 b,Vector2 c,Color ca,Color cb,Color cc){if(fragment_bounds.intersects(a,b,c))result.triangle(a,b,c,ca,cb,cc);};
@@ -269,7 +378,58 @@ void impact_surface_scar(const PartPainter& p,const Json& part,const Json& site,
         const unsigned pits=thermal?4:2;for(unsigned i=0;i<pits;++i){double angle=2*PI*scar_random(seed,300+i),distance=radius*(penetrated?1.12+.15*scar_random(seed,320+i):.22+.38*scar_random(seed,320+i));auto point=at+Vec2d{std::cos(angle),std::sin(angle)}*distance;double size=std::max(.30/p.scale,radius*(.018+.025*scar_random(seed,340+i)));p.ellipse(point,size,size*(.45+.3*scar_random(seed,360+i)),Color(.065,.065,.062,float(.25+.20*severity)),Color(),0,8);if(pixels>=28)p.line(point-tangent*size,point+tangent*size,Color(.46,.44,.39,.24),.5);}
     }
 }
-struct CachedPartMesh {Ref<ArrayMesh> mesh,scars,masked_scars,annotations,emission,local_emission,body,armor;size_t bytes=0;uint64_t used=0;size_t shadow_prefix_vertices=0,composite_peak_vertices=0;unsigned fragment_void=0;};
+// Clip the cooled rim and its independent glow to the same curved hull.
+// The interior edge follows the same 12 vertices as cut_penetrations().
+// Shape variation depends only on the contact location, never the clock.
+void tank_melt_art(const PartPainter& p,const Json& site,PartMesh* hot,double sun){
+    const Vec2d center{number(site,"x"),number(site,"y")};
+    const double r=number(site,"radiusM");
+    if(!(r>0.)||!std::isfinite(center.x+center.y+r))return;
+    const bool open=flag(site,"penetrated");
+    const double phase=center.x*47.+center.y*31.;
+    const auto light=float(.26+.74*sun);
+    auto steel=[&](double v,double alpha){return Color(v*.97*light,v*light,v*1.04*light,alpha);};
+    for(int i=0;i<12;++i){
+        const double a=i*PI/6.,b=(i+1)*PI/6.;
+        const Vec2d u{std::cos(a)*r,std::sin(a)*r},v{std::cos(b)*r,std::sin(b)*r};
+        auto bead=[&](double t){return .17+.045*std::sin(3*t+phase)+.035*std::cos(5*t-phase);};
+        const auto aa=bead(a),bb=bead(b);
+        auto band=[&](PartMesh& m,double offset,double width,double from,double to,Color inner,Color outer){
+            auto at=[&](Vec2d d,double w,double t){return p.point(center+d*(offset+width*t+w*t));};
+            m.quad(at(u,aa,from),at(v,bb,from),at(v,bb,to),at(u,aa,to),inner,inner,outer,outer);
+        };
+        auto& metal=*p.builder;
+        const double gleam=.46+.28*std::cos(a+phase*.13)+.19*std::sin(4*a+phase);
+        if(!open){
+            const auto stain=Color(.12,.073,.045,.7);
+            metal.triangle(p.point(center),p.point(center+u),p.point(center+v),stain,steel(.10,.48),steel(.10,.48));
+            if(hot){
+                const Color edge(1.,.36,.035,.85);
+                hot->triangle(p.point(center),p.point(center+u),p.point(center+v),Color(1.,.94,.7),edge,edge);
+            }
+        }
+        // Darkened alloy, tempered band and a raised resolidified lip.
+        band(metal,1.,1.85,0.,1.,steel(.052,.92),steel(.15,0.));
+        band(metal,1.,.59,0.,1.,Color(.43,.21,.087,.87),Color(.12,.17,.26,.23));
+        if(open){
+            band(metal,1.,0.,0.,.72,steel(.047,1.),steel(gleam,1.));
+            band(metal,1.,0.,.72,1.12,steel(gleam+.13,.96),steel(.12,.84));
+        }
+        if(hot){
+            band(*hot,1.,1.68,0.,1.,Color(1.,.17,.012,.56),Color(.85,.058,.009,0.));
+            band(*hot,1.,.42,0.,1.,Color(1.,.63,.09,.98),Color(1.,.16,.009,0.));
+            if(open)band(*hot,1.,.02,0.,1.,Color(1.,.95,.69,.99),Color(1.,.59,.055,.60+.39*gleam));
+        }
+    }
+}
+struct CachedPartMesh {
+    mutable std::string module_hits;
+    mutable Ref<ArrayMesh> module_marks;
+    Ref<ArrayMesh> rims;
+    std::vector<std::pair<double,Ref<ArrayMesh>>> hot_rims;
+    std::vector<std::pair<size_t,Ref<ArrayMesh>>> tank_rims;
+    size_t rim_bytes=0;
+    Ref<ArrayMesh> mesh,interior,scars,masked_scars,annotations,emission,local_emission,body,armor;PartDecalLayers decals;size_t bytes=0;uint64_t used=0;size_t shadow_prefix_vertices=0,composite_peak_vertices=0;unsigned fragment_void=0;};
 #include "fragment_parent_geometry.inc"
 // Damage is paint on existing material, never an independent circular object.
 // Source masks use the rendered triangles, including narrow pipes and bores;
@@ -301,6 +461,80 @@ PartMesh clip_surface_marks(const PartMesh& marks,std::initializer_list<const Pa
     for(size_t i=0;i+2<marks.vertices.size();i+=3){auto a=marks.vertices[i],b=marks.vertices[i+1],c=marks.vertices[i+2];if(std::abs(Vector2(b.x-a.x,b.y-a.y).cross(Vector2(c.x-a.x,c.y-a.y)))<1e-8)continue;std::vector<ShadowTriangle> triangles;if(!shadow_intersection_triangles(region,{{a.x,a.y},{b.x,b.y},{c.x,c.y}},scar_vertex_budget-result.vertices.size(),triangles,failure)){++scar_support_failures;return PartMesh{};}for(const auto& t:triangles){Vector2 x(t[0].x,t[0].y),y(t[1].x,t[1].y),z(t[2].x,t[2].y);result.triangle(x,y,z,triangle_color(marks,i,x),triangle_color(marks,i,y),triangle_color(marks,i,z));}}
     if(result.rejected){++scar_support_failures;return PartMesh{};}return result;
 }
+bool clip_marks_to_faces(const PartMesh& marks,const std::vector<moonflight::visual::ShadowTriangle>& triangles,PartMesh& output){
+    PartMesh result;result.vertex_limit=scar_vertex_budget;
+    struct Point {double x,y;};auto side=[](Point a,Point b,Point p){return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);};
+    result.vertices.reserve(marks.vertices.size());
+    result.colors.reserve(marks.colors.size());
+    struct Face {MarkBounds bounds;std::array<Point,3> points;};
+    std::vector<Face> faces;
+    faces.reserve(triangles.size());
+    for(const auto& triangle:triangles){
+        const auto a=triangle[0],b=triangle[1],c=triangle[2];
+        Face face;
+        face.bounds={std::min({a.x,b.x,c.x}),std::max({a.x,b.x,c.x}),std::min({a.y,b.y,c.y}),std::max({a.y,b.y,c.y})};
+        auto& pts=face.points;
+        pts={Point{a.x,a.y},Point{b.x,b.y},Point{c.x,c.y}};
+        if(side(pts[0],pts[1],pts[2])<0)std::swap(pts[1],pts[2]);
+        faces.push_back(face);
+    }
+    for(size_t i=0;i+2<marks.vertices.size();i+=3){
+        auto a=marks.vertices[i],b=marks.vertices[i+1],c=marks.vertices[i+2];
+        if(std::abs(Vector2(b.x-a.x,b.y-a.y).cross(Vector2(c.x-a.x,c.y-a.y)))<1e-8)continue;
+        const MarkBounds bounds{std::min({a.x,b.x,c.x}),std::max({a.x,b.x,c.x}),std::min({a.y,b.y,c.y}),std::max({a.y,b.y,c.y})};
+        for(const auto& face:faces){
+            const auto& box=face.bounds;
+            if(bounds.left>box.right||bounds.right<box.left||bounds.top>box.bottom||bounds.bottom<box.top)continue;
+            const auto& clip=face.points;
+            // At most six distinct vertices survive a triangle-on-triangle
+            // clip. Two fixed buffers avoid thousands of temporary allocations
+            // per salvo. Room for 3 * 2^3 also covers coincident duplicates.
+            Point buffers[2][24];
+            auto* polygon=buffers[0];auto* next=buffers[1];
+            polygon[0]={a.x,a.y};polygon[1]={b.x,b.y};polygon[2]={c.x,c.y};
+            // Most lip triangles lie entirely on a single carrier face.
+            // Reject disjoint faces and preserve uncut colors without
+            // recomputing barycentric coordinates at their own vertices.
+            bool whole=true,outside=false;
+            for(size_t edge=0;edge<3;++edge){
+                const auto v=clip[edge],w=clip[(edge+1)%3];
+                const int negative=int(side(v,w,polygon[0])<0)+int(side(v,w,polygon[1])<0)+int(side(v,w,polygon[2])<0);
+                if(negative==3){outside=true;break;}
+                if(negative)whole=false;
+            }
+            if(outside)continue;
+            if(whole){
+                result.triangle({a.x,a.y},{b.x,b.y},{c.x,c.y},marks.colors[i],marks.colors[i+1],marks.colors[i+2]);
+                if(result.rejected)return false;
+                break;
+            }
+            size_t count=3;
+            for(size_t edge=0;edge<3&&count;++edge){
+                size_t kept=0;
+                for(size_t k=0;k<count;++k){
+                    auto p=polygon[k],q=polygon[(k+1)%count];
+                    double x=side(clip[edge],clip[(edge+1)%3],p),y=side(clip[edge],clip[(edge+1)%3],q);
+                    if(x>=0)next[kept++]=p;
+                    if((x>=0)!=(y>=0)){
+                        double f=x/(x-y);
+                        next[kept++]={p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f};
+                    }
+                }
+                std::swap(polygon,next);
+                count=kept;
+            }
+            for(size_t k=1;k+1<count;++k){
+                const Vector2 x{float(polygon[0].x),float(polygon[0].y)};
+                const Vector2 y{float(polygon[k].x),float(polygon[k].y)};
+                const Vector2 z{float(polygon[k+1].x),float(polygon[k+1].y)};
+                if(std::abs((y-x).cross(z-x))<=1e-10)continue;
+                result.triangle(x,y,z,triangle_color(marks,i,x),triangle_color(marks,i,y),triangle_color(marks,i,z));
+            }
+            if(result.rejected)return false;
+        }
+    }
+    output=std::move(result);return true;
+}
 // Distributivity lets a plain structural shard use its uncut carrier once:
 // ((fittings - holes) union body union armor) - holes, intersect fragment
 // equals (fittings union body union armor) intersect fragment - holes.
@@ -315,35 +549,12 @@ bool clip_fragment_surface_marks(const PartMesh& marks,std::initializer_list<con
     std::vector<ShadowRing> holes;int openings=0;auto sites=part.find("cppImpactSites");
     if(sites!=part.end()&&sites->is_array())for(const auto& hit:*sites){
         if(!flag(hit,"penetrated")||openings++>=12)continue;
-        Vector2 center(float(number(hit,"x")*scale),float(-number(hit,"y")*scale));double radius=std::max(number(hit,"radiusM")*scale,1.6);ShadowRing hole;
+        Vector2 center(float(number(hit,"x")*scale),float(-number(hit,"y")*scale));double radius=opening_pixels(hit,scale);ShadowRing hole;
         for(int i=0;i<12;++i){double angle=i*2*PI/12;auto at=center+Vector2(float(std::cos(angle)*radius),float(std::sin(angle)*radius));hole.push_back({at.x,at.y});}holes.push_back(std::move(hole));
     }
     ShadowRegion carrier,visible;ShadowGeometryFailure failure;std::vector<ShadowTriangle> triangles;
     if(!surface_mark_region(original_bounds,sources,tagged_source,carrier)||!shadow_fragment_region(carrier,fragment,holes,visible,failure)||!shadow_region_triangles(visible,scar_vertex_budget,triangles,failure))return false;
-    PartMesh result;result.vertex_limit=scar_vertex_budget;
-    struct Point {double x,y;};auto side=[](Point a,Point b,Point p){return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);};
-    for(size_t i=0;i+2<marks.vertices.size();i+=3){
-        auto a=marks.vertices[i],b=marks.vertices[i+1],c=marks.vertices[i+2];
-        if(std::abs(Vector2(b.x-a.x,b.y-a.y).cross(Vector2(c.x-a.x,c.y-a.y)))<1e-8)continue;
-        const MarkBounds bounds{std::min({a.x,b.x,c.x}),std::max({a.x,b.x,c.x}),std::min({a.y,b.y,c.y}),std::max({a.y,b.y,c.y})};
-        for(const auto& triangle:triangles){
-            if(!mark_triangle_overlaps({triangle[0].x,triangle[0].y},{triangle[1].x,triangle[1].y},{triangle[2].x,triangle[2].y},bounds))continue;
-            std::array<Point,3> clip={Point{triangle[0].x,triangle[0].y},Point{triangle[1].x,triangle[1].y},Point{triangle[2].x,triangle[2].y}};
-            if(side(clip[0],clip[1],clip[2])<0)std::swap(clip[1],clip[2]);
-            // A triangle intersected with another triangle has at most six
-            // vertices. Double intermediates preserve the original paint edges
-            // instead of quantizing each source triangle through Clipper again.
-            std::vector<Point> polygon={{a.x,a.y},{b.x,b.y},{c.x,c.y}};
-            for(size_t edge=0;edge<3&&!polygon.empty();++edge){
-                std::vector<Point> next;next.reserve(6);
-                for(size_t k=0;k<polygon.size();++k){auto p=polygon[k],q=polygon[(k+1)%polygon.size()];double x=side(clip[edge],clip[(edge+1)%3],p),y=side(clip[edge],clip[(edge+1)%3],q);if(x>=0)next.push_back(p);if((x>=0)!=(y>=0)){double f=x/(x-y);next.push_back({p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f});}}
-                polygon=std::move(next);
-            }
-            for(size_t k=1;k+1<polygon.size();++k){Vector2 x(float(polygon[0].x),float(polygon[0].y)),y(float(polygon[k].x),float(polygon[k].y)),z(float(polygon[k+1].x),float(polygon[k+1].y));if(std::abs((y-x).cross(z-x))<=1e-10)continue;result.triangle(x,y,z,triangle_color(marks,i,x),triangle_color(marks,i,y),triangle_color(marks,i,z));}
-            if(result.rejected)return false;
-        }
-    }
-    output=std::move(result);return true;
+    return clip_marks_to_faces(marks,triangles,output);
 }
 struct MaskedSurfaceMarks {PartMesh marks,metadata;};
 MaskedSurfaceMarks project_surface_marks(const PartMesh& marks,const PartMesh& surface){
@@ -378,7 +589,27 @@ bool shadow_bounds_disjoint(const ShadowBounds& a,const ShadowBounds& b){return 
 struct ShadowMask {PackedVector2Array ring;ShadowBounds bounds;};
 using moonflight::visual::ShadowProjectionBox;
 struct ShadowReceiver {std::vector<PackedVector2Array> local_receivers;std::vector<ShadowBounds> local_bounds;ShadowProjectionBox box;moonflight::visual::ShadowRegion region;moonflight::visual::ShadowGeometryFailure union_failure{};size_t bytes=0;uint64_t used=0;};
-struct ShadowCandidate {size_t index=0;double reach=0;uint32_t visible_rings=0;};
+struct ShadowCandidate {
+    size_t index=0;
+    double reach=0;
+    // Ordinary casters and intact engines fit inline. A cut engine can
+    // contain hundreds of convex cells. Never alias ring 32/64 with ring 0.
+    uint64_t first=0;
+    std::vector<uint64_t> extra;
+    void include(size_t ring){
+        const uint64_t bit=uint64_t(1)<<(ring%64);
+        const size_t word=ring/64;
+        if(!word){first|=bit;return;}
+        if(extra.size()<word)extra.resize(word);
+        extra[word-1]|=bit;
+    }
+    bool visible(size_t ring)const{
+        const size_t word=ring/64;
+        const uint64_t bits=!word?first:word<=extra.size()?extra[word-1]:0;
+        return (bits&(uint64_t(1)<<(ring%64)))!=0;
+    }
+    bool empty()const{return !first&&extra.empty();}
+};
 struct ShadowInput {std::shared_ptr<ShadowReceiver> receiver;std::vector<ShadowCandidate> candidates;};
 struct ShadowStageProfile {uint64_t receiver_us=0,key_us=0,hull_us=0,union_us=0,intersect_us=0,triangulate_us=0,feather_us=0,composite_us=0,cuts_us=0,fragment_us=0,upload_us=0,candidate_rings=0,merges=0,intersections=0,triangulations=0,feather_edges=0,union_aabb_rejects=0,intersection_aabb_rejects=0;};
 uint64_t shadow_rings_examined=0,shadow_rings_out_of_reach=0;
@@ -429,14 +660,15 @@ constexpr size_t ntr_local_entry_limit=192;
 size_t ntr_local_bytes=0;uint64_t ntr_local_serial=0,ntr_local_builds=0,ntr_local_hits=0,ntr_emission_builds=0;
 double ntr_local_build_ms=0;
 bool ntr_shared_surface(const Json& part,bool retain_disabled=false){
+    if(fusion_piece(part))return false;
     if(flag(part,"breached")||flag(part,"cppFragment")||(!retain_disabled&&!flag(part,"enabled",true)))return false;
-    for(const auto* field:{"cppImpactSites","cppFragmentClip","armor","shellDamageSites"}){auto it=part.find(field);if(it!=part.end()&&!it->empty())return false;}
+    for(const auto* field:{"cppImpactSites","cppFragmentClip","armor","shellDamageSites","cppSectionDamage"}){auto it=part.find(field);if(it!=part.end()&&!it->empty())return false;}
     return true;
 }
 NtrLocalMesh& ntr_local_mesh(const Json& def,bool detail,bool glow,int ciws_layer=-1,int laser_layer=-1,const std::string* base_key=nullptr,int infrared_layer=-1){
     // Metre-space meshes survive arbitrary zoom, movement and temperature.
     // Keep them apart from pixel-width marks/shadows and their per-scale LRU.
-    const bool propulsion=is_ntr_definition(def)||is_chemical_engine_definition(def)||is_rcs_definition(def);
+    const bool propulsion=def.contains("fusionVariant")||is_ntr_definition(def)||is_chemical_engine_definition(def)||is_rcs_definition(def);
     std::string key=base_key?*base_key:engine_geometry_cache_key(def,detail);
     if(ciws_layer>=0)key+="|layer="+std::to_string(ciws_layer);
     if(laser_layer>=0)key+="|laser-layer="+std::to_string(laser_layer);
@@ -444,7 +676,7 @@ NtrLocalMesh& ntr_local_mesh(const Json& def,bool detail,bool glow,int ciws_laye
     auto found=ntr_local_meshes.find(key);
     if(found==ntr_local_meshes.end()){
         const auto start=Time::get_singleton()->get_ticks_usec();const bool chemical=is_chemical_engine_definition(def),rcs=is_rcs_definition(def),battery=is_battery_definition(def),ciws=ciws_layer>=0&&is_ciws_definition(def),laser=laser_layer>=0&&is_laser_definition(def),radar=is_radar_definition(def),rtg=is_rtg_definition(def),infrared=infrared_layer>=0&&is_infrared_optical_definition(def);
-        const auto triangles=infrared?infrared_visual_triangles(def,detail,InfraredLayer(infrared_layer)):rtg?rtg_visual_triangles(def,detail):radar?radar_visual_triangles(def,detail):laser?laser_visual_triangles(def,detail,LaserLayer(laser_layer)):ciws?ciws_visual_triangles(def,detail,CiwsLayer(ciws_layer)):rcs?rcs_visual_triangles(def,detail):battery?battery_visual_triangles(def,detail):chemical?chemical_engine_visual_triangles(def,detail):ntr_visual_triangles(def,detail);
+        const auto triangles=def.contains("fusionVariant")||def.contains("sphereVariant")?fusion_visual_triangles(def,detail):infrared?infrared_visual_triangles(def,detail,InfraredLayer(infrared_layer)):rtg?rtg_visual_triangles(def,detail):radar?radar_visual_triangles(def,detail):laser?laser_visual_triangles(def,detail,LaserLayer(laser_layer)):ciws?ciws_visual_triangles(def,detail,CiwsLayer(ciws_layer)):rcs?rcs_visual_triangles(def,detail):battery?battery_visual_triangles(def,detail):chemical?chemical_engine_visual_triangles(def,detail):ntr_visual_triangles(def,detail);
         const auto indexed=index_engine_triangles(triangles);
         NtrLocalMesh entry;entry.body=indexed.finish();if(!propulsion){entry.emission_vertices=indexed.vertices;entry.emission_indices=indexed.indices;}entry.vertices=indexed.vertices.size();entry.indices=indexed.indices.size();entry.chemical=chemical;entry.rcs=rcs;entry.battery=battery;entry.ciws=ciws;entry.laser=laser;entry.radar=radar;entry.rtg=rtg;entry.infrared=infrared;
         // Engine heat is part of its original material; only other hardware
@@ -589,6 +821,8 @@ std::string ciws_visual_definition_identity(const Json& part,const Json& def,con
 }
 std::string part_mesh_key(const Json& part,const Json& def,double scale,const Catalog* owner=nullptr){
     auto* shared=FragmentMeshKeyScope::for_part(part);
+    if(fusion_piece(part))shared=nullptr;
+    const bool modules=modular_fusion(part);
     if(shared&&(!part.contains("cppFragmentClip")||!part.contains("cppFragmentSurfaceOnly")))shared=nullptr;
     auto assemble=[&]{
         std::string key;key.reserve(shared->before_clip.size()+shared->after_clip.size()+512);
@@ -603,20 +837,52 @@ std::string part_mesh_key(const Json& part,const Json& def,double scale,const Ca
     const bool ammo_invariant=owner&&ciws_ammo_key_is_invariant(part,def);
     if(ammo_invariant)++ciws_ammo_invariant_key_uses;
     std::string key=(ammo_invariant?ciws_visual_definition_identity(part,def,*owner):std::to_string(reinterpret_cast<std::uintptr_t>(&def)))+":"+std::to_string(scale);
-    for(auto field:{"plateMaterialId","tankFinish","tankMaterial","tankFrame","crewFrame","crewFinish","radiatorMaterialId","solarMaterialId","panelFrameMaterialId","panelRootSign","rcsDirectionCount","cppPanelRootSign","panelTextureOffsetM","mirrored","enabled","ammoSlots","ammo","cellCount","kkvSizeId","kkvWarheadId","vlsHatchFraction","vlsHatchFractions","crewDisabled","electronicsFailed","breached","armor","shellDamageSites","tankShell","tankShellSupport","cppFragmentClip","cppFragmentSurfaceOnly","cppFragmentVariationSeed","frameNodes","frameTaperProfile","frameBraceProfile","frameLegacyProfile","frameBeamM","frameDamage","frameTornLeft","frameTornRight","frameVisualStyle","ciwsAmmoCapacity"}){
+    if(part.contains("decals"))key+="|decals="+part["decals"].dump();
+    if(def.contains("separationMode"))key+="|separationHalf="+std::to_string(int(number(part,"separationHalf")));
+    for(auto field:{"plateMaterialId","tankFinish","tankMaterial","tankFrame","crewFrame","crewFinish","radiatorMaterialId","solarMaterialId","panelFrameMaterialId","panelRootSign","rcsDirectionCount","cppPanelRootSign","panelTextureOffsetM","mirrored","enabled","ammoSlots","ammo","cellCount","kkvSizeId","kkvWarheadId","vlsHatchFraction","vlsHatchFractions","crewDisabled","electronicsFailed","breached","armor","shellDamageSites","tankShell","tankShellSupport","cppFragmentClip","cppFragmentSurfaceOnly","cppFragmentVariationSeed","frameNodes","frameTaperProfile","frameBraceProfile","frameLegacyProfile","frameBeamM","frameDamage","cppArmorWreck","cppFrameOpenings","frameTornLeft","frameTornRight","frameVisualStyle","ciwsAmmoCapacity"}){
         if(shared&&std::string_view(field)=="cppFragmentClip"){shared->before_clip=std::move(key);key.clear();continue;}
         if(shared&&(std::string_view(field)=="cppFragmentSurfaceOnly"||std::string_view(field)=="cppFragmentVariationSeed"))continue;
         if(ammo_invariant&&std::string_view(field)=="ammo")continue;
         auto it=part.find(field);if(it!=part.end())key+="|"+std::string(field)+"="+it->dump();
     }
-    for(auto field:{"health","gunAimAngle","laserAimAngle","infraredAimAngle"})key+="|"+std::to_string(visual_quantize(number(part,field),1000));
+    for(auto field:{"health","gunAimAngle","laserAimAngle","infraredAimAngle"})
+        if(!modules||std::string_view(field)!="health")key+="|"+std::to_string(visual_quantize(number(part,field),1000));
     key+="|battery="+std::to_string(visual_quantize(number(part,"chargeWh")/std::max(1.,number(def,"capacityWh")),200));
-    if(part.contains("cppImpactSites"))for(const auto& site:part["cppImpactSites"])for(auto k:{"x","y","radiusM","penetrated","kind","face","normalLocal","relativeVelocityLocalMS","absorbedJ","energyJ","incidentJ","damage","timeS"}){auto value=site.find(k);if(value!=site.end())key+=std::string(k)+"="+value->dump()+";";}
+    if(auto it=part.find("cppTrussDamage");it!=part.end())key+="|cuts="+it->dump();
+    if(auto it=part.find("cppTrussSpans");it!=part.end())key+="|spans="+it->dump();
+    if(auto it=part.find("cppFusionRings");it!=part.end())key+="|fusion-cells="+it->dump();
+    if(part.contains("cppFusionModules"))key+="|fusion-modules="+text(part,"cppFusionModules");
+    if(flag(part,"cppFusionInert"))key+="|inert";
+    size_t zone_slot=0;
+    if(auto it=part.find("cppSectionDamage");it!=part.end())for(const auto& zone:*it){
+        if(modules){
+            ++zone_slot;
+            if(engine_section(zone)||!flag(zone,"penetrated"))continue;
+            key+="|vessel="+std::to_string(zone_slot);
+            for(auto field:{"index","x","y","cx","cy","rx","ry","openingRadiusM","openingKind","frameCuts"})
+                if(zone.contains(field))key+="/"+zone[field].dump();
+            if(!zone.contains("openingRadiusM")||!zone.contains("openingKind"))key+="/wear="+std::to_string(number(zone,"damage"));
+            continue;
+        }
+        key+="|section="+text(zone,"section");
+        if(text(zone,"openingKind")=="melt")
+            key+="|melt="+std::to_string(number(zone,"lastMeltS",number(zone,"openedAtS",-1.)));
+        for(auto field:{"index","x","y","damage","radiusM","penetrated","openingRadiusM","openingKind","frameCuts"})if(zone.contains(field))key+="/"+zone[field].dump();
+    }
+    if(!modules&&part.contains("cppImpactSites"))for(const auto& site:part["cppImpactSites"]){
+        if(flag(site,"tankMelt")){
+            // Heating and cooling are evaluated at submission on a cached rim.
+            key+="|tankMelt=";
+            for(auto k:{"x","y","radiusM","penetrated"})if(site.contains(k))key+=site.at(k).dump()+",";
+            continue;
+        }
+        for(auto k:{"x","y","radiusM","penetrated","kind","face","normalLocal","relativeVelocityLocalMS","absorbedJ","energyJ","incidentJ","damage","timeS"}){auto value=site.find(k);if(value!=site.end())key+=std::string(k)+"="+value->dump()+";";}
+    }
     bool has_damage=flag(part,"breached");
     for(const char* field:{"cppImpactSites","shellDamageSites"}){auto it=part.find(field);has_damage=has_damage||(it!=part.end()&&!it->empty());}
     const auto layers=part.find("armor");if(layers!=part.end())for(const auto& layer:*layers)has_damage=has_damage||(layer.contains("damageSites")&&!layer["damageSites"].empty());
     if(has_damage)key+="|damage-seed="+text(part,"id");
-    if(flag(part,"breached")&&!part.contains("cppImpactSites"))key+="|unlocalized-damage="+text(part,"lastDamageKind")+":"+std::to_string(number(part,"lastDamageEnergyJ"));
+    if(!modules&&flag(part,"breached")&&!part.contains("cppImpactSites"))key+="|unlocalized-damage="+text(part,"lastDamageKind")+":"+std::to_string(number(part,"lastDamageEnergyJ"));
     if(!shared)return key;
     shared->after_clip=std::move(key);shared->definition=&def;shared->scale=scale;shared->ready=true;++shared->builds;
     auto result=assemble();
@@ -684,14 +950,14 @@ ShadowInput shadow_input(MoonFlightCanvas* view,const Catalog& catalog,const Jso
         const auto value=relief->values.find(caster.id);
         const double reach=value==relief->values.end()?.15:value->second;
         ShadowCandidate candidate{i,reach};
-        const auto& boxes=relief->ring_boxes[i]; // At most 24 authored caster rings.
+        const auto& boxes=relief->ring_boxes[i];
         for(size_t r=0;r<boxes.size();++r){
-            if(moonflight::visual::shadow_ring_reaches_receiver(boxes[r],receiver,reach,scale))candidate.visible_rings|=uint32_t(1)<<r;
+            if(moonflight::visual::shadow_ring_reaches_receiver(boxes[r],receiver,reach,scale))candidate.include(r);
             else if(profile)++shadow_rings_out_of_reach;
         }
         if(profile)shadow_rings_examined+=boxes.size();
         // Retain the complete candidate set for the original bounded fallback.
-        input.candidates.push_back(candidate);
+        input.candidates.push_back(std::move(candidate));
     }
     return input;
 }
@@ -709,11 +975,11 @@ std::string shadow_actual_key(MoonFlightCanvas* view,const Json& part,double sca
     append_shadow_bits(key,input.receiver->local_receivers.size());
     for(const auto& ring:input.receiver->local_receivers){append_shadow_bits(key,ring.size());for(auto point:ring){append_shadow_bits(key,point.x);append_shadow_bits(key,point.y);}}
     for(const auto& candidate:input.candidates){
-        if(!full&&!candidate.visible_rings)continue;
+        if(!full&&candidate.empty())continue;
         const auto& caster=(*view->shadow_occluders)[candidate.index];
         append_shadow_text(key,caster.id);append_shadow_bits(key,candidate.reach);
         for(size_t r=0;r<caster.rings.size();++r){
-            if(!full&&!(candidate.visible_rings&(uint32_t(1)<<r)))continue;
+            if(!full&&!candidate.visible(r))continue;
             const auto& ring=caster.rings[r];append_shadow_bits(key,ring.size());
             for(auto point:ring){append_shadow_bits(key,point.x);append_shadow_bits(key,point.y);}
         }
@@ -724,11 +990,11 @@ std::string shadow_actual_key(MoonFlightCanvas* view,const Json& part,double sca
     // Keep the post-projection holes and fragment silhouette exact. These
     // affect the uploaded overlay even when its cast-shadow mask is unchanged.
     auto sites=part.find("cppImpactSites");size_t openings=0;
-    if(!frame&&sites!=part.end())for(const auto& hit:*sites){
+    if(!frame&&!modular_fusion(part)&&sites!=part.end())for(const auto& hit:*sites){
         if(!flag(hit,"penetrated"))continue;
         if(openings++>=12)break;
         append_shadow_bits(key,number(hit,"x"));append_shadow_bits(key,number(hit,"y"));
-        append_shadow_bits(key,number(hit,"radiusM"));
+        append_shadow_bits(key,number(hit,"radiusM"));append_shadow_bits(key,flag(hit,"tankMelt"));
     }
     append_shadow_bits(key,std::min(openings,size_t(12)));
     auto fragment=part.find("cppFragmentClip");append_shadow_bits(key,fragment!=part.end());
@@ -742,30 +1008,6 @@ double world_sun_angle_at(Vec2d world,double t){
     const auto star=body(celestial_root_id(),t);
     const Vec2d to_sun{star.x-world.x,star.y-world.y};
     return to_sun.length()>1e-9?std::atan2(to_sun.y,to_sun.x):0.;
-}
-double part_sunlight_factor(Vec2d world,double t){
-    const auto root_id=celestial_root_id();
-    const auto star=body(root_id,t);
-    const Vec2d to_star{star.x-world.x,star.y-world.y};
-    const double star_dist=to_star.length();
-    if(star_dist<=1e-6)return 1.;
-    const Vec2d sun_dir=to_star/star_dist;
-    double sun=1.;
-    for(const auto& def_b:celestial_bodies()){
-        if(def_b.id==root_id)continue;
-        const auto b=body(def_b.id,t);
-        const Vec2d to_body{b.x-world.x,b.y-world.y};
-        const double along=to_body.dot(sun_dir);
-        if(along<=0.||along>=star_dist)continue;
-        const double perp=std::abs(to_body.x*sun_dir.y-to_body.y*sun_dir.x);
-        const double edge=perp-b.r;
-        if(edge<8.){
-            const double u=std::clamp(.5+edge/8.,0.,1.);
-            sun*=u*u*(3-2*u);
-            if(sun<=1e-6)return 0.;
-        }
-    }
-    return sun;
 }
 PartMesh legacy_shadow_geometry(MoonFlightCanvas* view,const Catalog& catalog,const Json& part,const std::string& category,double scale,double sun,size_t prefix_vertices,const ShadowInput& input,bool profile){
     PartMesh raw;
@@ -788,7 +1030,7 @@ PartMesh cast_shadow_geometry(MoonFlightCanvas* view,const Catalog& catalog,cons
     ShadowGeometryFailure failure=ShadowGeometryFailure::None;
     auto fallback=[&](){used_legacy=true;++shadow_batch_fallbacks;if(failure==ShadowGeometryFailure::VertexBudget)++shadow_batch_budget_fallbacks;return legacy_shadow_geometry(view,catalog,part,category,scale,sun,prefix_vertices,input,profile);};
     Vec2d position{number(part,"x"),number(part,"y")},across{-view->shadow_sun.y,view->shadow_sun.x};std::vector<ShadowRing> candidates;
-    for(const auto& candidate:input.candidates){const auto& caster=(*view->shadow_occluders)[candidate.index];for(size_t r=0;r<caster.rings.size();++r){if(!(candidate.visible_rings&(uint32_t(1)<<r)))continue;const auto& ring=caster.rings[r];const auto begin=shadow_stamp(profile);if(profile)++shadow_stage_profile.candidate_rings;CollisionRing swept;for(auto q:ring){swept.push_back(q);swept.push_back({q.x-candidate.reach,q.y});}auto hull=collision_convex_hull(swept);ShadowRing mask;mask.reserve(hull.size());for(auto q:hull){auto local=rotate(view->shadow_sun*q.x+across*q.y-position,-number(part,"angle"));mask.push_back({float(local.x),float(local.y)});}shadow_elapsed(profile,begin,shadow_stage_profile.hull_us);if(mask.size()>=3)candidates.push_back(std::move(mask));}}
+    for(const auto& candidate:input.candidates){const auto& caster=(*view->shadow_occluders)[candidate.index];for(size_t r=0;r<caster.rings.size();++r){if(!candidate.visible(r))continue;const auto& ring=caster.rings[r];const auto begin=shadow_stamp(profile);if(profile)++shadow_stage_profile.candidate_rings;CollisionRing swept;for(auto q:ring){swept.push_back(q);swept.push_back({q.x-candidate.reach,q.y});}auto hull=collision_convex_hull(swept);ShadowRing mask;mask.reserve(hull.size());for(auto q:hull){auto local=rotate(view->shadow_sun*q.x+across*q.y-position,-number(part,"angle"));mask.push_back({float(local.x),float(local.y)});}shadow_elapsed(profile,begin,shadow_stage_profile.hull_us);if(mask.size()>=3)candidates.push_back(std::move(mask));}}
     shadow_batch_max_input_rings=std::max(shadow_batch_max_input_rings,uint64_t(candidates.size()));
     const auto& receiver_region=input.receiver->region;
     // One correct region union replaces the quadratic repeated pair merging.
@@ -985,6 +1227,469 @@ void tank_frame(const PartPainter& p,const Json& def,double w,double h,bool deta
     for(double x:{left,-w*.25,w*.25,right})tube({x,bottom},{x,top});
     if(detail)for(double x:{left,-w*.25,w*.25,right})for(double y:{bottom,top})p.circle({x,y},half,rgba(.075,.09,.10));
 }
+#include "steel_hardware.inc"
+#include "separation_hardware.inc"
+void separation_joint(const PartPainter& p,double w,double h,bool radial,int half,bool detail){
+    if(half!=0){if(radial)h*=2.;else w*=2.;}
+    for(int side:{-1,1}){
+        if(half!=0&&half!=side)continue;
+        auto q=p;
+        // A detached part's origin is now its own midpoint. Move back to
+        // the seam, then reflect the negative member along its splitting axis.
+        q.origin=p.point(radial?Vec2d{0.,-half*h*.25}:Vec2d{-half*w*.25,0.});
+        q.reflection*=side;
+        if(radial)separation_saddle_half(q,w,h,detail);
+        else{
+            q.cosine*=side;q.sine*=side;
+            separation_collar_half(q,w,h,detail);
+        }
+    }
+}
+// These are open structural parts. Build the material directly on the same
+// beams used by the collision model, so shadows, fracture clips and previews
+// all retain the openings. Light is resolved across each beam independently.
+void girder_member(const PartPainter& p,const TrussBeam& beam,bool detail,Vec2d light,double sun){
+    const bool brace=beam.role==TrussRole::Brace,end=beam.role==TrussRole::Crossbar;
+    const double r=beam.width*.5,px=beam.width*p.scale,length=(beam.b-beam.a).length();
+    if(r<=0||length<=1e-8)return;
+    const Vec2d axis=(beam.b-beam.a)/length,normal{-axis.y,axis.x};
+    const double incidence=normal.dot(light);
+    auto metal=[&](double tone){
+        const float v=float(std::clamp(tone,0.,1.)*(.20+.80*sun));
+        return rgba(v*.986f,v*.992f,v);
+    };
+    if(px<2.8){
+        // The integrated value of a polished rod is much darker than its peak.
+        p.line(beam.a,beam.b,metal(brace?.462:end?.59:.53),std::max(brace?.72:1.05,px));
+        return;
+    }
+    const bool fine=detail&&px>7.;
+    const bool lower=brace&&axis.x<0;
+    // Longitudinal falloff at the end shoes and contact shadow under the
+    // upper diagonal. Transverse shading matches the engine's satin rods.
+    const double inset=std::min(.21,(brace?6.2:1.25)*r/length);
+    const double cross=std::min(.14,1.42*r/length);
+    const double stations[]={0.,inset*.42,inset,.5-cross*1.45,.5-cross*.62,.5+cross*.62,.5+cross*1.45,1.-inset,1.-inset*.42,1.};
+    const double occlusion[]={.48,.72,.94,1.,.38,.38,1.,.94,.72,.48};
+    auto strip=[&](double lo,double hi,double left,double right,float a0=1,float a1=1){
+        auto u=beam.a+normal*(r*lo),v=beam.a+normal*(r*hi);
+        auto c=p.shade(metal(left*occlusion[0])),d=p.shade(metal(right*occlusion[0]));
+        c.a=a0;d.a=a1;
+        for(int j=1;j<10;++j){
+            if(!lower&&(j==4||j==5))continue;
+            if(!fine&&(j==1||j==8))continue;
+            const auto step=axis*(length*stations[j]);
+            auto next=beam.a+step+normal*(r*lo),opposite=beam.a+step+normal*(r*hi);
+            auto e=p.shade(metal(left*occlusion[j])),f=p.shade(metal(right*occlusion[j]));
+            e.a=a0;f.a=a1;
+            p.builder->quad(p.point(u),p.point(next),p.point(opposite),p.point(v),c,e,f,d);
+            u=next;v=opposite;c=e;d=f;
+        }
+    };
+    if(brace){
+        // A narrow mirror lobe sampled by one pixel causes a dotted diagonal.
+        // Widen and lower it below 12 px, preserving the mean rod brightness.
+        const double t=std::clamp((px-3.)/9.,0.,1.);
+        const double peak=.17*incidence*t, crown=.34-.25*t;
+        strip(-1.,-.77,.33-.10*t,.35-.05*t);
+        strip(-.77,peak-crown-.17,.35-.05*t,.48);
+        strip(peak-crown-.17,peak-crown,.48,.55+.18*t);
+        strip(peak-crown,peak+crown,.55+.18*t,.57+.29*t);
+        strip(peak+crown,peak+crown+.18,.57+.29*t,.48);
+        strip(peak+crown+.18,.82,.48,.36-.08*t);
+        strip(.82,1.,.36-.08*t,.39);
+    }else{
+        // Shallow formed channel with two turned lips, a shaded return and
+        // a recessed cable bed. Keep the flange highlights narrow.
+        const double web=end?.49:.39;
+        strip(-1.,-.90,.20,.43);
+        strip(-.90,-.82,.49-.13*incidence,.78-.12*incidence);
+        strip(-.82,-.70,.72-.09*incidence,.51);
+        strip(-.70,-.57,.45,.24);
+        strip(-.57,-.39,.25,web-.03);
+        strip(-.39,.47,web-.03,web+.08);
+        strip(.47,.57,.32,.23);
+        strip(.57,.69,.31,.64+.09*incidence);
+        strip(.69,.78,.65,.82+.08*incidence);
+        strip(.78,.92,.75+.05*incidence,.45);
+        strip(.92,1.,.45,.24);
+    }
+    strip(-1.-1.0/px,-1.,.22,.22,0,1);
+    strip(1.,1.+1.0/px,.22,.22,1,0);
+    if(brace&&fine){
+        // Crimped ends darken toward the web. They use the same silhouette
+        // as the diagonal and cannot cover any of the clear opening.
+        for(double sign:{-1.,1.}){
+            const auto tip=sign<0?beam.a:beam.b;
+            auto cap=[&](double a,double b,double albedo){
+                auto at=[&](double x,double y){return p.point(tip-axis*(sign*r*x)+normal*(r*y));};
+                for(double face:{-1.,1.}){
+                    const auto rim=p.shade(metal(.27*albedo));
+                    const auto crest=p.shade(metal(.82*albedo));
+                    p.builder->quad(at(a,face),at(b,face),at(b,.08),at(a,.08),rim,rim,crest,crest);
+                }
+            };
+            cap(3.,8.,.67);cap(6.4,6.72,1.04);cap(7.16,7.45,.44);cap(7.53,7.88,.93);
+        }
+    }
+    if(!end||!fine)return;
+    // Clipped splice plates and recessed bolt heads on each side of the run.
+    for(double side:{-1.,1.}){
+        const Vec2d tip=side<0?beam.a:beam.b;
+        auto at=[&](double x,double y){return tip+normal*(r*y)-axis*(side*r*x);};
+        for(double face:{-1.,1.}){
+            const double t=face;
+            p.poly({at(.03,.97*t),at(2.02,.97*t),at(2.57,.45*t),at(2.57,.30*t),at(.03,.30*t)},metal(.19));
+            p.poly({at(.10,.89*t),at(1.96,.89*t),at(2.46,.41*t),at(.10,.41*t)},metal(.51+.07*face*incidence));
+            p.line(at(.12,.87*t),at(1.94,.87*t),metal(.73),.68);
+            if(px<13.)continue;
+            for(double x:{.38,1.55}){
+                p.ellipse(at(x,.635*t),r*.129,r*.129,metal(.17),Color(),0,8);
+                p.ellipse(at(x,.635*t),r*.085,r*.085,metal(.66),Color(),0,6);
+            }
+        }
+    }
+}
+// Cable and fluid runs are recessed in opposite rails. All dimensions follow
+// the member widths, so the same local mesh survives mirrors and damage clips.
+void truss_services(const PartPainter& p, const std::vector<TrussBeam>& beams,
+                    double w, double h, Vec2d light, double sun) {
+    const auto rail = std::find_if(beams.begin(),beams.end(),
+                                    [](const TrussBeam& b){return b.role==TrussRole::Rail;});
+    if(rail==beams.end())return;
+    // Fit both services into the recessed third of the flange. At map
+    // scale the rail alone represents this unresolved bundle.
+    const double rail_width=rail->width, u=rail_width*.54, px=u*p.scale;
+    if(px<3.2)return;
+    const bool fine=px>=7, close=px>=14;
+    const double edge=w*.5-rail_width*.5, half=h*.5;
+    const bool tube=beams.back().role==TrussRole::Socket;
+    const double port=w*(tube?.036:.048);
+    const float exposure=float(.20+.80*sun);
+    auto tint=[&](Color c,double t=1.){
+        return rgba(c.r*exposure*t,c.g*exposure*t,c.b*exposure*t);
+    };
+    const auto sheath=rgba(.133,.135,.14),steel=rgba(.645,.65,.66),clamp=rgba(.40,.41,.415);
+    // Dark dielectric sleeves with a tinned return. Keep the faint copper
+    // of the engine windings on the crimp rings and contacts only.
+    const auto insulated=rgba(.248,.237,.23), braid=rgba(.395,.40,.402);
+    const auto copper=rgba(.55,.422,.337), return_line=rgba(.346,.351,.365);
+    // Half-round metal or insulation profile with a dark seat, diffuse shoulder
+    // and a narrow sun-facing reflection. Fall back to a single stroke at distance.
+    auto run=[&](Vec2d a,Vec2d b,double width,Color material){
+        const auto d=b-a; const double length=d.length();
+        if(length<1e-8)return;
+        const Vec2d n={-d.y/length,d.x/length};
+        const double pixels=width*p.scale;
+        if(pixels<2.4){p.line(a,b,tint(material,.84),std::max(.58,pixels));return;}
+        const double peak=.21*n.dot(light);
+        auto face=[&](double lo,double hi,double start,double end){
+            const auto l=n*(width*lo),r=n*(width*hi);
+            const auto c=p.shade(tint(material,start)),e=p.shade(tint(material,end));
+            p.builder->quad(p.point(a+l),p.point(b+l),p.point(b+r),p.point(a+r),c,c,e,e);
+        };
+        face(-.50,peak-.10,.23,.91);face(peak-.10,peak+.05,.91,1.15);face(peak+.05,.50,1.15,.30);
+    };
+    auto collar=[&](Vec2d center,Vec2d axis,double width,Color band){
+        auto ring=[&](double lo,double hi,double r,Color color){
+            run(center+axis*(lo*u),center+axis*(hi*u),r*u,color);
+        };
+        ring(-.24,.24,width,sheath);
+        ring(-.20,.20,width-.04,clamp);
+        ring(-.050,.050,width-.03,band);
+        if(fine){ring(-.19,-.142,width,steel);ring(.142,.19,width,steel);}
+    };
+    const Vec2d Y{0,1},X{1,0};
+    for(double side:{-1.,1.}){
+        const bool fuel=side>0;
+        const double x=edge*side;
+        const Color marker=fuel?clamp:copper;
+        const double head=rail->b.y+(tube?0.:w*.0475);
+        const double end_of_run=head-(fuel?.62*u:0.);
+        // A separate liner in each longitudinal channel, with cable clips at
+        // equal intervals within each bay. Do not span the open parts of the frame.
+        run({x,-end_of_run},{x,end_of_run},u*.72,sheath);
+        const int strands=fine?(fuel?2:3):1;
+        for(int i=0;i<strands;++i){
+            const double offset=!fine?0.:(fuel?(i==0?-.11:.205):.194*(i-1));
+            const double diameter=!fine?.33:(fuel?(i==0?.355:.166):.144);
+            const Color material=fuel?(i==0?steel:return_line):(i==0?braid:i==1?insulated:return_line);
+            const double sx=x+offset*u;
+            run({sx,-end_of_run},{sx,end_of_run},u*diameter,material);
+        }
+        double previous=-head;
+        for(const auto& beam:beams)if(beam.role==TrussRole::Crossbar){
+            const double y=beam.a.y;
+            if(y>previous+.5*u){
+                const int clips=std::clamp(int(std::round((y-previous)/(6*rail_width))),2,5);
+                for(int j=1;j<clips;++j){
+                    const double cy=previous+(y-previous)*j/clips;
+                    run({x,cy-.114*u},{x,cy+.114*u},u*.74,sheath);
+                    run({x,cy-.065*u},{x,cy+.065*u},u*.70,clamp);
+                    // Short woven strain relief, visible only when the helix resolves.
+                    if(close&&!fuel&&j==1){
+                        for(int turn=0;turn<9;++turn){
+                            const double v=cy+u*(.17+.068*turn);
+                            p.line({x-.235*u,v},{x+.23*u,v+.122*u},tint(braid),.52);
+                        }
+                    }
+                    if(close)for(double t:{-.29,.29})
+                        p.ellipse({x+t*u,cy},u*.036,u*.036,tint(steel),Color(),0,6);
+                }
+                if(fuel||fine)for(double cy:{previous+u*1.36,y-u*1.36})
+                    collar({x,cy},Y,.68,marker);
+            }
+            previous=y;
+            const bool end=std::abs(y)>head-.1*u;
+            const double dir=y>0?1.:-1.;
+            const double outlet=side*port;
+            // Taps cross the header web and terminate at the paired end sockets.
+            // Intermediate cross ties have their own recessed distribution blocks.
+            const double tap=x-(fuel&&end?.62*u:0.);
+            run({tap,y},{outlet,y},.62*u,sheath);
+            const double main_y=y-(fine&&fuel?dir*.11*u:0.);
+            run({tap,main_y},{outlet,main_y},(fuel&&fine?.355:.25)*u,fuel?steel:braid);
+            if(fine){
+                const double other_y=y+dir*.205*u;
+                run({tap,other_y},{outlet,other_y},(fuel?.166:.112)*u,fuel?return_line:insulated);
+            }
+            if(end){
+                run({outlet,y},{outlet,dir*half},u*.49,sheath);
+                run({outlet,y},{outlet,dir*half},u*.31,fuel?steel:braid);
+                collar({outlet,dir*(half-.24*u)},Y,.53,marker);
+            }else collar({outlet,y},X,.59,marker);
+            if(fine){
+                collar({x-side*u*1.67,y},X,.58,marker);
+                collar({outlet+side*u*.77,y},X,.55,clamp);
+            }
+            if(fuel && end){
+                // Use shared radial vertices at each step of the bend. A stack
+                // of capped line segments would leave pinholes at high zoom.
+                const double radius=u*.62;
+                const Vec2d pivot{x-radius,y-dir*radius};
+                const int steps=close?14:6;
+                auto bend=[&](double offset,double width,Color material){
+                    const double r=radius+offset*u, half_width=width*u*.5;
+                    auto strip=[&](Vec2d a,Vec2d b,double lo,double hi,double l,double m){
+                        auto v=[&](Vec2d radial,double f){return p.point(pivot+radial*(r+f*half_width));};
+                        auto tone=[&](Vec2d radial,double brightness){
+                            return p.shade(tint(material,brightness*(.88+.12*light.dot(radial))));
+                        };
+                        p.builder->quad(v(a,lo),v(b,lo),v(b,hi),v(a,hi),tone(a,l),tone(b,l),tone(b,m),tone(a,m));
+                    };
+                    Vec2d a{1,0};
+                    for(int k=1;k<=steps;++k){
+                        const double angle=.5*PI*k/steps;
+                        const Vec2d b{std::cos(angle),dir*std::sin(angle)};
+                        strip(a,b,-1.,.12,.32,1.11);
+                        strip(a,b,.12,1.,1.11,.27);
+                        a=b;
+                    }
+                };
+                bend(0.,.65,sheath);
+                bend(fine?-.11:0.,fine?.355:.33,steel);
+                if(fine)bend(.205,.166,return_line);
+            }else if(!fuel){
+                // Junction box, cover gasket, two screws and a fine copper comb.
+                p.rect(x-.40*u,y-.36*u,.80*u,.72*u,tint(sheath));
+                p.rect(x-.34*u,y-.30*u,.68*u,.60*u,tint(clamp));
+                p.rect(x-.23*u,y-.17*u,.46*u,.34*u,tint(insulated));
+                if(close)for(int k=-1;k<=1;++k)
+                    run({x+k*.14*u,y-.145*u},{x+k*.14*u,y+.145*u},.074*u,copper);
+                if(close)for(double k:{-1.,1.})
+                    p.ellipse({x+k*.26*u,y+k*.23*u},.045*u,.045*u,tint(steel),Color(),0,6);
+            }
+        }
+        // Flush lateral feed-through for a perpendicular branch. Recess the
+        // connector block inside the rail rather than floating in the cell.
+        if(fine){
+            const double rim=side*edge;
+            collar({rim,0},Y,.87,clamp);
+            for(double dir:{-1.,1.}){
+                const double yy=dir*.40*u;
+                run({rim,yy},{side*w*.5,yy},u*.30,sheath);
+                run({rim+side*u*.12,yy},{side*w*.5,yy},u*.21,marker);
+                if(close)for(int k=0;k<5;++k){
+                    const double cy=dir*(.75+k*.097)*u;
+                    run({rim,cy-.023*u},{rim,cy+.023*u},.624*u,clamp);
+                }
+            }
+        }
+    }
+}
+#include "armor_rims.inc"
+#include "pressure_frame.inc"
+#include "fusion_fracture.inc"
+#include "section_visuals.inc"
+#include "heavy_truss.inc"
+// Compact adapters keep the crossed webs and open centre of the small
+// modular girders. Services run in inclined channels, leaving the gap clear.
+void girder_adapter(const PartPainter& p,const std::vector<TrussBeam>& beams,bool detail,const TrussIntervals& owned,
+                    Vec2d light,double sun){
+    const Steelwork k{p,.20+.80*sun,light};
+    for(const auto& beam:beams){
+        const auto& spans=owned[size_t(&beam-beams.data())];
+        if(spans.empty())continue;
+        const auto start=p.builder->vertices.size();
+        girder_member(p,beam,detail,light,sun);
+        if(detail&&beam.width*p.scale>=3.){
+        if(beam.role==TrussRole::Rail)truss_raceway(k,beam,false);
+        if(beam.role==TrussRole::Socket||beam.role==TrussRole::Crossbar){
+            const double d=beam.width;
+            for(double side:{-1.,1.}){
+                const Vec2d c{beam.a.x,side*(beam.b.y-.47*d)};
+                k.shoe(c,.98*d,.93*d,.45);
+                k.shoe(c,.85*d,.84*d,.97);
+                for(double x:{-.21,.21})for(double y:{-.20,.20})k.bolt(c+Vec2d{x*d,y*d},.24*d);
+                if(beam.role==TrussRole::Socket){
+                    const auto at=Vec2d{c.x,side*beam.b.y*.36};
+                    k.bar(at-Vec2d{.34*d,0},at+Vec2d{.34*d,0},.18*d,.9);
+                }
+            }
+        }
+        }
+        cut_member_surface(p,beam,spans,start,sun,detail);
+        if(p.builder->rejected)return;
+    }
+}
+
+// Last-resort bounded steel profile. Every surviving span retains its real
+// endpoints, finish and torn edges, even if a beam has dozens of cuts.
+void compact_truss(const PartPainter& p,const std::vector<TrussSpan>& spans,Vec2d light,double sun){
+    const Steelwork k{p,.20+.80*sun,light};
+    for(auto role:{TrussRole::Stay,TrussRole::Brace,TrussRole::Stringer,TrussRole::Rail,
+                   TrussRole::Crossbar,TrussRole::Socket,TrussRole::Spine}){
+        for(const auto& span:spans){
+            const auto& b=span.geometry;
+            if(b.role!=role)continue;
+            const auto start=p.builder->vertices.size();
+            const bool stay=role==TrussRole::Stay;
+            if(b.width*p.scale<2.1)k.flat(b.a,b.b,std::max(b.width,.73/p.scale),stay?.43:.55);
+            else k.bar(b.a,b.b,b.width,stay?.84:.97,0.,!stay&&role!=TrussRole::Brace);
+            if(role==TrussRole::Spine&&b.width*p.scale>3.){
+                for(double offset:{-.13,.18}){
+                    const Vec2d n{0.,offset*b.width};
+                    k.bar(b.a+n,b.b+n,b.width*(offset<0?.115:.21),.94,offset<0?.62:.08);
+                }
+            }
+            const auto last=p.builder->vertices.size();
+            if(span.from>0.)truss_fracture_end(p,span,start,last,-1.,sun,false);
+            if(span.to<1.)truss_fracture_end(p,span,start,last,1.,sun,false);
+        }
+    }
+}
+void truss_structure(const PartPainter& p,const Json& part,double w,double h,bool detail,
+                     Vec2d light,double sun,double roughness){
+    const auto beams=intact_truss_beams(part,w,h);
+    const auto kind=truss_kind(part);
+    if(kind==TrussKind::Giant||kind==TrussKind::Adapter){
+        const auto spans=truss_active_spans(part,w,h);
+        TrussIntervals owned(beams.size());
+        size_t edges=0;
+        for(const auto& span:spans){
+            owned[span.beam].push_back(span);
+            edges+=(span.from>0.)+(span.to<1.);
+        }
+        const auto start=p.builder->vertices.size();
+        auto rollback=[&]{
+            p.builder->vertices.resize(start);
+            p.builder->colors.resize(start);
+            p.builder->rejected=false;
+        };
+        auto draw=[&](bool fine){
+            if(kind==TrussKind::Adapter&&h<=4.)girder_adapter(p,beams,fine,owned,light,sun);
+            else heavy_truss(p,beams,fine,light,sun,owned);
+        };
+        // Lots of broken ends can cost more than the frame. Avoid repeated
+        // overflow attempts on pulverized structures, and retry only this part.
+        if(edges<=96){
+            if(detail&&edges<=48){
+                draw(true);
+                if(!p.builder->rejected)return;
+                rollback();
+            }
+            draw(false);
+            if(!p.builder->rejected)return;
+            rollback();
+        }
+        compact_truss(p,spans,light,sun);
+        return;
+    }
+    if(kind!=TrussKind::Tube){
+        // Bracing runs behind the channels. Finish with the broad end plates.
+        for(auto role:{TrussRole::Brace,TrussRole::Rail,TrussRole::Crossbar})
+            for(const auto& beam:beams)
+                if(beam.role==role)girder_member(p,beam,detail,light,sun);
+        if(detail)truss_services(p,beams,w,h,light,sun);
+        return;
+    }
+    const float exposure=float(.20+.80*sun);
+    auto metal=[&](double value){
+        float v=float(std::clamp(value,0.,1.))*exposure;
+        return rgba(.97f*v,.98f*v,v);
+    };
+    for(const auto& beam:beams){
+        const bool socket=beam.role==TrussRole::Socket;
+        const bool crossbar=beam.role==TrussRole::Crossbar;
+        const Vec2d delta=beam.b-beam.a;
+        const double length=delta.length(),r=.5*beam.width,px=beam.width*p.scale;
+        if(length<=1e-8||r<=0)continue;
+        const Vec2d axis=delta/length,n{-axis.y,axis.x};
+        const Vec2d centre=(beam.a+beam.b)*.5;
+        // A connector is a short drum seen side-on. Its highlight runs
+        // perpendicular to the rim, unlike the tubes that support it.
+        const Vec2d across=socket?axis:n,along=socket?n:axis;
+        const double radius=socket?length*.5:r,half=socket?r:length*.5;
+        const double incidence=across.dot(light);
+        if(px<2.5){
+            // Resolve the subpixel specular lobe as a single AA stroke in
+            // the palette and at distant flight zooms.
+            p.line(beam.a,beam.b,metal(socket?.84:crossbar?.57:.77),
+                   std::max(1.15,px));
+            continue;
+        }
+        const bool round_bar=crossbar;
+        const int slices=detail&&radius*p.scale>=4?16:8;
+        const int spans=round_bar?6:1;
+        auto vertex=[&](double u,int j){
+            double t=2.*j/spans-1.;
+            double inset=round_bar?radius*(1.-std::sqrt(std::max(0.,1.-u*u))):0.;
+            return p.point(centre+across*(u*radius)+along*((half-inset)*t));
+        };
+        auto profile=[&](double u,int j){
+            const double z=std::sqrt(std::max(0.,1.-u*u));
+            const double diffuse=std::max(0.,.72*u*incidence+.69*z);
+            const double spec=std::pow(std::max(0.,1.-std::abs(u-.34*incidence)*std::abs(u-.34*incidence)),15.*roughness);
+            double v=.10+.28*diffuse+.61*spec;
+            if(socket)v=.08+.23*diffuse+.66*spec;
+            if(round_bar){
+                const double t=2.*j/spans-1.;
+                v=.083+(.17*diffuse+.55*spec)*std::exp(-4.*t*t);
+            }
+            return p.shade(metal(v));
+        };
+        for(int i=0;i<slices;++i){
+            const double u=2.*i/slices-1.,v=2.*(i+1)/slices-1.;
+            auto a=vertex(u,0),b=vertex(v,0);
+            auto ca=profile(u,0),cb=profile(v,0);
+            for(int j=1;j<=spans;++j){
+                const auto c=vertex(v,j),d=vertex(u,j);
+                const auto cc=profile(v,j),cd=profile(u,j);
+                p.builder->quad(a,b,c,d,ca,cb,cc,cd);
+                a=d;b=c;ca=cd;cb=cc;
+            }
+        }
+        // Feather only the outside edges. Opaque channel faces stay within
+        // the actual tube diameter, including on the diagonal stays.
+        for(double side:{-1.,1.}){
+            const auto a=vertex(side,0),b=vertex(side,spans);
+            const auto offset=p.point(across*(side*.65/p.scale))-p.point({});
+            auto c=profile(side,0),fade=c;fade.a=0;
+            p.builder->quad(a,b,b+offset,a+offset,c,c,fade,fade);
+        }
+    }
+    if(detail)truss_services(p,beams,w,h,light,sun);
+}
 // Per-triangle optical coordinates survive damage clipping. The RGBA channels
 // below are temporary geometry metadata, converted to tagged UVs after clipping.
 void armor_face(const PartPainter& p,PartMesh& mesh,const std::vector<Vec2d>& points,int index,int mode,double cx,double width,double height){
@@ -1012,7 +1717,85 @@ void steel_frame_structure(const PartPainter& p,const Json& part){
     }
     std::set<double> stations;for(const auto& q:profile)stations.insert(q.x);for(double x:stations){member({x,-radius(x,-1)},{x,radius(x)},1.1);for(int sign:{-1,1})bolt({x,sign*radius(x,sign)});}
 }
-void frame_surface(const PartPainter& p,PartMesh& armor_mesh,const Catalog& catalog,const Json& part,bool cutaway,bool rear=false){
+// Boolean the permanent openings together before touching any of the
+// original faces. Re-cutting the previous triangle fan for each round
+// multiplied slivers on both halves of the skin and every underlying rail.
+void trim_frame_faces(PartMesh& mesh,const PartPainter& painter,const std::vector<std::vector<Vec2d>>& holes){
+    using namespace moonflight::visual;
+    if(mesh.vertices.empty()||mesh.rejected)return;
+
+    if(holes.empty())return;
+    std::vector<ShadowRing> loops;
+    std::vector<MarkBounds> bounds;
+    loops.reserve(holes.size());bounds.reserve(holes.size());
+    for(const auto& hole:holes){
+        MarkBounds box;
+        auto& ring=loops.emplace_back();ring.reserve(hole.size());
+        for(const auto& q:hole){
+            const auto at=painter.point(q);
+            box.left=std::min(box.left,at.x);box.right=std::max(box.right,at.x);
+            box.top=std::min(box.top,at.y);box.bottom=std::max(box.bottom,at.y);
+            ring.push_back({at.x,at.y});
+        }
+        bounds.push_back(box);
+    }
+    ShadowRegion cuts;ShadowGeometryFailure error;
+    const bool united=shadow_union(loops,cuts,error);
+    PartMesh result;
+    result.vertex_limit=scar_vertex_budget;
+    const size_t reserve=std::min(scar_vertex_budget,mesh.vertices.size()+holes.size()*36);
+    result.vertices.reserve(reserve);result.colors.reserve(reserve);
+    std::vector<ShadowTriangle> remaining;
+    for(size_t i=0;i+2<mesh.vertices.size();i+=3){
+        const auto a=mesh.vertices[i],b=mesh.vertices[i+1],c=mesh.vertices[i+2];
+        const Vector2 x(a.x,a.y),y(b.x,b.y),z(c.x,c.y);
+        const auto ca=mesh.colors[i],cb=mesh.colors[i+1],cc=mesh.colors[i+2];
+        const MarkBounds span{std::min({a.x,b.x,c.x}),std::max({a.x,b.x,c.x}),std::min({a.y,b.y,c.y}),std::max({a.y,b.y,c.y})};
+        auto nearby=[&](const MarkBounds& box){return span.right>=box.left&&span.left<=box.right&&span.bottom>=box.top&&span.top<=box.bottom;};
+        const float turn=(y-x).cross(z-x)>=0.f?1.f:-1.f;
+        auto candidate=[&](const MarkBounds& box){
+            if(!nearby(box))return false;
+            auto outside=[&](Vector2 p,Vector2 q){
+                const auto d=q-p;
+                const float nx=-d.y*turn,ny=d.x*turn;
+                return nx*((nx>0?box.right:box.left)-p.x)+ny*((ny>0?box.bottom:box.top)-p.y)
+                       < -.001f*(std::abs(nx)+std::abs(ny));
+            };
+            return !outside(x,y)&&!outside(y,z)&&!outside(z,x);
+        };
+        if(std::none_of(bounds.begin(),bounds.end(),candidate)){
+            result.triangle(x,y,z,ca,cb,cc);
+            continue;
+        }
+        if(std::abs((y-x).cross(z-x))<1.e-9)continue;
+        if(united&&armor_subtract_triangles({{a.x,a.y},{b.x,b.y},{c.x,c.y}},cuts,scar_vertex_budget,remaining,error)){
+            // Armor tags are constants, not interpolated RGB data. Preserve
+            // their exact values even at coincident edges of narrow cuts.
+            const bool uniform=ca==cb&&ca==cc;
+            auto paint=[&](Vector2 p){return uniform?ca:triangle_color(mesh,i,p);};
+            for(const auto& t:remaining){
+                const Vector2 r(t[0].x,t[0].y),v(t[1].x,t[1].y),w(t[2].x,t[2].y);
+                result.triangle(r,v,w,paint(r),paint(v),paint(w));
+            }
+        }else{
+            // A degenerate tangency in a single face must not discard a
+            // whole layer. Keep the fallback local to this one triangle.
+            PartMesh face;
+            face.triangle(x,y,z,ca,cb,cc);
+            for(size_t n=0;n<loops.size()&&!face.vertices.empty();++n)if(nearby(bounds[n])){
+                std::vector<Vector2> ring;
+                for(auto q:loops[n])ring.emplace_back(q.x,q.y);
+                cut_visual_opening(face,std::move(ring));
+            }
+            if(!result.reserve(int64_t(face.vertices.size())))return;
+            result.vertices.insert(result.vertices.end(),face.vertices.begin(),face.vertices.end());
+            result.colors.insert(result.colors.end(),face.colors.begin(),face.colors.end());
+        }
+        if(result.rejected)return;
+    }
+    mesh=std::move(result);
+}
+void frame_surface(const PartPainter& p,PartMesh& armor_mesh,const Catalog& catalog,const Json& part,bool cutaway,bool rear,FrameRimSource& rim_source){
     // Torn sections keep their original material origin and reference diameter.
     auto intact=part;intact.erase("frameDamage");auto profile=armor_frame_profile(part);const auto optics=frame_material_bounds(part);double radius=optics.radius,left=optics.left,right=optics.right;
     const double length=right-left,center=(left+right)/2;
@@ -1020,26 +1803,43 @@ void frame_surface(const PartPainter& p,PartMesh& armor_mesh,const Catalog& cata
     // Inner material is drawn before each separately clipped outer skin. The
     // same stable jagged openings are used by indicator visibility queries.
     auto layers=part.value("armor",Json::array());
+    // Each layer has a separate budget. finish() submits complete chunks,
+    // including their own material and optical attributes.
+    armor_mesh.vertex_limit=scar_vertex_budget*std::max<size_t>(1,layers.size());
     for(size_t i=0;i<layers.size();++i){if(number(layers[i],"thicknessMm")<=0)continue;PartMesh skin;int material=armor_surface_index(catalog,text(layers[i],"materialId"));for(auto ring:cutaway&&!rear?armor_frame_layer_geometry(part,int(i)):armor_frame_layer_projection(intact,int(i))){
-        if(ring.size()==4&&(flag(part,"frameTornLeft")||flag(part,"frameTornRight"))){std::vector<Vec2d> torn;for(size_t j=0;j<ring.size();++j){auto a=ring[j],b=ring[(j+1)%ring.size()];torn.push_back(a);bool left=j==3&&flag(part,"frameTornLeft")&&std::abs(a.x-profile.front().x)<.15,right=j==1&&flag(part,"frameTornRight")&&std::abs(b.x-profile.back().x)<.15;if(left||right)for(int k=1;k<8;++k){auto q=a+(b-a)*(k/8.);q.x+=(left?1:-1)*std::min(.06,length*.025)*(k%3==0?.25:k%2?.95:.45);torn.push_back(q);}}ring=std::move(torn);}
+        frame_visual_torn_edge(ring,part,profile,length);
         armor_face(p,skin,ring,material,4+int(i),center,length,std::max(.001,radius*2)*(1.+1e-6));
         if(cutaway&&!rear&&ring.size()>=4)p.line(ring[3],ring[2],rgba(.68,.75,.79,.72),.8);
     }
-        if(!cutaway||rear)for(const auto& hole:frame_visual_openings(part,int(i))){std::vector<Vector2> transformed;for(auto q:hole)transformed.push_back(p.point(q));cut_visual_opening(skin,std::move(transformed));}
-        if(skin.rejected){armor_mesh.rejected=true;break;}for(size_t n=0;n+2<skin.vertices.size();n+=3){auto a=skin.vertices[n],b=skin.vertices[n+1],c=skin.vertices[n+2];armor_mesh.triangle({a.x,a.y},{b.x,b.y},{c.x,c.y},skin.colors[n],skin.colors[n+1],skin.colors[n+2]);}
+        if(!cutaway||rear){
+            auto holes=frame_visual_openings(part,int(i));
+            if(!rear&&i+1==layers.size()&&!holes.empty()){
+                // Save the untrimmed outer layer once for both rim passes.
+                rim_source.outline=skin;
+                trim_frame_faces(skin,p,holes);
+                rim_source.holes=std::move(holes);
+            }else trim_frame_faces(skin,p,holes);
+        }
+        if(skin.rejected||!armor_mesh.reserve(int64_t(skin.vertices.size()))){armor_mesh.rejected=true;break;}
+        armor_mesh.vertices.insert(armor_mesh.vertices.end(),skin.vertices.begin(),skin.vertices.end());
+        armor_mesh.colors.insert(armor_mesh.colors.end(),skin.colors.begin(),skin.colors.end());
     }
-    if(!rear)for(const auto& hole:frame_visual_openings(part,-1)){std::vector<Vector2> transformed;for(auto q:hole)transformed.push_back(p.point(q));cut_visual_opening(*p.builder,std::move(transformed));}
+    if(!rear)trim_frame_faces(*p.builder,p,frame_visual_openings(part,-1));
 }
 PackedVector2Array armor_surface_uv(PartMesh& mesh,double scale,double reflection,float brightness,const Json* frame=nullptr,PackedVector2Array* optical=nullptr,PackedVector2Array* optical_shape=nullptr){
     PackedVector2Array uv;uv.resize(mesh.vertices.size());if(frame&&optical)optical->resize(mesh.vertices.size());if(frame&&optical_shape)optical_shape->resize(mesh.vertices.size());
+    if(mesh.vertices.empty())return uv;
+    auto* uv_data=uv.ptrw();
+    auto* optical_data=frame&&optical?optical->ptrw():nullptr;
+    auto* shape_data=frame&&optical_shape?optical_shape->ptrw():nullptr;
     std::unique_ptr<FrameMaterialMapping> mapping;
     for(int64_t i=0;i<mesh.vertices.size();++i){auto metadata=mesh.colors[i];auto at=mesh.vertices[i];int packed=std::max(0,int(std::lround(metadata.r))-1),index=std::clamp(packed/16,0,98);
         int mode=packed%16;double h=std::max(.0001,double(metadata.a)),w=std::max(.0001,double(metadata.b)),radius_factor=1;
-        if(frame&&mode>=4&&optical&&optical_shape){if(!mapping)mapping=std::make_unique<FrameMaterialMapping>(*frame);const int64_t begin=(i/3)*3;double triangle_y=0;for(int64_t j=begin;j<std::min(begin+3,int64_t(mesh.vertices.size()));++j)triangle_y-=mesh.vertices[size_t(j)].y*reflection;const int side=triangle_y<0?-1:1,layer=mode-4;const double x=at.x/scale,y=-at.y*reflection/scale;const auto metric=mapping->sample(layer,x,side);const double reference=metric.reference;const int code=std::clamp(int(std::lround((std::log2(reference)+12.0)*3072.0)),0,65535);uv.set(i,{float(120+index*2+.5),10.5f});optical->set(i,{float(metric.meridian),float(y)});optical_shape->set(i,{float(metric.radius),float(x)});mesh.colors[i]=Color(brightness,float(code/256)/255.f,float(code%256)/255.f,1);continue;}
+        if(frame&&mode>=4&&optical&&optical_shape){if(!mapping)mapping=std::make_unique<FrameMaterialMapping>(*frame);const int64_t begin=(i/3)*3;double triangle_y=0;for(int64_t j=begin;j<std::min(begin+3,int64_t(mesh.vertices.size()));++j)triangle_y-=mesh.vertices[size_t(j)].y*reflection;const int side=triangle_y<0?-1:1,layer=mode-4;const double x=at.x/scale,y=-at.y*reflection/scale;const auto metric=mapping->sample(layer,x,side);const double reference=metric.reference;const int code=std::clamp(int(std::lround((std::log2(reference)+12.0)*3072.0)),0,65535);uv_data[i]={float(120+index*2+.5),10.5f};optical_data[i]={float(metric.meridian),float(y)};shape_data[i]={float(metric.radius),float(x)};mesh.colors[i]=Color(brightness,float(code/256)/255.f,float(code%256)/255.f,1);continue;}
         if(frame&&mode>=4){if(!mapping)mapping=std::make_unique<FrameMaterialMapping>(*frame);const int64_t begin=(i/3)*3;double triangle_y=0;for(int64_t j=begin;j<std::min(begin+3,int64_t(mesh.vertices.size()));++j)triangle_y-=mesh.vertices[size_t(j)].y*reflection;const int side=triangle_y<0?-1:1;radius_factor=mapping->surface_radius(mode-4,at.x/scale,side)/(h*.5);mode=4;}
         double u=.5+(at.x/scale-metadata.g)/w,v=.5+at.y*reflection/(scale*h);
         int code=std::clamp(int(std::lround((std::log2(w)+12.0)*3072.0)),0,65535);
-        uv.set(i,{float(120+index*2+u),float(mode*2+v)});if(frame&&optical)optical->set(i,{float(-at.y*reflection/(scale*h*.5)),float(radius_factor)});mesh.colors[i]=Color(brightness,float(code/256)/255.f,float(code%256)/255.f,1);
+        uv_data[i]={float(120+index*2+u),float(mode*2+v)};if(frame&&optical)optical_data[i]={float(-at.y*reflection/(scale*h*.5)),float(radius_factor)};mesh.colors[i]=Color(brightness,float(code/256)/255.f,float(code%256)/255.f,1);
     }return uv;
 }
 void armor_ports(const PartPainter& p,PartMesh& mesh,int index,double left,double right,double radius,double thickness){
@@ -1267,11 +2067,13 @@ void MoonFlightApp::prepare_ship_lighting(MoonFlightCanvas* view,const Json& par
             key+='|'+text(p,"id")+':'+std::to_string(reinterpret_cast<std::uintptr_t>(&d));
         }
         key+=':'+std::to_string(number(p,"x"))+':'+std::to_string(number(p,"y"))+':'+std::to_string(number(p,"angle"))+':'+(flag(p,"mirrored")?"m":"n");
+        if(auto cells=p.find("cppFusionRings");cells!=p.end())key+="|fusion-cells="+cells->dump();
+        if(p.contains("cppFusionModules"))key+="|fusion-modules="+text(p,"cppFusionModules");
         // Quantize articulated turret angles to 5-degree buckets in the shadow
         // scene key so CIWS/laser tracking does not rebuild whole-ship Clipper2
         // cast shadows every frame.
         for(const auto* field:{"gunAimAngle","laserAimAngle","infraredAimAngle"}){auto value=p.find(field);if(value!=p.end()&&value->is_number())key+='|'+std::string(field)+'='+std::to_string(int64_t(std::llround(value->get<double>()*36./PI)));}
-        for(const auto* field:{"cppFragment","fragmentPolygon","cppFragmentClip","tankShell","tankShellSupport","vlsHatchFraction","vlsHatchFractions","frameNodes","frameTaperProfile","frameBraceProfile","frameDamage","frameTornLeft","frameTornRight"}){auto value=p.find(field);if(value!=p.end())key+='|'+std::string(field)+'='+value->dump();}}
+        for(const auto* field:{"cppFragment","fragmentPolygon","cppFragmentClip","tankShell","tankShellSupport","vlsHatchFraction","vlsHatchFractions","frameNodes","frameTaperProfile","frameBraceProfile","frameDamage","cppArmorWreck","cppFrameOpenings","frameTornLeft","frameTornRight"}){auto value=p.find(field);if(value!=p.end())key+='|'+std::string(field)+'='+value->dump();}}
     // A canvas draws several vessels. Keep each unchanged shadow geometry
     // instead of evicting the preceding vessel on every draw call.
     if(key==view->shadow_key&&view->shadow_occluders)return;view->shadow_key=key;
@@ -1287,11 +2089,14 @@ void MoonFlightApp::prepare_ship_lighting(MoonFlightCanvas* view,const Json& par
             posed=p;
             for(const auto* field:{"gunAimAngle","laserAimAngle","infraredAimAngle"}){auto value=posed.find(field);if(value!=posed.end()&&value->is_number())*value=std::round(value->get<double>()*36./PI)*PI/36.;}
         }
-        auto polygons=part_surface_geometry(*catalog,has_articulated?posed:p);if(text(d,"category")=="engine"){
+        const bool fusion=d.contains("fusionVariant");
+        auto polygons=part_surface_geometry(*catalog,has_articulated?posed:p);if(text(d,"category")=="engine"&&!fusion){
             double w=number(d,"width"),h=number(d,"height");std::vector<Vec2d> ring={{-w/2,-h*.46},{-w*.04,-h*.12},{w*.5,-h*.34},{w*.5,h*.34},{-w*.04,h*.12},{-w/2,h*.46}};
             for(auto& q:ring){q.y*=flag(p,"mirrored")?-1:1;q=rotate(q,number(p,"angle"))+Vec2d{number(p,"x"),number(p,"y")};}polygons={ring};
         }
-        for(const auto& polygon:polygons){if(polygon.size()<3||cast.rings.size()>=24)continue;std::vector<Vec2d> ring;size_t stride=std::max(size_t(1),(polygon.size()+63)/64);
+        // Keep the open bays and separate nozzle ribs on the longer fusion assemblies.
+        const size_t cast_limit=fusion?(fusion_piece(p)?polygons.size():48):24;
+        for(const auto& polygon:polygons){if(polygon.size()<3||cast.rings.size()>=cast_limit)continue;std::vector<Vec2d> ring;size_t stride=std::max(size_t(1),(polygon.size()+63)/64);
             for(size_t i=0;i<polygon.size();i+=stride){Vec2d q{polygon[i].dot(view->shadow_sun),polygon[i].dot(across)};cast.lo=std::min(cast.lo,q.x);cast.hi=std::max(cast.hi,q.x);cast.bottom=std::min(cast.bottom,q.y);cast.top=std::max(cast.top,q.y);ring.push_back(q);}if(ring.size()>=3)cast.rings.push_back(std::move(ring));
         }if(!cast.rings.empty()){for(const auto& ring:cast.rings)geometry.bytes+=ring.size()*sizeof(Vec2d);geometry.occluders.push_back(std::move(cast));}
     }
@@ -1302,6 +2107,73 @@ void MoonFlightApp::prepare_ship_lighting(MoonFlightCanvas* view,const Json& par
 }
 
 void clear_part_visual_cache(){clear_assembly_mesh_cache();clear_fragment_source_cache();clear_kkv_visual_cache();reset_mesh_cache();mesh_catalog=nullptr;mesh_epoch=0;configured_tank_material_id=0;configured_tank_density=configured_tank_roughness=-1;clear_tank_surface_shader_cache();}
+// Smoke test the actual cached mesh input, including a zoom at which every
+// fastener is visible. Reject a missing surface or fallback placeholder.
+Json steel_mesh_self_test(Catalog& catalog){
+    std::size_t peak=0;
+    int checks=0;
+    std::string largest;
+    for(const auto& [id,def]:catalog.parts.items()){
+        if(!def.contains("separationMode")&&text(def,"trussVariant")!="giant"&&text(def,"trussVariant")!="adapter")continue;
+        const auto part=catalog.default_part(id,"sample");
+        const double w=number(def,"width"),h=number(def,"height");
+        for(double scale:{2.,14.,48.,512.}){
+            PartMesh m;
+            PartPainter p{&m,Vector2(),1,0,scale,1,0};
+            if(def.contains("separationMode"))separation_joint(p,w,h,text(def,"separationMode")=="radial",0,scale>2.);
+            else truss_structure(p,part,w,h,scale>2.,{.6,.8},1.,1.);
+            ++checks;
+            if(m.rejected||m.vertices.empty())throw std::runtime_error("Invalid steel part mesh "+id+" at "+std::to_string(scale));
+            if(m.vertices.size()>peak){peak=m.vertices.size();largest=id;}
+        }
+    }
+    if(checks<48)throw std::runtime_error("Missing steel part fixtures");
+    const auto titan=catalog.default_part("structural-giant-titan","broken-steel");
+    const auto& def=catalog.definition(titan);
+    const double w=number(def,"width"),h=number(def,"height");
+    const auto beams=intact_truss_beams(titan,w,h);
+    const auto top=std::find_if(beams.begin(),beams.end(),[](const auto& b){return b.role==TrussRole::Rail&&b.a.y>0.;});
+    if(top==beams.end())throw std::runtime_error("Titan rail missing from material fixture");
+    size_t broken_peak=0;
+    auto check_mesh=[&](const Json& part,double scale,double side){
+        PartMesh m;
+        PartPainter p{&m,Vector2(),1,0,scale,-1,0};
+        truss_structure(p,part,w,h,true,{.6,.8},1.,1.);
+        if(m.rejected||m.vertices.empty()||m.vertices.size()>size_t(PartMesh::max_vertices))
+            throw std::runtime_error("Damaged truss exceeded the mesh budget");
+        if(side!=0.){
+            bool near_socket=false;
+            for(const auto& vertex:m.vertices){
+                const auto x=side*vertex.x/scale;
+                if(x<-.48*w)throw std::runtime_error("Another island's hardware survived on a split truss");
+                near_socket|=x>.48*w;
+            }
+            if(!near_socket)throw std::runtime_error("Owned socket disappeared from a split truss");
+        }
+        broken_peak=std::max(broken_peak,m.vertices.size());
+        ++checks;
+    };
+    auto damaged=titan;
+    if(!damage_truss_member(damaged,w,h,top->a+(top->b-top->a)*.224,.4,{1.,-1.},.09))
+        throw std::runtime_error("Diagonal steel material fixture missed its rail");
+    const auto groups=truss_islands(damaged,w,h);
+    if(groups.size()<2)throw std::runtime_error("No separated truss for material fixture");
+    std::string first_key;
+    for(size_t i=0;i<2;++i){
+        auto piece=damaged;
+        piece["cppTrussSpans"]=truss_spans_json(groups[i]);
+        auto key=part_mesh_key(piece,def,48.,&catalog);
+        if(key==first_key)throw std::runtime_error("Split trusses share a visual cache entry");
+        first_key=key;
+        for(double scale:{2.,48.,512.})check_mesh(piece,scale,groups[i].center.x<0.?-1.:1.);
+    }
+    check_mesh(damaged,512.,0.);
+    auto repeated=titan;
+    for(int i=0;i<128;++i)
+        repeated["cppTrussDamage"].push_back({{"beam",beams.size()-1},{"from",(i+.25)/128.},{"to",(i+.75)/128.}});
+    check_mesh(repeated,512.,0.);
+    return {{"passed",true},{"assertions",checks},{"largest",largest},{"peakVertices",peak},{"damagedPeakVertices",broken_peak}};
+}
 Json fragment_material_mesh_self_test(){
     FragmentClipBoundsVerification verify_clip(true);
     const auto verified_before=fragment_clip_bounds_stats.verified_calls,vertices_before=fragment_clip_bounds_stats.verified_vertices;
@@ -1517,7 +2389,7 @@ Json weapon_thermal_visual_self_test(){
 }
 
 void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vector2 center,double scale,double ship_angle,bool frame_rear,const Vec2d* precise_center){
-    if(!view||!catalog||!std::isfinite(scale)||scale<VIEW_SCALE_MIN||scale>VIEW_SCALE_MAX||!std::isfinite(ship_angle)||flag(part,"destroyed")||!flag(part,"attached",true))return;
+    if(!view||!catalog||!std::isfinite(scale)||scale<VIEW_SCALE_MIN||scale>VIEW_SCALE_MAX||!std::isfinite(ship_angle)||(flag(part,"destroyed")&&!flag(part,"cppArmorWreck"))||!flag(part,"attached",true))return;
     FragmentClipBoundsVerification verify_clip(part.contains("cppFragmentClip")&&flag(preferences,"verifyFragmentClipBounds"));
     const bool profile_fragment=part.contains("cppFragmentClip")&&sim&&flag(sim->settings,"profileCombatSystems");
     uint64_t fragment_phase_started=profile_fragment?Time::get_singleton()->get_ticks_usec():0;
@@ -1533,7 +2405,9 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     double angle=std::remainder(ship_angle+number(part,"angle"),2*PI),health=std::clamp(number(part,"health",number(def,"hp",100))/std::max(1.,number(def,"hp",100)),0.,1.);
     if(!std::isfinite(origin.x)||!std::isfinite(origin.y)||!std::isfinite(angle)||!std::isfinite(health))return;
     if(mesh_catalog!=catalog.get()||mesh_epoch!=catalog->definition_epoch()){reset_mesh_cache();mesh_catalog=catalog.get();mesh_epoch=catalog->definition_epoch();}
-    for(const auto& site:part.value("cppImpactSites",Json::array()))if(flag(site,"penetrated"))view->effect_counts["punctureHoles"]=number(view->effect_counts,"punctureHoles")+1;
+    const bool member_truss=sectioned_truss(part);
+    if(part.contains("cppTrussDamage")||part.contains("cppTrussSpans")||part.contains("cppSectionDamage")||fusion_piece(part))health=1.;
+    if(const auto sites=part.find("cppImpactSites");sites!=part.end())for(const auto& site:*sites)if(flag(site,"penetrated"))view->effect_counts["punctureHoles"]=number(view->effect_counts,"punctureHoles")+1;
     const auto quality=text(preferences,"materialDetail","high");const double density=std::clamp(number(preferences,"patternScale",.5),.125,2.);
     const bool lighting=(view->context=="laboratory_scene"?bool(get_meta("lab_shadows",true)):flag(preferences,"showShadows",true))&&view->lighting_parts;
     const double sun_world=lighting?world_sun_angle_at({view->lighting_state.x,view->lighting_state.y},view->lighting_state.t):0.;
@@ -1551,17 +2425,28 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     const double mounting_root=shader_panel?(view->context=="assembly"?panel_visual_roots().get(*catalog,part,mounting_parts):panel_mount_root_sign(*catalog,part,mounting_parts)):-1.;
     const bool shader_vessel=category=="crew"||text(def,"generatorKind")=="fission";
     const bool chemical_engine=is_chemical_engine_definition(def);
+    const bool fusion_engine=def.contains("fusionVariant"),sphere_tank=def.contains("sphereVariant");
+    const bool fusion_hardware=fusion_engine||sphere_tank;
+    const bool fusion_section=fusion_engine&&fusion_piece(part);
+    const bool modules=fusion_engine&&modular_fusion(part);
+    if(fusion_section){
+        const auto* counter=fragment?"fusionFragmentSections":"fusionStructuralSections";
+        view->effect_counts[counter]=number(view->effect_counts,counter)+1;
+    }
+    const bool inspect_sphere=sphere_tank&&!flag(part,"cppFragment")&&
+        ((view->context=="laboratory_scene"&&bool(get_meta("lab_cutaway",false)))||
+         (view->context=="flight"&&bool(get_meta("fixture_vessel_frame",false))));
     const bool authored_rcs=is_rcs_definition(def),authored_battery=is_battery_definition(def),authored_ciws=is_ciws_definition(def),authored_laser=is_laser_definition(def),authored_radar=is_radar_definition(def),authored_rtg=is_rtg_definition(def),authored_vls=is_vls_definition(def),authored_infrared=is_infrared_optical_definition(def);
-    const bool shader_ntr=is_ntr_definition(def)||chemical_engine||authored_rcs||authored_battery||authored_ciws||authored_laser||authored_radar||authored_rtg||authored_vls||authored_infrared;
-    const char* procedural_counter=authored_infrared?"infraredProceduralUnits":authored_vls?"vlsProceduralUnits":authored_rtg?"rtgProceduralUnits":authored_radar?"radarProceduralUnits":authored_laser?"laserProceduralUnits":authored_ciws?"ciwsProceduralUnits":authored_rcs?"rcsProceduralUnits":authored_battery?"batteryProceduralUnits":chemical_engine?"chemicalProceduralEngines":"ntrProceduralEngines";
+    const bool shader_ntr=fusion_hardware||is_ntr_definition(def)||chemical_engine||authored_rcs||authored_battery||authored_ciws||authored_laser||authored_radar||authored_rtg||authored_vls||authored_infrared;
+    const char* procedural_counter=fusion_engine?"fusionProceduralEngines":sphere_tank?"sphereProceduralTanks":authored_infrared?"infraredProceduralUnits":authored_vls?"vlsProceduralUnits":authored_rtg?"rtgProceduralUnits":authored_radar?"radarProceduralUnits":authored_laser?"laserProceduralUnits":authored_ciws?"ciwsProceduralUnits":authored_rcs?"rcsProceduralUnits":authored_battery?"batteryProceduralUnits":chemical_engine?"chemicalProceduralEngines":"ntrProceduralEngines";
     const bool cutaway=part_view_cutaway(*this,view,part);
     if(frame_rear){if(!cutaway||!frame_has_cladding(part))return;view->effect_counts["frameCutawayBackdrops"]=number(view->effect_counts,"frameCutawayBackdrops")+1;}
     if(!frame_rear&&cutaway&&part.contains("armor")&&!part["armor"].empty())view->effect_counts["armorCutaways"]=number(view->effect_counts,"armorCutaways")+1;
     if(cutaway&&def.contains("weaponId"))view->effect_counts["launcherCutaways"]=number(view->effect_counts,"launcherCutaways")+1;
     if(is_armor_frame(part)||category=="tank"||shader_panel||shader_vessel||shader_ntr||part.contains("plateMaterialId")||(part.contains("armor")&&!part["armor"].empty())){auto surface=tank_surface_canvas_shader();configure_armor_surface_shader(*catalog);shader_tank=surface.is_valid();if(shader_tank){if(view->get_material().ptr()!=surface.ptr())view->set_material(surface);if(configured_tank_material_id!=surface->get_rid().get_id()||configured_tank_density!=density||configured_tank_roughness!=roughness){surface->set_shader_parameter("mf_pattern_density",density);surface->set_shader_parameter("mf_roughness_scale",roughness);configured_tank_material_id=surface->get_rid().get_id();configured_tank_density=density;configured_tank_roughness=roughness;}}}
     const bool indicator_visible=!authored_battery&&(number(def,"capacityWh")<=0||part_view_indicator_visible(*this,view,part,{-w*.33,h*.25}));
-    const bool detail=!flag(part,"cppFragmentSurfaceOnly")&&quality!="low"&&span>=(quality=="standard"?40:quality=="ultra"?12:24)&&std::min(w,h)*scale>=7;
-    if(view->context=="assembly"&&shader_tank&&category=="tank"&&text(def,"shape")=="capsule"&&!tank_has_frame(part)&&ntr_shared_surface(part)){
+    const bool detail=!flag(part,"cppFragmentSurfaceOnly")&&quality!="low"&&(!fusion_hardware||span>=112)&&span>=(quality=="standard"?40:quality=="ultra"?12:24)&&std::min(w,h)*scale>=7;
+    if(view->context=="assembly"&&shader_tank&&!sphere_tank&&category=="tank"&&text(def,"shape")=="capsule"&&!tank_has_frame(part)&&!part.contains("decals")&&ntr_shared_surface(part)){
         // These surfaces contain no pixel-width marks. Keep the original
         // tessellation bucket and continuous UV/metric payload while applying
         // arbitrary view scale and mirror in the draw transform.
@@ -1617,8 +2502,9 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
         }
         view->effect_counts[procedural_counter]=number(view->effect_counts,procedural_counter)+1;return;
     }
-    const bool thermal_engine=is_ntr_definition(def)||chemical_engine||authored_rcs;
-    const bool shared_ntr=shader_ntr&&!authored_laser&&!authored_vls&&!authored_infrared&&shader_tank&&ntr_shared_surface(part,thermal_engine);
+    const bool thermal_engine=fusion_engine||is_ntr_definition(def)||chemical_engine||authored_rcs;
+    const bool shared_ntr=shader_ntr&&!inspect_sphere&&!authored_laser&&!authored_vls&&!authored_infrared&&shader_tank&&
+        !(sphere_tank&&(tank_has_frame(part)||part.contains("decals")))&&ntr_shared_surface(part,thermal_engine);
     Ref<ArrayMesh> shared_ntr_emission;Transform2D local_ntr_transform;
     if(shared_ntr){
         auto heat=thermal_emission(weapon_body_temperature(part,def),number(def,"emissivity",.8));
@@ -1653,34 +2539,102 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     Transform2D pixel_transform(float(-angle),origin);pixel_transform[0]*=float(magnification);pixel_transform[1]*=float(magnification);
     const bool emission_context=view->context=="flight"||view->context=="laboratory_scene";
     const auto fragment_heat=fragment?moonflight::visual::fragment_thermal_mask(part,def,shader_panel,authored_ciws,emission_context,frame_rear):moonflight::visual::FragmentThermalMask{};
-    const bool body_mask_needed=emission_context&&(!fragment||fragment_heat.body_needed());
-    const bool local_mask_needed=emission_context&&(!fragment||fragment_heat.local_needed());
+    const auto emission=thermal_emission(weapon_body_temperature(part,def),number(def,"emissivity",.8));
+    const bool cold_frame=emission_context&&is_armor_frame(part)&&!fragment&&(frame_rear||!emission.visible);
+    const bool body_mask_needed=emission_context&&!cold_frame&&(!fragment||fragment_heat.body_needed());
+    const bool local_mask_needed=emission_context&&!cold_frame&&(!fragment||fragment_heat.local_needed());
     // Authored chemical/NTR bodies carry their optical coordinates in UVs.
     // The CPU light angle only shades fittings, which this narrow branch does
     // not create. Keep actual receiver/caster angles in the separate shadow key.
-    const bool invariant_light_key=!preserve_directional_light_key&&engine_light_key_is_invariant(part,category=="engine"&&shader_ntr&&(chemical_engine||is_ntr_definition(def))&&!shared_ntr,legacy_composite,false);
+    const bool invariant_light_key=!preserve_directional_light_key&&engine_light_key_is_invariant(part,category=="engine"&&shader_ntr&&(fusion_engine||chemical_engine||is_ntr_definition(def))&&!shared_ntr,legacy_composite,false);
     const double mesh_light_bucket=invariant_light_key?0:light_bucket;
     if(invariant_light_key){++engine_invariant_light_key_uses;if(light_bucket!=0)++engine_invariant_light_key_changes;}
     auto key=part_mesh_key(authored_vls?vls_render_part:part,def,scale,catalog.get())+"|zoom-bucket="+std::to_string(tessellation_scale)+"|panel-root="+std::to_string(mounting_root)+"|indicator="+(indicator_visible?"visible":"hidden")+"|"+quality+"|"+std::to_string(density)+"|"+std::to_string(roughness)+"|"+std::to_string(mesh_light_bucket)+"|"+(lighting?"lit":"flat")+"|"+std::to_string(sun)+"|armor-view="+(cutaway?"xray":"solid")+(frame_rear?"|rear":"|front");key+=emission_context?"|emission-mask=on":"|emission-mask=off";key+=legacy_composite?"|combined-shadow":"|split-shadow";if(legacy_composite&&lighting)key+="|scene="+view->shadow_key+"|receiver="+text(part,"id")+":"+std::to_string(number(part,"x"))+":"+std::to_string(number(part,"y"))+":"+std::to_string(number(part,"angle"));
+    if(cold_frame)key+="|cold-frame";
+    if(inspect_sphere)key+="|tank-structure";
     if(fragment)key+="|fragment-thermal-channels="+std::to_string(fragment_heat.channels);
     if(fragment)key+=flag(preferences,"fragmentVariation",true)?"|fracture-faces=on":"|fracture-faces=off";
     if(flight){key+=detail?"|detailed":"|coarse";if(flag(part,"breached")&&!part.contains("cppImpactSites"))key+=span>=12?"|scar-visible":"|scar-hidden";}
-    auto emission=thermal_emission(weapon_body_temperature(part,def),number(def,"emissivity",.8));auto draw_emission=[&](const Ref<ArrayMesh>& mesh){if(frame_rear)return;if(view->context!="flight"&&view->context!="laboratory_scene")return;if(shared_ntr){if(emission.visible&&shared_ntr_emission.is_valid())submit_part_mesh(view,shared_ntr_emission,local_ntr_transform,Color(float(emission.rgb[0]),float(emission.rgb[1]),float(emission.rgb[2]),float(emission.intensity*.85)));return;}if(shader_panel){auto thermal_mesh=thermal_panel_emission_mesh(mesh,part,def,scale);if(thermal_mesh.is_valid())submit_part_mesh(view,thermal_mesh,pixel_transform);}else if(emission.visible&&mesh.is_valid())submit_part_mesh(view,mesh,pixel_transform,Color(float(emission.rgb[0]),float(emission.rgb[1]),float(emission.rgb[2]),float(emission.intensity*.85)));};const bool profile_shadows=(sim&&flag(sim->settings,"profileCombatSystems"))||flag(preferences,"profileShadowStages");const bool shadow_enabled=lighting&&!fragment&&sun>0&&shadow_receiver_category(category);auto overlay_for=[&](size_t prefix){return shadow_enabled?shadow_overlay(view,*catalog,part,category,key,scale,sun,prefix,profile_shadows):std::shared_ptr<CachedShadowOverlay>();};
+    auto draw_emission=[&](const Ref<ArrayMesh>& mesh){if(frame_rear)return;if(view->context!="flight"&&view->context!="laboratory_scene")return;if(shared_ntr){if(emission.visible&&shared_ntr_emission.is_valid())submit_part_mesh(view,shared_ntr_emission,local_ntr_transform,Color(float(emission.rgb[0]),float(emission.rgb[1]),float(emission.rgb[2]),float(emission.intensity*.85)));return;}if(shader_panel){auto thermal_mesh=thermal_panel_emission_mesh(mesh,part,def,scale);if(thermal_mesh.is_valid())submit_part_mesh(view,thermal_mesh,pixel_transform);}else if(emission.visible&&mesh.is_valid())submit_part_mesh(view,mesh,pixel_transform,Color(float(emission.rgb[0]),float(emission.rgb[1]),float(emission.rgb[2]),float(emission.intensity*.85)));};const bool profile_shadows=(sim&&flag(sim->settings,"profileCombatSystems"))||flag(preferences,"profileShadowStages");const bool shadow_enabled=lighting&&!fragment&&sun>0&&shadow_receiver_category(category);auto overlay_for=[&](size_t prefix){return shadow_enabled?shadow_overlay(view,*catalog,part,category,key,scale,sun,prefix,profile_shadows):std::shared_ptr<CachedShadowOverlay>();};
     auto submit_cached=[&](const CachedPartMesh& entry,const std::shared_ptr<CachedShadowOverlay>& overlay){
-        if(!fragment&&!legacy_composite&&entry.composite_peak_vertices+(overlay?overlay->peak_vertices:0)>size_t(PartMesh::max_vertices)){
+        // Painted parts require the independent shadow draw above the ink.
+        // Each split surface has already passed its own bounded mesh upload.
+        // A cut truss carries its own fracture artwork in the fittings mesh.
+        // Its separate shadow submission need not fit inside the same buffer.
+        if(!member_truss&&!modules&&!fragment&&!legacy_composite&&entry.decals.empty()&&entry.composite_peak_vertices+(overlay?overlay->peak_vertices:0)>size_t(PartMesh::max_vertices)){
             ++generic_composite_fallbacks;render_generic(true);return;
         }
-        const bool visible=entry.mesh.is_valid()||entry.annotations.is_valid()||entry.masked_scars.is_valid()||entry.scars.is_valid()||entry.body.is_valid()||entry.armor.is_valid()||(!legacy_composite&&overlay&&overlay->mesh.is_valid());
+        const bool visible=entry.mesh.is_valid()||entry.interior.is_valid()||entry.annotations.is_valid()||entry.masked_scars.is_valid()||entry.scars.is_valid()||entry.body.is_valid()||entry.armor.is_valid()||(!legacy_composite&&overlay&&overlay->mesh.is_valid());
         if(!visible){if(entry.fragment_void){const char* field=entry.fragment_void==1?"proxyOnlyVoidPhysicalFragments":"punctureRemovedPhysicalFragments";view->effect_counts[field]=number(view->effect_counts,field)+1;}return;}
+        if(entry.interior.is_valid())submit_part_mesh(view,entry.interior,pixel_transform);
         if(entry.body.is_valid())submit_part_mesh(view,entry.body,pixel_transform);
         if(!is_armor_frame(part)&&entry.armor.is_valid())submit_part_mesh(view,entry.armor,pixel_transform);
         if(entry.mesh.is_valid())submit_part_mesh(view,entry.mesh,pixel_transform);
+        auto draw_paint=[&]{
+            const float light=float((1-(1-health)*.55)*(.20+.80*sun));
+            draw_part_decals(this,view,entry.decals,pixel_transform,light,submitted_part_opacity,fragment);
+        };
+        if(!entry.decals.empty()&&!is_armor_frame(part))draw_paint();
         if(!is_armor_frame(part)&&!legacy_composite&&overlay&&overlay->mesh.is_valid())submit_part_mesh(view,overlay->mesh,pixel_transform);
+        if(modules&&!fragment)submit_part_mesh(view,fusion_module_marks(entry,part,def,scale,sun),pixel_transform);
         if(entry.scars.is_valid())submit_part_mesh(view,entry.scars,pixel_transform);
         if(entry.masked_scars.is_valid())submit_part_mesh(view,entry.masked_scars,pixel_transform);
         if(entry.annotations.is_valid())submit_part_mesh(view,entry.annotations,pixel_transform);
-        if(is_armor_frame(part)&&entry.armor.is_valid())submit_part_mesh(view,entry.armor,pixel_transform);
+        if(is_armor_frame(part)&&entry.armor.is_valid()){
+            if(view->context=="laboratory_scene"&&part.contains("frameDamage")){
+                int64_t vertices=0;
+                for(int i=0;i<entry.armor->get_surface_count();++i)vertices+=entry.armor->surface_get_array_len(i);
+                view->effect_counts["damagedArmorVertices"]=number(view->effect_counts,"damagedArmorVertices")+vertices;
+                view->effect_counts["damagedArmorMeshes"]=number(view->effect_counts,"damagedArmorMeshes")+1;
+            }
+            submit_part_mesh(view,entry.armor,pixel_transform);
+        }
+        if(!entry.decals.empty()&&is_armor_frame(part))draw_paint();
         if(is_armor_frame(part)&&!legacy_composite&&overlay&&overlay->mesh.is_valid())submit_part_mesh(view,overlay->mesh,pixel_transform);
+        if(entry.rims.is_valid())submit_part_mesh(view,entry.rims,pixel_transform);
+        if(!entry.tank_rims.empty()&&emission_context){
+            const double now=view->context=="laboratory_scene"?lab_elapsed:(sim?sim->time:0.);
+            const auto& sites=part.at("cppImpactSites");
+            for(const auto& [index,rim]:entry.tank_rims){
+                if(index>=sites.size())continue;
+                const auto& site=sites.at(index);
+                const double age=now-number(site,"timeS",-100.);
+                if(age<-.001||age>=3.2)continue;
+                const auto peak=thermal_emission(number(site,"temperatureK",285.),.75);
+                if(!peak.visible)continue;
+                const auto h=float(std::exp(-std::max(0.,age)/1.06));
+                const auto alpha=float(peak.intensity)*std::clamp(1.43f*h-.069f,0.f,1.f);
+                if(rim.is_valid())submit_part_mesh(view,rim,pixel_transform,Color(1.f,.12f+.88f*h,h*h,alpha));
+                // For unresolved openings only, a faint optical halo survives
+                // the initial flash. Do not enlarge the silhouette or decal cut.
+                const auto bloom=std::clamp(1.-number(site,"radiusM")*render_scale/3.,0.,1.);
+                // In the lab cutaway a screen-sized halo fills an open
+                // pinhole long after the ray has moved to the opposite wall.
+                // Keep the cooling metal rim, leaving the aperture clear.
+                if(bloom>0.&&!(view->context=="laboratory_scene"&&cutaway&&flag(site,"penetrated"))){
+                    const auto at=pixel_transform.xform(Vector2(float(number(site,"x")*scale),float(-number(site,"y")*scale)));
+                    Transform2D halo;halo[0]*=5.f;halo[1]*=5.f;halo[2]=at;
+                    submit_part_mesh(view,laser_aperture_glow_mesh(),halo,
+                                     Color(1.f,.12f+.39f*h,.052f,float(.54*alpha*bloom)));
+                }
+                view->effect_counts["tankMeltGlow"]=number(view->effect_counts,"tankMeltGlow")+1;
+            }
+        }
+        if(!entry.hot_rims.empty()&&emission_context){
+            const double now=view->context=="laboratory_scene"?lab_elapsed:(sim?sim->time:0.);
+            for(const auto& rim:entry.hot_rims){
+                double stamp=rim.first;
+                if(modules){
+                    const auto& zone=part.at("cppSectionDamage").at(size_t(rim.first));
+                    stamp=number(zone,"lastMeltS",number(zone,"openedAtS",-100.));
+                }
+                const auto age=now-stamp;
+                if(age<0.||age>=3.2)continue;
+                const float h=float(std::exp(-age/1.06));
+                submit_part_mesh(view,rim.second,pixel_transform,
+                    Color(1.f,.12f+.88f*h,h*h,std::clamp(1.43f*h-.069f,0.f,1.f)));
+            }
+        }
         const auto before_body=view->part_visual_meshes.size();draw_emission(entry.emission);const auto after_body=view->part_visual_meshes.size();
         if(emission_context&&entry.local_emission.is_valid()){auto local=thermal_emission(weapon_local_temperature(part,def),number(def,"emissivity",.8));if(local.visible)submit_part_mesh(view,entry.local_emission,pixel_transform,Color(float(local.rgb[0]),float(local.rgb[1]),float(local.rgb[2]),float((authored_ciws?std::max(0.,local.intensity-emission.intensity):local.intensity)*.85)));}
         if(fragment&&flag(preferences,"verifyFragmentThermalMasks")){
@@ -1702,7 +2656,13 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     const bool profile_mesh=sim&&flag(sim->settings,"profileCombatSystems");
     const uint64_t mesh_started=profile_mesh?Time::get_singleton()->get_ticks_usec():0;uint64_t mesh_phase_started=mesh_started;Json mesh_phases=Json::object();
     auto mesh_phase=[&](const char* name){if(profile_mesh){auto now=Time::get_singleton()->get_ticks_usec();mesh_phases[name]=(now-mesh_phase_started)/1000.;if(fragment)fragment_build_profile_us[name]+=now-mesh_phase_started;mesh_phase_started=now;}};
+    FrameRimSource frame_rims;
     PartMesh fittings_builder,mesh_builder,body_builder,armor_builder,scars_builder,legacy_carrier;size_t fittings_peak=0,scars_peak=0,shadow_prefix_vertices=0;std::shared_ptr<CachedShadowOverlay> overlay;PartPainter p{&mesh_builder,Vector2(),1,0,scale,flag(part,"mirrored")?-1.:1.,float((1-health)*.55)};PartPainter marks=p;marks.builder=&scars_builder;
+    std::unique_ptr<FusionMask> fusion_clip;
+    if(fusion_section){
+        fusion_clip=std::make_unique<FusionMask>(part,def,p);
+        body_builder.vertex_limit=scars_builder.vertex_limit=PartMesh::max_vertices*8;
+    }
     std::shared_ptr<FragmentParentGeometry> parent_geometry;std::string parent_geometry_key;bool reuse_parent_geometry=false;
     const bool verify_parent_geometry=flag(preferences,"verifyFragmentParentGeometry");
     if(fragment&&!legacy_composite){
@@ -1722,11 +2682,15 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     }
     if(!reuse_parent_geometry||verify_parent_geometry){
     const bool solid_armor=!cutaway;
+    const bool open_truss=category=="structure"&&is_truss(part);
+    const bool collar=def.contains("separationMode");
+    const bool radial_joint=collar&&text(def,"separationMode")=="radial";
+    const int joint_half=collar?int(number(part,"separationHalf")):0;
     const bool clad_tank=category=="tank"&&tank_has_frame(part)&&part.contains("armor")&&part["armor"].is_array()&&!part["armor"].empty()&&solid_armor;
     // Cache the same collision silhouette formerly triangulated by draw_ship on
     // every frame. Undo the blueprint transform; draw_mesh applies the current
     // part/ship transform, including moving and rotating ships, at draw time.
-    if(std::set<std::string>{"tank","crew","engine","thermal","power","sensor","rcs","weapon","structure","control"}.count(category)==0){
+    if(!collar&&std::set<std::string>{"tank","crew","engine","thermal","power","sensor","rcs","weapon","structure","control"}.count(category)==0){
         Color fill=hull_color(category).darkened(float(std::clamp(1-health,0.,.8)));
         Vec2d position{number(part,"x"),number(part,"y")};
         for(const auto& ring:part_surface_geometry(*catalog,part,false)){
@@ -1735,15 +2699,17 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
             for(int i=0;i<points.size();++i)mesh_builder.line(points[i],points[(i+1)%points.size()],Color(.76,.77,.78),1);
         }
     }
-    if(category=="tank"){if(!clad_tank){if(shader_tank){auto surface=p;surface.builder=&body_builder;tank_surface_geometry(surface,def,w,h,tessellation_scale);tank_connectors(p,def,w,h,detail);}else tank_body(p,part,def,w,h,detail,density);if(tank_has_frame(part))tank_frame(p,def,w,h,detail);}}
+    if(category=="tank"&&!sphere_tank){if(!clad_tank){if(shader_tank){auto surface=p;surface.builder=&body_builder;tank_surface_geometry(surface,def,w,h,tessellation_scale);tank_connectors(p,def,w,h,detail);}else tank_body(p,part,def,w,h,detail,density);if(tank_has_frame(part))tank_frame(p,def,w,h,detail);}}
     else if(category=="crew"){
         vessel_geometry(p,body_builder,w,h);
         if(crew_has_frame(part)){Json frame=def;frame["tankFrameOffsetM"]=number(def,"crewFrameOffsetM",crew_frame_offset(w,h));tank_frame(p,frame,w,h,detail);}
     }else if(shader_ntr){
-        if(!shared_ntr)for(const auto& t:authored_infrared?posed_infrared_visual_triangles(def,detail,number(part,"infraredAimAngle",infrared_rest_aim(def))):authored_vls?kkv_surface_triangles(vls_visual_geometry(def,vls_render_part,detail,cutaway,0)):authored_rtg?rtg_visual_triangles(def,detail):authored_radar?radar_visual_triangles(def,detail):authored_laser?posed_laser_triangles(def,detail,number(part,"laserAimAngle")):authored_ciws?posed_ciws_triangles(def,detail,number(part,"gunAimAngle")):authored_rcs?rcs_visual_triangles(def,detail):authored_battery?battery_visual_triangles(def,detail):chemical_engine?chemical_engine_visual_triangles(def,detail):ntr_visual_triangles(def,detail)){
+        if(modules)append_fusion_modules(body_builder,part,def,p,detail,false);
+        else if(!shared_ntr&&!clad_tank)for(const auto& t:fusion_hardware?fusion_visual_triangles(def,detail):authored_infrared?posed_infrared_visual_triangles(def,detail,number(part,"infraredAimAngle",infrared_rest_aim(def))):authored_vls?kkv_surface_triangles(vls_visual_geometry(def,vls_render_part,detail,cutaway,0)):authored_rtg?rtg_visual_triangles(def,detail):authored_radar?radar_visual_triangles(def,detail):authored_laser?posed_laser_triangles(def,detail,number(part,"laserAimAngle")):authored_ciws?posed_ciws_triangles(def,detail,number(part,"gunAimAngle")):authored_rcs?rcs_visual_triangles(def,detail):authored_battery?battery_visual_triangles(def,detail):chemical_engine?chemical_engine_visual_triangles(def,detail):ntr_visual_triangles(def,detail)){
             auto metadata=[](const NtrVisualVertex& v){return Color(float(500+v.material*2+std::atan(v.slope)*.125),float(v.axial),float(v.across),float(v.radius));};
             body_builder.triangle(p.point(t[0].point),p.point(t[1].point),p.point(t[2].point),metadata(t[0]),metadata(t[1]),metadata(t[2]));
         }
+        if(sphere_tank&&!clad_tank&&tank_has_frame(part))tank_frame(p,def,w,h,detail);
         if(!shared_ntr)view->effect_counts[procedural_counter]=number(view->effect_counts,procedural_counter)+1;
     }else if(category=="engine")engine(p,part,def,w,h,detail);
     else if(def.contains("gunId"))gun(p,part,def,w,h,detail);
@@ -1775,11 +2741,16 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
         vessel_geometry(p,body_builder,w,h);
     }else if(def.contains("generatorKind")){
         p.rect(-w*.46,-h*.44,w*.92,h*.88,rgba(.54,.57,.53),rgba(.74,.77,.71),1);if(detail)for(int i=0;i<7;++i){double x=-w*.36+i*w*.12;p.line({x,-h*.37},{x,h*.37},rgba(.27,.34,.32),1.3);}p.circle({},std::min(w,h)*.13,rgba(.21,.26,.24),rgba(.68,.67,.39),1);
-    }else if(is_armor_frame(part)){frame_surface(p,armor_builder,*catalog,part,cutaway,frame_rear);
+    }else if(is_armor_frame(part)){frame_surface(p,armor_builder,*catalog,part,cutaway,frame_rear,frame_rims);
+    }else if(collar){
+        separation_joint(p,w,h,radial_joint,joint_half,detail);
+    }else if(open_truss){
+        const Vec2d light=lighting?Vec2d{std::cos(light_bucket),-std::sin(light_bucket)*p.reflection}:Vec2d{-.18,.12};
+        truss_structure(p,part,w,h,detail,light,sun,roughness);
     }else if(category=="structure"){
         if(part.contains("plateMaterialId")){int index=armor_surface_index(*catalog,text(part,"plateMaterialId"));armor_face(p,armor_builder,{{-w*.46,-h*.48},{w*.46,-h*.48},{w*.46,h*.48},{-w*.46,h*.48}},index,2,0,w*.92,h*.96);p.rect(-w*.46,-h*.48,w*.92,h*.96,Color(0,0,0,0),rgba(.68,.73,.76),.8);}else p.rect(-w*.46,-h*.48,w*.92,h*.96,hex_color(text(def,"materialColor"),rgba(.52,.56,.59)),rgba(.68,.73,.76),.8);if(detail)for(double sign:{-1.,1.})p.circle({0,sign*h*.42},std::min(.035,w*.15),rgba(.20,.24,.27));
     }
-    if(!is_armor_frame(part)&&part.contains("armor")&&!part["armor"].empty()){
+    if(!open_truss&&!is_armor_frame(part)&&part.contains("armor")&&!part["armor"].empty()){
         const bool solid=solid_armor;
         if(solid&&category=="tank"&&tank_has_frame(part))tank_cladding(p,armor_builder,*catalog,part,def,w,h,detail);
         else if(solid&&category=="crew"&&crew_has_frame(part)){Json frame=def;frame["tankFrameOffsetM"]=number(def,"crewFrameOffsetM",crew_frame_offset(w,h));tank_cladding(p,armor_builder,*catalog,part,frame,w,h,detail);}
@@ -1793,7 +2764,7 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
         }
         armor(p,marks,*catalog,part,def,w,h,detail);
     }
-    if(detail&&category=="structure"&&!is_armor_frame(part)){
+    if(detail&&category=="structure"&&!open_truss&&!collar&&!is_armor_frame(part)){
         const int grain=std::clamp(int(w*density*(quality=="ultra"?12:6)),1,64);
         for(int i=1;i<grain;++i){const double x=-w*.39+w*.78*i/grain;p.line({x,-h*.34},{x,h*.34},rgba(.93,.95,.96,.055),.55);}
     }
@@ -1802,9 +2773,14 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
         // No candidate entry has been stored or submitted at this point.
         preserve_directional_light_key=true;render_generic(legacy_composite);preserve_directional_light_key=false;return;
     }
-    if(lighting){
+    if(lighting&&!open_truss){
         const double lx=std::cos(light_bucket)*.72,ly=-std::sin(light_bucket)*.72,lz=.69;
-        for(int i=0;i<mesh_builder.colors.size();++i){auto at=mesh_builder.vertices[i];double ny=std::clamp(-double(at.y)/(h*scale*.55),-1.,1.)*.8,nx=std::clamp(double(at.x)/(w*scale*.5),-1.,1.)*.15,nz=std::sqrt(std::max(.02,1-nx*nx-ny*ny));double diffuse=std::max(0.,nx*lx+ny*ly+nz*lz),spec=std::pow(std::max(0.,nx*lx*.45+ny*ly*.45+nz*.94),24*roughness);auto color=mesh_builder.colors[i];
+        // Resolve normals in the original profile even when each side is
+        // submitted separately, so separation cannot recenter the highlight.
+        const int half_x=radial_joint?0:joint_half,half_y=radial_joint?joint_half:0;
+        const double offset_x=half_x*w*scale*.5,offset_y=half_y*h*scale*.5*p.reflection;
+        const double radius_x=w*scale*(half_x?1.:.5),radius_y=h*scale*(half_y?1.10:.55);
+        for(int i=0;i<mesh_builder.colors.size();++i){auto at=mesh_builder.vertices[i];double ny=std::clamp((offset_y-double(at.y))/radius_y,-1.,1.)*.8,nx=std::clamp((offset_x+double(at.x))/radius_x,-1.,1.)*.15,nz=std::sqrt(std::max(.02,1-nx*nx-ny*ny));double diffuse=std::max(0.,nx*lx+ny*ly+nz*lz),spec=std::pow(std::max(0.,nx*lx*.45+ny*ly*.45+nz*.94),24*roughness);auto color=mesh_builder.colors[i];
             double gain=(.28+.72*diffuse)*(.20+.80*sun);Color shade(float(std::clamp(color.r*gain+spec*.12/roughness*sun,0.,1.)),float(std::clamp(color.g*gain+spec*.12/roughness*sun,0.,1.)),float(std::clamp(color.b*gain+spec*.12/roughness*sun,0.,1.)),color.a);mesh_builder.colors[i]=shade;}
     }
     if(parent_geometry){
@@ -1817,15 +2793,75 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     mesh_phase("geometryLightingShadowMs");
     if(legacy_composite){if(overlay)append_part_mesh(mesh_builder,overlay->raw);}
     else{fittings_builder=std::move(mesh_builder);mesh_builder=PartMesh{};track_composite_peak(fittings_builder,&fittings_peak);}
-    if(flag(part,"breached")&&!part.contains("cppImpactSites")&&span>=12){double r=std::min(w,h)*.10;impact_surface_scar(marks,part,{{"x",0.},{"y",0.},{"kind",text(part,"lastDamageKind","collision")},{"energyJ",number(part,"lastDamageEnergyJ")}},r,detail);}
+    if(!member_truss&&!modules&&flag(part,"breached")&&!part.contains("cppImpactSites")&&span>=12){double r=std::min(w,h)*.10;impact_surface_scar(marks,part,{{"x",0.},{"y",0.},{"kind",text(part,"lastDamageKind","collision")},{"energyJ",number(part,"lastDamageEnergyJ")}},r,detail);}
     const bool shared_fragment_support=fragment&&category=="structure"&&!is_armor_frame(part)&&!legacy_composite&&!shader_panel&&!shader_vessel;
     PartMesh uncut_fragment_fittings;if(shared_fragment_support)uncut_fragment_fittings=fittings_builder;
     if(!is_armor_frame(part)){cut_penetrations(mesh_builder,part,scale,legacy_composite?nullptr:&scars_peak);if(!legacy_composite&&(!reuse_parent_geometry||verify_parent_geometry))cut_penetrations(fittings_builder,part,scale,&fittings_peak);}
     PartPainter scar=marks;scar.reflection=1;
-    if(!reuse_parent_geometry||verify_parent_geometry)for(const auto& site:(is_armor_frame(part)?Json::array():part.value("cppImpactSites",Json::array()))){double r=std::max(number(site,"radiusM"),1.6/scale);impact_surface_scar(scar,part,site,r,detail);}
+    std::vector<std::pair<size_t,PartMesh>> tank_hot;
+    if(!reuse_parent_geometry||verify_parent_geometry){
+        if(fusion_engine&&!modules)torn_engine_sections(scar,part,sun);
+        // Loose chips get the existing per-fragment fracture faces below.
+        if(fusion_clip&&!fragment)fusion_clip->faces(scars_builder,def,p,sun,modules);
+        if(!modules&&!is_armor_frame(part)&&(!member_truss||!part.contains("cppTrussDamage"))&&part.contains("cppImpactSites"))for(size_t index=0;index<part.at("cppImpactSites").size();++index){
+            const auto& site=part.at("cppImpactSites").at(index);
+            if(fusion_hardware&&has_engine_tear(part,site))continue;
+            if(category=="tank"&&!sphere_tank&&flag(site,"tankMelt")){
+                if(!fragment&&emission_context)tank_hot.emplace_back(index,PartMesh{});
+                tank_melt_art(scar,site,fragment||!emission_context?nullptr:&tank_hot.back().second,sun);
+                continue;
+            }
+            double r=std::max(number(site,"radiusM"),1.6/scale);
+            impact_surface_scar(scar,part,site,r,detail);
+        }
+    }
     if(parent_geometry){
         if(reuse_parent_geometry){if(verify_parent_geometry){verify_fragment_parent_mesh(fittings_builder,parent_geometry->cut_fittings);verify_fragment_parent_mesh(scars_builder,parent_geometry->full_marks);}fittings_builder=parent_geometry->cut_fittings;scars_builder=parent_geometry->full_marks;fittings_peak=std::max(fittings_peak,parent_geometry->fittings_peak);}
         else{parent_geometry->cut_fittings=fittings_builder;parent_geometry->full_marks=scars_builder;parent_geometry->fittings_peak=fittings_peak;}
+    }
+    if(flag(part,"cppArmorWreck")){
+        // Split and darken the carrier itself. A shallow, asymmetric fold ends
+        // in a ripped seam at the last wound; no new world body or sprite.
+        const double unit=std::min(w,h);
+        double x=category=="crew"?-.09*w:.12*w,sign=category=="crew"?-1.:1.;
+        if(part.contains("cppImpactSites")&&!part.at("cppImpactSites").empty()){
+            const auto& last=part.at("cppImpactSites").back();
+            x=std::clamp(number(last,"x"),-.28*w,.28*w);sign=number(last,"y")<0?-1.:1.;
+        }
+        uint32_t seed=2166136261u;
+        for(unsigned char c:text(part,"id"))seed=(seed^c)*16777619u;
+        auto noise=[&](){seed=seed*1664525u+1013904223u;return double(seed>>8)/16777216.;};
+        const double skew=.15*(noise()-.5),reach=.72+.5*noise(),breadth=.72+.38*noise();
+        const auto fold=[&](Vec2d q){return Vec2d{x+unit*(q.x*breadth+skew*q.y),sign*(h*.5+unit*q.y*reach)};};
+        std::vector<Vector2> rip;
+        for(Vec2d q:std::array<Vec2d,7>{{{-.16,.03},{-.124,-.112},{-.047,-.204},{.032,-.232},{.119,-.182},{.151,-.072},{.15,.03}}})rip.push_back(scar.point(fold(q)));
+        for(auto* carrier:{&body_builder,&fittings_builder,&mesh_builder,&armor_builder})cut_visual_opening(*carrier,rip);
+        for(double side:{-1.,1.}){
+            Vec2d a=fold({.032,-.232});
+            double u=.032,v=-.232;
+            for(int k=1;k<=9;++k){
+                u+=side*(.065*noise()-.011);v-=.010+.028*noise();
+                Vec2d b=fold({u,v});
+                scar.line(a,b,Color(.03,.028,.023,.87),std::max(.65,scale*unit*.009*(10-k)/9));
+                const Vec2d glint{.003*unit,0};
+                scar.line(a+glint,b+glint,Color(.82,.79,.73,.52),std::max(.42,scale*unit*.002));
+                a=b;
+            }
+        }
+        // Vary the roll and exposure of the lip around the torn perimeter.
+        for(size_t i=1;i<rip.size();++i){
+            const Vector2 from=rip[i-1],to=rip[i],tangent=(to-from).normalized();
+            const Vector2 outside=Vector2(-tangent.y,tangent.x)*float(sign);
+            Vector2 last=from;
+            for(int k=1;k<=7;++k){
+                const auto at=from.lerp(to,float(k)/7.f);
+                const auto next=at+outside*float(k==7?0.:noise()*unit*scale*.023);
+                const double c=.25+.53*noise();
+                scars_builder.line(last,next,Color(.04,.038,.032,.6),std::max(.9,unit*scale*(.044+.045*noise())));
+                scars_builder.line(last,next,Color(c,c*.98,c*.92,.88),std::max(.65,unit*scale*(.004+.007*noise())));
+                last=next;
+            }
+        }
     }
     mesh_phase("puncturesAndScarsMs");
     PartMesh emissive,local_emissive;Ref<ArrayMesh> emission_mesh,local_emission_mesh;
@@ -1838,11 +2874,13 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     }
     if(shader_panel)panels(ep,emissive,part,def,number(def,"peakPowerW")>0,detail,mounting_root);
     else if(shader_vessel)vessel_geometry(ep,emissive,w,h);
-    else if(shader_ntr){if(!shared_ntr&&(view->context=="flight"||view->context=="laboratory_scene"))for(const auto& t:authored_infrared?posed_infrared_visual_triangles(def,false,number(part,"infraredAimAngle",infrared_rest_aim(def))):authored_vls?kkv_surface_triangles(vls_visual_geometry(def,vls_render_part,false,cutaway,0)):authored_rtg?rtg_visual_triangles(def,false):authored_radar?radar_visual_triangles(def,false):authored_laser?posed_laser_triangles(def,false,number(part,"laserAimAngle"),true):authored_ciws?posed_ciws_triangles(def,false,number(part,"gunAimAngle")):authored_rcs?rcs_visual_triangles(def,false):authored_battery?battery_visual_triangles(def,false):chemical_engine?chemical_engine_visual_triangles(def,false):ntr_visual_triangles(def,false))emissive.triangle(ep.point(t[0].point),ep.point(t[1].point),ep.point(t[2].point),Color(1,1,1),Color(1,1,1),Color(1,1,1));}
+    else if(modules)append_fusion_modules(emissive,part,def,ep,false,true);
+    else if(shader_ntr){if(!shared_ntr&&(view->context=="flight"||view->context=="laboratory_scene"))for(const auto& t:fusion_hardware?fusion_visual_triangles(def,false):authored_infrared?posed_infrared_visual_triangles(def,false,number(part,"infraredAimAngle",infrared_rest_aim(def))):authored_vls?kkv_surface_triangles(vls_visual_geometry(def,vls_render_part,false,cutaway,0)):authored_rtg?rtg_visual_triangles(def,false):authored_radar?radar_visual_triangles(def,false):authored_laser?posed_laser_triangles(def,false,number(part,"laserAimAngle"),true):authored_ciws?posed_ciws_triangles(def,false,number(part,"gunAimAngle")):authored_rcs?rcs_visual_triangles(def,false):authored_battery?battery_visual_triangles(def,false):chemical_engine?chemical_engine_visual_triangles(def,false):ntr_visual_triangles(def,false))emissive.triangle(ep.point(t[0].point),ep.point(t[1].point),ep.point(t[2].point),Color(1,1,1),Color(1,1,1),Color(1,1,1));}
     else if(def.contains("gunId"))gun(ep,part,def,w,h,detail);
     else if(category=="engine")ep.poly({{-w/2,-h*.46},{-w*.04,-h*.12},{w*.5,-h*.34},{w*.5,h*.34},{-w*.04,h*.12},{-w/2,h*.46}},Color(1,1,1));
     else{auto rings=part_surface_geometry(*catalog,part);for(const auto& ring:rings){std::vector<Vec2d> local;for(auto at:ring)local.push_back(rotate(at-Vec2d{number(part,"x"),number(part,"y")},-number(part,"angle")));auto mask=ep;mask.reflection=1;mask.poly(local,Color(1,1,1));}}
     cut_penetrations(emissive,part,scale);clip_fragment_mesh(emissive,part,scale);
+    if(fusion_clip&&!modules)fusion_clip->clip(emissive);
     if(def.contains("gunId")){
         // Keep both original candidates for the exact disjoint partition, even
         // if only one of the two channels currently emits visible light.
@@ -1864,7 +2902,12 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     PartMesh clipped_scars;MaskedSurfaceMarks masked_scars;
     const auto original_scar_bounds=mark_bounds(scars_builder);
     prune_fragment_marks(scars_builder,part,scale);
-    if(!scars_builder.vertices.empty()){
+    if(modules){
+        // These marks are cut against the surviving disjoint module faces
+        // below. A second Clipper union of the entire PBR mesh is redundant.
+        clipped_scars=std::move(scars_builder);
+        if(fragment)clip_fragment_mesh(clipped_scars,part,scale,nullptr,true);
+    }else if(!scars_builder.vertices.empty()){
         bool shared_clipped=false;
         if(shared_fragment_support)shared_clipped=clip_fragment_surface_marks(scars_builder,{&uncut_fragment_fittings,&body_builder,&armor_builder},&body_builder,part,scale,original_scar_bounds,clipped_scars);
         if(!shared_clipped){
@@ -1882,12 +2925,47 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     }
     auto masked_scar_mesh=masked_scars.marks.finish(scar_uv,scar_optical,shader_vessel?Vector2(float(w),float(h)):Vector2());
     mesh_phase("scarClippingAndUploadMs");
-    if(!fragment&&!flag(part,"enabled",true)&&category=="engine"){p.line({-w*.25,-h*.25},{w*.25,h*.25},rgba(.93,.53,.43),1.5);}
+    if(!fusion_section&&!fragment&&!flag(part,"enabled",true)&&category=="engine"){p.line({-w*.25,-h*.25},{w*.25,h*.25},rgba(.93,.53,.43),1.5);}
     clip_fragment_mesh(mesh_builder,part,scale,legacy_composite?nullptr:&scars_peak);if(!legacy_composite)clip_fragment_mesh(fittings_builder,part,scale,&fittings_peak);
     // Keep shader body triangles independent of fittings and marks. Coordinates
     // are reconstructed after clipping, so holes and real shard silhouettes keep
     // the identical continuous material instead of restarting UV on each piece.
+    CachedPartMesh entry;
+    for(auto& [index,hot]:tank_hot){
+        const auto* fittings=legacy_composite?&legacy_carrier:&fittings_builder;
+        auto trimmed=clip_surface_marks(hot,{fittings,&body_builder,&armor_builder},&body_builder);
+        cut_penetrations(trimmed,part,scale,nullptr,true);
+        entry.rim_bytes+=trimmed.vertices.size()*sizeof(float)*14;
+        entry.tank_rims.emplace_back(index,trimmed.finish());
+    }
     if(!reuse_parent_geometry||verify_parent_geometry)cut_penetrations(body_builder,part,scale);
+    PartMesh interior;
+    interior.vertex_limit=PartMesh::max_vertices*5;
+    if(inspect_sphere){
+        auto frame_painter=p;
+        frame_painter.builder=&interior;
+        pressure_frame::build(frame_painter,{},Vec2d{w*.5,h*.5},.38+.62*sun,detail,part,0);
+        body_builder=PartMesh{};
+    }else if(modules&&!fragment&&part.contains("cppSectionDamage")){
+        // The pressure renderer groups molten rims by time. Give it stable
+        // section slots for this mesh, then read the live time on submission.
+        // A laser dwelling on a fixed aperture only changes its glow.
+        const auto& zones=part.at("cppSectionDamage");
+        Json pressure=Json::object();
+        for(size_t i=0;i<zones.size();++i){
+            if(text(zones[i],"section")!="vessel"||!flag(zones[i],"penetrated"))continue;
+            auto& list=pressure["cppSectionDamage"];
+            list.push_back(zones[i]);
+            list.back()["lastMeltS"]=double(i);
+        }
+        if(!pressure.empty())torn_pressure_shell(p,body_builder,interior,clipped_scars,pressure,sun,detail,entry,fusion_clip.get());
+    }else if((fusion_engine||sphere_tank)&&part.contains("cppSectionDamage"))
+        torn_pressure_shell(p,body_builder,interior,clipped_scars,part,sun,detail,entry,fusion_clip.get());
+    if(fusion_clip){
+        if(!modules&&(!reuse_parent_geometry||verify_parent_geometry))fusion_clip->clip(body_builder);
+        for(auto* layer:{&interior,&clipped_scars,&mesh_builder,&fittings_builder,&armor_builder})
+            fusion_clip->clip(*layer);
+    }
     if(parent_geometry){if(reuse_parent_geometry){if(verify_parent_geometry)verify_fragment_parent_mesh(body_builder,parent_geometry->cut_body);body_builder=parent_geometry->cut_body;}else parent_geometry->cut_body=body_builder;}
     clip_fragment_mesh(body_builder,part,scale);
     float brightness=float((1-(1-health)*.55)*(.20+.80*sun));
@@ -1902,7 +2980,20 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
     clip_fragment_mesh(armor_builder,part,scale);
     PackedVector2Array frame_optical,frame_shape;auto armor_uv=armor_surface_uv(armor_builder,scale,p.reflection,brightness*(frame_rear?.34f:1.f),is_armor_frame(part)?&part:nullptr,&frame_optical,&frame_shape);auto armor_mesh=armor_builder.finish(armor_uv,frame_optical,Vector2(),frame_shape);
     mesh_phase("surfaceClippingAndUploadMs");
-    if(mesh_builder.rejected){
+    if(member_truss&&(mesh_builder.rejected||fittings_builder.rejected)){
+        // The receiver may have its own budget, but no truss may become an
+        // opaque bounding box. Preserve any independent fragment mask.
+        mesh_builder=PartMesh{};
+        auto* carrier=legacy_composite?&mesh_builder:&fittings_builder;
+        if(legacy_composite||carrier->rejected){
+            *carrier=PartMesh{};
+            auto steel=p;
+            steel.builder=carrier;
+            const Vec2d light=lighting?Vec2d{std::cos(light_bucket),-std::sin(light_bucket)*p.reflection}:Vec2d{-.18,.12};
+            compact_truss(steel,truss_active_spans(part,w,h),light,sun);
+            clip_fragment_mesh(*carrier,part,scale);
+        }
+    }else if(mesh_builder.rejected&&!fusion_section){
         // A visible bounded placeholder is preferable to uploading an incomplete
         // or nonfinite surface. Reuse it through the same cache on later draws.
         mesh_builder=PartMesh{};
@@ -1911,14 +3002,20 @@ void MoonFlightApp::draw_part_detail(MoonFlightCanvas* view,const Json& part,Vec
         if(!has_meta("part_mesh_budget_warning")){set_meta("part_mesh_budget_warning",true);show_message(String::utf8("部件预览超过绘制限制或包含无效坐标，已显示简化占位图。"));}
     }
     if(parent_geometry&&!reuse_parent_geometry)store_fragment_parent_geometry(parent_geometry_key,parent_geometry);
-    CachedPartMesh entry;
+    if(is_armor_frame(part)&&!frame_rear&&!cutaway&&!fragment)
+        plate_fracture_art(entry,p,armor_builder,part,sun,frame_rims);
+    if(!frame_rear&&!(cutaway&&is_armor_frame(part))&&part.contains("decals"))
+        entry.decals=build_part_decals(*catalog,part,cutaway,scale);
     entry.mesh=legacy_composite?mesh_builder.finish():fittings_builder.finish();entry.scars=clipped_scars.finish();entry.masked_scars=masked_scar_mesh;entry.annotations=legacy_composite?Ref<ArrayMesh>():mesh_builder.finish();
+    entry.interior=interior.finish();
     entry.emission=emission_mesh;entry.local_emission=local_emission_mesh;entry.body=body_mesh;entry.armor=armor_mesh;entry.shadow_prefix_vertices=shadow_prefix_vertices;
     entry.composite_peak_vertices=legacy_composite?0:fittings_peak+scars_peak;
     if(fragment&&entry.mesh.is_null()&&entry.scars.is_null()&&entry.masked_scars.is_null()&&entry.annotations.is_null()&&entry.body.is_null()&&entry.armor.is_null())entry.fragment_void=prove_fragment_artwork_void(part,def,scale);
     submit_cached(entry,legacy_composite?std::shared_ptr<CachedShadowOverlay>():overlay);
     // Conservative CPU/GPU accounting includes both static ordered layers.
-    entry.bytes=size_t(fittings_builder.vertices.size()+mesh_builder.vertices.size()+emissive.vertices.size()+local_emissive.vertices.size()+clipped_scars.vertices.size())*7*sizeof(float)*2+size_t(body_builder.vertices.size()+armor_builder.vertices.size()+masked_scars.marks.vertices.size())*9*sizeof(float)*2+size_t(frame_optical.size()*(frame_shape.is_empty()?2:4)+scar_optical.size()*(shader_vessel?4:2)+(shader_vessel?emissive.vertices.size()*4:0)+ntr_optical.size()*((category=="tank"||shader_vessel)?4:2))*sizeof(float)*2+key.size()+2048;
+    entry.bytes=entry.rim_bytes+size_t(interior.vertices.size()+fittings_builder.vertices.size()+mesh_builder.vertices.size()+emissive.vertices.size()+local_emissive.vertices.size()+clipped_scars.vertices.size())*7*sizeof(float)*2+size_t(body_builder.vertices.size()+armor_builder.vertices.size()+masked_scars.marks.vertices.size())*9*sizeof(float)*2+size_t(frame_optical.size()*(frame_shape.is_empty()?2:4)+scar_optical.size()*(shader_vessel?4:2)+(shader_vessel?emissive.vertices.size()*4:0)+ntr_optical.size()*((category=="tank"||shader_vessel)?4:2))*sizeof(float)*2+key.size()+2048;
+    if(modules&&!fragment)entry.bytes+=module_mark_limit*7*sizeof(float)*2+4096;
+    for(const auto& layer:entry.decals)entry.bytes+=layer.bytes;
     while(!material_cache.empty()&&(material_cache.size()>=entry_limit||entry.bytes>byte_limit-material_bytes)){
         auto oldest=std::min_element(material_cache.begin(),material_cache.end(),[](const auto& a,const auto& b){return a.second.used<b.second.used;});material_bytes-=oldest->second.bytes;material_cache.erase(oldest);if(fragment)++fragment_material_evictions;if(runtime_material)++runtime_mesh_evictions;
     }

@@ -24,16 +24,22 @@ class FlightOpticalScene {
     const moonflight::Ship& player;
     moonflight::Vec2d eye;
     mutable bool measured_ready=false;
+    mutable moonflight::Json contact_list;
     mutable std::set<std::string,std::less<>> measured;
     mutable std::map<std::string_view,bool,std::less<>> evaluated;
     void prepare_measurements() const{
         if(measured_ready)return;
-        for(const auto& contact:moonflight::known_contacts(sim,player.id))if(current_optical_ship_measurement(contact,sim.time))measured.insert(moonflight::text(contact,"id"));
+        for(const auto& contact:contacts())if(current_optical_ship_measurement(contact,sim.time))measured.insert(moonflight::text(contact,"id"));
         measured_ready=true;
     }
 public:
     FlightOpticalScene(const moonflight::Simulation& simulation,const moonflight::Ship& observer,moonflight::Vec2d eye_position)
         :sim(simulation),player(observer),eye(eye_position){}
+    // Scoped to this observer and draw only. Never reuse a previous sweep.
+    const moonflight::Json& contacts() const{
+        if(contact_list.is_null())contact_list=moonflight::known_contacts(sim,player.id);
+        return contact_list;
+    }
     bool line_visible(moonflight::Vec2d at) const{return moonflight::line_of_sight(eye,at,sim.time);}
     bool visible_fragment(const moonflight::Json& piece,moonflight::Vec2d at) const{
         using namespace moonflight;

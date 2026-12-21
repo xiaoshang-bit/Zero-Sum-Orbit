@@ -72,6 +72,9 @@ public:
     LaboratorySession& operator=(const LaboratorySession&)=delete;
     void advance(double simulation_seconds,double wall_budget_seconds=.004,const std::atomic<bool>* cancel=nullptr);
     Json report(bool include_timeline=true) const;
+    // Hand off the preceding display buffer only after the lab job has joined.
+    Json live_report();
+    void recycle_live_report(Json& previous);
     bool source_active() const;
     double time() const;
     double presentation_rate() const;

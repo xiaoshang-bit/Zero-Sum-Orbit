@@ -1,4 +1,8 @@
 #include "lunar_palette.hpp"
+#include "home_sky.hpp"
+#include <godot_cpp/classes/shader.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
 #include "godot/app.hpp"
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
@@ -131,6 +135,31 @@ void MoonFlightApp::draw_menu_backdrop(MoonFlightCanvas* view) {
     if (!view)return;
     auto size = view->get_size();
     if (!std::isfinite(size.x) || !std::isfinite(size.y) || size.x <= 0 || size.y <= 0)return;
+    // The home and mode menus own their canvas. Card backdrops on other
+    // pages remain independent of the random planet selection.
+    if(view==canvas && has_meta("home_active")){
+        Ref<ShaderMaterial> material=view->get_material();
+        if(material.is_null()){
+            Ref<Shader> shader=ResourceLoader::get_singleton()->load("res://assets/home_sky.gdshader");
+            if(shader.is_null()){
+                view->draw_rect(Rect2(Vector2(),size),Color::html("#223e5d"));
+                return;
+            }
+            material.instantiate();material->set_shader(shader);
+            view->set_material(material);
+        }
+        const int kind=int(get_meta("home_kind",0));
+        const float radius=201.f*std::min(size.x/1280.f,size.y/720.f);
+        // finish_planet_load redraws the canvas to promote the preview to HD.
+        auto disc=planet_texture(home_sky::bodies[kind],radius);
+        material->set_shader_parameter("disc",disc);
+        if(kind==1)material->set_shader_parameter("clouds",planet_texture("earth_clouds",radius));
+        material->set_shader_parameter("body_kind",kind);
+        material->set_shader_parameter("resolution",size);
+        material->set_shader_parameter("seed",get_meta("home_sky_seed",0.f));
+        view->draw_rect(Rect2(Vector2(),size),Color(1,1,1));
+        return;
+    }
     // The background is recorded once per layout. The stars stay fixed when a
     // selection changes and the orbital contours stay concentric with the moon.
     view->draw_rect(Rect2(Vector2(), size), Color::html("#0e0e0e"));
@@ -152,7 +181,6 @@ void MoonFlightApp::draw_menu_backdrop(MoonFlightCanvas* view) {
         view->draw_line(moon_center+radial*(inner_track+2),moon_center+radial*(inner_track+(i%6==0?10.f:5.f)),track,1,true);
     }
     planet(view,earth_texture,earth_center,earth_radius,-.45,875./1920,true);
-    if(earth_clouds_texture.is_valid())planet(view,earth_clouds_texture,earth_center,earth_radius,-.45,875./1920,true);
     view->draw_arc(earth_center,earth_radius*1.045f,0,float(2*pi),128,Color(.42,.62,.92,.22f),std::max(1.f,earth_radius*.035f),true);
     planet(view,moon_texture,moon_center,lunar_radius,pi*.66,223./512,false);
 
@@ -161,8 +189,8 @@ void MoonFlightApp::draw_menu_backdrop(MoonFlightCanvas* view) {
     const Vector2 point=marker+Vector2(28,-28);
     view->draw_line(marker,point,gold,1,true);
     view->draw_line(point,point+Vector2(70,0),gold,1,true);
-    if(ui_font.is_valid())view->draw_string(ui_font,point+Vector2(5,-6),"01  /  LUNA",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color::html(lunar_palette::cream));
-    if(ui_font.is_valid())view->draw_string(ui_font,earth_center+Vector2(earth_radius+10,0),"02  /  TERRA",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color::html(lunar_palette::muted));
+    if(ui_font.is_valid())view->draw_string(ui_font,point+Vector2(5,-6),"01  /  LUNA",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color::html("#d7cfbd"));
+    if(ui_font.is_valid())view->draw_string(ui_font,earth_center+Vector2(earth_radius+10,0),"02  /  TERRA",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color::html("#b8b5ae"));
 }
 void MoonFlightApp::draw_planet_lighting(MoonFlightCanvas* view,const std::string& id,Vector2 center,double radius){
     if(!sim||radius<2||radius>1e7)return;const bool earth=id=="earth";view->draw_set_transform(center);

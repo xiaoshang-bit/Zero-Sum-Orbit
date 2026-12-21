@@ -84,7 +84,7 @@ void build_custom_campaign(MoonFlightApp& app){
     auto* fleet_columns=row(content);const auto choices=sources(app);
     for(const char* side:{"friendly","enemy"}){
         const bool friendly=std::string(side)=="friendly";auto* block=column(fleet_columns);block->set_custom_minimum_size({(width-100)*.5f,0});
-        auto* heading=app.label(block,u(friendly?"我方编队":"敌军编队"),21);heading->add_theme_color_override("font_color",friendly?Color(.5,.85,.6):Color(.94,.55,.48));
+        auto* heading=app.label(block,u(friendly?"我方编队":"敌军编队"),21);heading->add_theme_color_override("font_color",lunar_palette::second_sun()?Color::html(friendly?"#116047":"#a83224"):(friendly?Color(.5,.85,.6):Color(.94,.55,.48)));
         select(app,block,"AI 强度","campaign/"+String(friendly?"friendlyDifficulty":"enemyDifficulty"),levels(),text(config,friendly?"friendlyDifficulty":"enemyDifficulty","normal"));
         const auto& entries=config.at(side);for(size_t i=0;i<entries.size();++i){
             const String stem="campaign/"+String(side)+":"+String::num_int64(i)+":";auto* line=row(block);
@@ -97,7 +97,7 @@ void build_custom_campaign(MoonFlightApp& app){
     }
     scroll->set_deferred("scroll_vertical",int(app.get_meta("campaign_scroll_y",0)));
     auto* start=app.button(frame,u("开始自定义战役"),"campaign_start",{220,43});start->set_name("CampaignStart");start->set_disabled(!available);app.place(start,{width-244,height-63},{220,43});
-    auto* message=app.label(frame,String(app.get_meta("campaign_feedback",String())),13);message->set_name("CampaignFeedback");message->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);message->add_theme_color_override("font_color",Color(1,.5,.4));app.place(message,{22,height-66},{width-300,55});
+    auto* message=app.label(frame,String(app.get_meta("campaign_feedback",String())),13);message->set_name("CampaignFeedback");message->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);message->add_theme_color_override("font_color",lunar_palette::second_sun()?Color::html("#a83224"):Color(1,.5,.4));app.place(message,{22,height-66},{width-300,55});
 }
 bool custom_campaign_action(MoonFlightApp& app,const String& command){
     if(command=="campaign_custom"){app.set_meta("campaign_loading",false);app.set_meta("campaign_feedback",String());app.navigate("custom_campaign");return true;}

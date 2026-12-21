@@ -1,10 +1,16 @@
 #include "simulation.hpp"
+#include "local_vacuum_motion.hpp"
+#include "fusion_damage.hpp"
+#include "fusion_partition.hpp"
+#include "truss_connectivity.hpp"
+#include "simulation_workers.hpp"
 #include "celestial_transfer.hpp"
 #include "resource_part_state.hpp"
 #include "stats_scalar_view.hpp"
 #include <unordered_set>
 #include <atomic>
 #include "celestial_system.hpp"
+#include "celestial_shape.hpp"
 #include "custom_campaign.hpp"
 #include "collision.hpp"
 #include "ciws_munition.hpp"
@@ -115,6 +121,7 @@ struct ResourceDefinitionCertificate {
 };
 struct ResourceDefinitionBorrow {
     static thread_local ResourceDefinitionBorrow* current;
+    std::vector<ResourcePartState>* scalars=nullptr;
     const ResourceDefinitionCertificate* certificate;ResourceDefinitionBorrow* previous;bool active=true;
     explicit ResourceDefinitionBorrow(const ResourceDefinitionCertificate* proof):certificate(proof),previous(current){current=this;}
     void release(){if(active){current=previous;active=false;}}
@@ -198,18 +205,19 @@ std::string utc_timestamp(){auto raw=std::time(nullptr);std::tm utc{};
     std::ostringstream out;out<<std::put_time(&utc,"%Y-%m-%dT%H:%M:%S.000Z");return out.str();
 }
 Json design_part(Json part){
+    part.erase("separationTimeS");
     strip_panel_thermal(part);
     strip_reactor_runtime(part);strip_rtg_runtime(part);
     strip_tank_fluid_state(part);
     strip_thermal_runtime(part);
     part.erase("tankMaterialProtection");
-    for(auto key:{"cppLastCollisionS","cppContactSolvedTimeS","cppDebrisSpawned","cppPulseAbsorbedJ","cppPulseTimeS","cppPulseFace","cppPulseTemperatureK","cppDestructionCloud","frameThermalAblationW","frameThermalAblatedJ"})part.erase(key);
-    for(auto key:{"health","attached","destroyed","temperatureK","crewAlive","leakKgS","leakAngle","pressureKPa","pressureLeakKPaS","crewDisabled","electronicsFailed","thermalRunaway","radiationDamage","breached","crewInjury","weaponAimBias","gunChargeJ","gunChemicalHeatJ","gunAimAngle","infraredAimAngle","shellDamageSites","cppImpactSites","cppDamageSerial","cppLastImpactS","cppFlashRemainingKg","cppFlashInitialKg","cppFlashStartS","cppVaporKgS","lastDamageEnergyJ","lastDamageKind","lastArmorImpact","vlsLastLaunchS","radiatorDeployment","solarDeployment","externalHeatW","lastWasteHeatW","lastGeneratorPowerW","lastGeneratorWasteW","thermalSolarW","solarVisibility","armorFlashUntilS"})part.erase(key);
+    for(auto key:{"cppLastCollisionS","cppContactSolvedTimeS","cppDebrisSpawned","cppArmorWreck","cppWreckFrameId","cppPulseAbsorbedJ","cppPulseTimeS","cppPulseFace","cppPulseTemperatureK","cppDestructionCloud","frameThermalAblationW","frameThermalAblatedJ"})part.erase(key);
+    for(auto key:{"health","attached","destroyed","temperatureK","crewAlive","leakKgS","leakAngle","pressureKPa","pressureLeakKPaS","crewDisabled","electronicsFailed","thermalRunaway","radiationDamage","breached","crewInjury","weaponAimBias","gunChargeJ","gunChemicalHeatJ","gunAimAngle","infraredAimAngle","shellDamageSites","cppFrameOpenings","cppImpactSites","cppSectionDamage","cppTrussDamage","cppTrussSpans","cppTrussWear","cppTrussContact","cppTrussOrigin","cppTrussSplitPending","cppFusionRings","cppFusionModules","cppFusionWear","cppFusionOrigin","cppFusionSplitPending","cppFusionEjecta","cppFusionInert","cppFusionDetached","cppFusionLostVessels","cppDamageSerial","cppLastImpactS","cppFlashRemainingKg","cppFlashInitialKg","cppFlashStartS","cppVaporKgS","lastDamageEnergyJ","lastDamageKind","lastArmorImpact","vlsLastLaunchS","radiatorDeployment","solarDeployment","externalHeatW","lastWasteHeatW","lastGeneratorPowerW","lastGeneratorWasteW","thermalSolarW","solarVisibility","armorFlashUntilS"})part.erase(key);
     if(part.contains("armor"))for(auto& layer:part["armor"]){layer.erase("integrity");layer.erase("damageSites");}
     return part;
 }
 }
-Json Ship::to_json() const {Json design=blueprint;design["parts"]=parts;Json stored_runtime=runtime;stored_runtime["frame"]=frame;Json out={{"design",design},{"state",state_to_json(state)},{"parts",parts},{"rootId",text(blueprint,"rootId",id)},{"bodyId",id},{"origin",text(runtime,"origin","player")},{"connections",connections},{"mode",text(runtime,"mode","manual")},{"hold",hold_angle},{"throttle",number(runtime,"throttle",1)},{"deltaV",number(runtime,"deltaV")},{"targetKey",target_id},{"radarEnabled",flag(runtime,"radarEnabled",true)},{"communicationsEnabled",flag(runtime,"communicationsEnabled",true)},{"crashed",crashed?Json(primary_body(state)):Json(nullptr)},{"crash",crashed?runtime.value("crash",Json{{"body",primary_body(state)},{"reason","breakup"}}):Json(nullptr)},{"debris",Json::array()},{"others",Json::array()},{"config",runtime.value("config",Json{{"fuelId","lox-rp1-merlin-1d"},{"engineId","chemical-merlin-1d"},{"dryMassKg",number(stats,"dryMassKg")},{"fuelMassKg",number(stats,"fuelKg")}})},{"recoilMomentum",runtime.value("recoilMomentum",Json{{"x",0},{"y",0},{"torque",0}})},{"rendezvous",runtime.value("rendezvous",Json(nullptr))},{"maneuverPlan",runtime.value("maneuverPlan",Json(nullptr))},{"combatAI",runtime.value("combatAI",Json(nullptr))},{"contactUntil",number(runtime,"contactUntil")},{"lastFuelLossKg",number(runtime,"lastFuelLossKg")},{"cppRuntime",stored_runtime},{"cppFaction",faction},{"cppAI",ai}};if(runtime.contains("aiDifficulty"))out["aiDifficulty"]=runtime.at("aiDifficulty");if(crashed){auto s=state_to_json(state);s["body"]=primary_body(state);s["reason"]=text(out["crash"],"reason","breakup");out["crash"]=s;}return out;}
+Json Ship::to_json() const {Json design=blueprint;design["parts"]=parts;Json stored_runtime=runtime;if(friendly_ai_proxy_enabled(*this))stored_runtime.erase("brake");stored_runtime["frame"]=frame;Json out={{"design",design},{"state",state_to_json(state)},{"parts",parts},{"rootId",text(blueprint,"rootId",id)},{"bodyId",id},{"origin",text(runtime,"origin","player")},{"connections",connections},{"mode",text(runtime,"mode","manual")},{"hold",hold_angle},{"throttle",number(runtime,"throttle",1)},{"deltaV",number(runtime,"deltaV")},{"targetKey",target_id},{"radarEnabled",flag(runtime,"radarEnabled",true)},{"communicationsEnabled",flag(runtime,"communicationsEnabled",true)},{"crashed",crashed?Json(primary_body(state)):Json(nullptr)},{"crash",crashed?runtime.value("crash",Json{{"body",primary_body(state)},{"reason","breakup"}}):Json(nullptr)},{"debris",Json::array()},{"others",Json::array()},{"config",runtime.value("config",Json{{"fuelId","lox-rp1-merlin-1d"},{"engineId","chemical-merlin-1d"},{"dryMassKg",number(stats,"dryMassKg")},{"fuelMassKg",number(stats,"fuelKg")}})},{"recoilMomentum",runtime.value("recoilMomentum",Json{{"x",0},{"y",0},{"torque",0}})},{"rendezvous",runtime.value("rendezvous",Json(nullptr))},{"maneuverPlan",runtime.value("maneuverPlan",Json(nullptr))},{"combatAI",runtime.value("combatAI",Json(nullptr))},{"contactUntil",number(runtime,"contactUntil")},{"lastFuelLossKg",number(runtime,"lastFuelLossKg")},{"cppRuntime",stored_runtime},{"cppFaction",faction},{"cppAI",ai}};if(runtime.contains("aiDifficulty"))out["aiDifficulty"]=runtime.at("aiDifficulty");if(crashed){auto s=state_to_json(state);s["body"]=primary_body(state);s["reason"]=text(out["crash"],"reason","breakup");out["crash"]=s;}return out;}
 Ship Ship::from_json(const Json& j){Ship s;s.blueprint=j.at("design");s.parts=j.at("parts");s.state=state_from_json(j.at("state"));s.id=text(j,"bodyId");s.name=text(s.blueprint,"name");s.connections=j.value("connections",Json::array());s.runtime=j.value("cppRuntime",Json::object());s.frame=text(s.runtime,"frame",primary_body(s.state));if(!celestial_frame_known(s.frame))throw std::invalid_argument("Saved celestial frame is missing from the loaded catalog: "+s.frame);for(auto k:{"origin","config","mode","throttle","deltaV","rendezvous","maneuverPlan","combatAI","contactUntil","lastFuelLossKg","radarEnabled","communicationsEnabled","recoilMomentum","crash"})if(j.contains(k))s.runtime[k]=j[k];if(!j.contains("cppRuntime")&&j.contains("aiDifficulty"))s.runtime["aiDifficulty"]=j.at("aiDifficulty");s.crashed=j.contains("crashed")&&!j["crashed"].is_null()&&j["crashed"]!=false;s.target_id=text(j,"targetKey");s.hold_angle=number(j,"hold",s.state.theta);s.faction=text(j,"cppFaction",text(s.runtime,"origin","player")=="player"?"friendly":"neutral");s.ai=flag(j,"cppAI",s.runtime.contains("combatAI")&&s.runtime["combatAI"].is_object()&&flag(s.runtime["combatAI"],"active"));return s;}
 namespace {std::atomic<uint64_t> debris_visual_sequence{1};}
 void Simulation::reset_debris_visual_sources(){
@@ -271,25 +279,28 @@ const Json& Simulation::mass_for(const Ship& s,const std::vector<StatsPartState>
         // callers, including inactive parts without a view, retain all checks.
         if(prepared){stamp.definition=prepared->definition;stamp.x=prepared->values[0];stamp.y=prepared->values[1];stamp.angle=prepared->values[2];stamp.fuel=prepared->values[3];stamp.gun=prepared->values[8];stamp.infrared=prepared->values[9];stamp.laser=prepared->values[14];stamp.attached=prepared->flags[0];stamp.destroyed=prepared->flags[1];stamp.mirrored=prepared->flags[2];}
         else{stamp.definition=&catalog->definition(p);stamp.x=number(p,"x");stamp.y=number(p,"y");stamp.angle=number(p,"angle");stamp.fuel=number(p,"fuelKg");stamp.gun=number(p,"gunAimAngle");stamp.infrared=number(p,"infraredAimAngle");stamp.laser=number(p,"laserAimAngle");stamp.attached=flag(p,"attached",true);stamp.destroyed=flag(p,"destroyed");stamp.mirrored=flag(p,"mirrored");}
+        // Here attached tracks carried mass. The wreck remains destroyed for
+        // electrical, fuel-feed and collision checks.
+        if(stamp.attached&&stamp.destroyed)stamp.attached=flag(p,"cppArmorWreck");
         if(stamp.attached&&!stamp.destroyed&&!(prepared?prepared->flags[4]:flag(p,"electronicsFailed"))){energy+=prepared?prepared->values[4]:number(p,"chargeWh");capacity+=number(*stamp.definition,"capacityWh");}inputs.push_back(stamp);
     }
     if(cache.value.empty()||inputs!=cache.inputs){
         cache.geometry.resize(inputs.size());
         double mass=0,dry=0,fuel=0,armor=0;Vec2d sum;
-        for(size_t index=0;index<inputs.size();++index){const auto& stamp=inputs[index];if(!stamp.attached||stamp.destroyed)continue;auto& unit=cache.geometry[index];const auto& d=*stamp.definition;
+        for(size_t index=0;index<inputs.size();++index){const auto& stamp=inputs[index];if(!stamp.attached)continue;auto& unit=cache.geometry[index];const auto& d=*stamp.definition;
             const bool definition_changed=!unit.ready||unit.input.definition!=stamp.definition;
             if(definition_changed){unit.dry=number(d,"dryMassKg");unit.armor=number(d,"armorMassKg");unit.armor_inertia=number(d,"armorInertia");unit.first=number(d,"armorFirstMomentXKgM");unit.first_y=number(d,"armorFirstMomentYKgM");unit.center_y=number(d,"massCenterOffsetY",number(d,"centerOffsetY"));unit.core_dry=number(d,"coreDryMassKg",unit.dry);unit.has_inertia=d.contains("dryInertiaKgM2");unit.inertia=number(d,"dryInertiaKgM2");double width=number(d,"width"),height=number(d,"height");unit.shape_factor=text(d,"shape")=="circle"?sq(width)/8:(sq(width)+sq(height))/12;}
-            if(definition_changed||unit.input.x!=stamp.x||unit.input.y!=stamp.y||unit.input.angle!=stamp.angle||unit.input.gun!=stamp.gun||unit.input.infrared!=stamp.infrared||unit.input.laser!=stamp.laser||unit.input.mirrored!=stamp.mirrored){unit.extent=part_extent_hull(*catalog,s.parts[index]);unit.collision=part_collision_geometry(*catalog,s.parts[index],true);}
+            if(!stamp.destroyed&&(unit.input.destroyed||definition_changed||unit.input.x!=stamp.x||unit.input.y!=stamp.y||unit.input.angle!=stamp.angle||unit.input.gun!=stamp.gun||unit.input.infrared!=stamp.infrared||unit.input.laser!=stamp.laser||unit.input.mirrored!=stamp.mirrored)){unit.extent=part_extent_hull(*catalog,s.parts[index]);unit.collision=part_collision_geometry(*catalog,s.parts[index],true);}
             unit.input=stamp;unit.ready=true;
             double m=unit.dry+stamp.fuel;auto off=rotate({m>0?unit.first/m:0,unit.center_y*(stamp.mirrored?-1:1)},stamp.angle);
-            sum=sum+(Vec2d{stamp.x,stamp.y}+off)*m;mass+=m;dry+=unit.dry;fuel+=stamp.fuel;armor+=unit.armor;
+            sum=sum+(Vec2d{stamp.x,stamp.y}+off)*m;mass+=m;dry+=unit.dry;armor+=unit.armor;if(!stamp.destroyed)fuel+=stamp.fuel;
         }
         Vec2d center=mass>0?sum/mass:Vec2d{};double inertia=0,radius=.1;
-        for(size_t index=0;index<inputs.size();++index){const auto& stamp=inputs[index];if(!stamp.attached||stamp.destroyed)continue;const auto& unit=cache.geometry[index];double m=unit.dry+stamp.fuel;
+        for(size_t index=0;index<inputs.size();++index){const auto& stamp=inputs[index];if(!stamp.attached)continue;const auto& unit=cache.geometry[index];double m=unit.dry+stamp.fuel;
             auto off=rotate({m>0?unit.first/m:0,unit.center_y*(stamp.mirrored?-1:1)},stamp.angle),distance=Vec2d{stamp.x,stamp.y}+off-center;
             double own=unit.has_inertia?unit.inertia:(unit.core_dry+stamp.fuel)*unit.shape_factor;
             inertia+=own+unit.armor_inertia-(unit.first*unit.first+unit.first_y*unit.first_y)/std::max(m,1e-12)+m*distance.dot(distance);
-            for(const auto& ring:unit.extent)for(auto vertex:ring)include_radius(radius,vertex-center);
+            if(!stamp.destroyed)for(const auto& ring:unit.extent)for(auto vertex:ring)include_radius(radius,vertex-center);
         }
         double collision_radius=radius;for(size_t index=0;index<inputs.size();++index)if(inputs[index].attached&&!inputs[index].destroyed)for(const auto& ring:cache.geometry[index].collision)for(auto vertex:ring)include_radius(collision_radius,vertex-center);
         // This private value has only the fixed Catalog mass schema. Retain its
@@ -354,7 +365,7 @@ void Simulation::event(std::string m){events.push_back({{"time",time},{"text",m}
 uint32_t Simulation::random_u32(){uint32_t n=rng_state;n^=n<<13;n^=n>>17;n^=n<<5;rng_state=n;return n;}double Simulation::random01(){return random_u32()/4294967296.0;}
 Ship Simulation::make_ship(const Json& bp,const State& state,std::string origin){Ship s;s.blueprint=bp;migrate_legacy_armor_frames(*catalog,s.blueprint["parts"]);s.blueprint=normalize_panel_runtime_blueprint(*catalog,s.blueprint);s.parts=expand_panel_parts(*catalog,s.blueprint["parts"]);s.blueprint["parts"]=s.parts;for(auto& p:s.parts)initialize_part(*catalog,p);update_panel_leaf_poses(s.parts);s.id=text(s.blueprint,"rootId");s.name=text(s.blueprint,"name");s.state=state;s.frame=primary_body(state);s.hold_angle=state.theta;s.connections=catalog->connections(s.parts);s.runtime={{"origin",origin},{"separatedHull",false},{"mode","manual"},{"throttle",1},{"radarEnabled",true},{"communicationsEnabled",true},{"deltaV",0},{"commandLink",{{"connected",false}}}};refresh_stats(s);return s;}
 void Simulation::start_flight(const Json& input,bool populate){reset(pristine_design_blueprint(*catalog,input),populate);settings.erase("customCampaign");}
-void Simulation::reset(const Json& input,bool populate){auto bp=catalog->normalize_blueprint(input);auto groups=catalog->components(bp["parts"]);size_t preferred=0;bool chosen=false;for(size_t i=0;i<groups.size();++i)for(auto& p:groups[i])if(text(p,"id")==text(bp,"rootId")){preferred=i;chosen=true;}if(!chosen)preferred=0;ships.clear();controlled_kkv_id.clear();projectiles=debris=beams=nodes=events=Json::array();reset_debris_visual_sources();radar_sample_buckets_.clear();initial_blueprint_=bp;scene_=Json::object();time=0;warp=effective_warp_=1;actual_warp=0;throttle=1;mode="manual";paused=false;engine_latched=fire_latched=executing=physics_limited=false;input_turn=input_axial=input_lateral=0;target_id="";next_id=1;const auto reference=celestial_default_system();State state=circular_state(reference,require_celestial_body(reference).default_orbit_altitude_km,.35);auto main=bp;main["parts"]=groups[preferred];if(std::none_of(groups[preferred].begin(),groups[preferred].end(),[&](const Json& p){return text(p,"id")==text(bp,"rootId");}))main["rootId"]=groups[preferred][0]["id"];ships.push_back(make_ship(main,state));player_id=ships[0].id;auto base=ships[0].stats;for(size_t i=0;i<groups.size();++i)if(i!=preferred){auto b=bp;b["parts"]=groups[i];b.erase("rootId");auto s=make_ship(b,state);auto offset=rotate(com(s.stats)-com(base),state.theta);s.state.x+=offset.x/1000;s.state.y+=offset.y/1000;ships.push_back(std::move(s));}if(groups.size()>1)for(auto& hull:ships)hull.runtime["separatedHull"]=true;if(populate)fleet();refresh_orbital_roles();if(systems_step)systems_step(*this,0);refresh_prediction();event("新航行开始");}
+void Simulation::reset(const Json& input,bool populate){auto bp=catalog->normalize_blueprint(input);auto groups=catalog->components(bp["parts"]);size_t preferred=0;bool chosen=false;for(size_t i=0;i<groups.size();++i)for(auto& p:groups[i])if(text(p,"id")==text(bp,"rootId")){preferred=i;chosen=true;}if(!chosen)preferred=0;ships.clear();controlled_kkv_id.clear();pilot_attitude.clear();pilot_hold_angle=0;projectiles=debris=beams=nodes=events=Json::array();reset_debris_visual_sources();radar_sample_buckets_.clear();initial_blueprint_=bp;scene_=Json::object();time=0;warp=effective_warp_=1;actual_warp=0;throttle=1;mode="manual";paused=false;engine_latched=fire_latched=executing=physics_limited=false;input_turn=input_axial=input_lateral=0;target_id="";next_id=1;const auto reference=celestial_default_system();State state=circular_state(reference,require_celestial_body(reference).default_orbit_altitude_km,.35);auto main=bp;main["parts"]=groups[preferred];if(std::none_of(groups[preferred].begin(),groups[preferred].end(),[&](const Json& p){return text(p,"id")==text(bp,"rootId");}))main["rootId"]=groups[preferred][0]["id"];ships.push_back(make_ship(main,state));player_id=ships[0].id;auto base=ships[0].stats;for(size_t i=0;i<groups.size();++i)if(i!=preferred){auto b=bp;b["parts"]=groups[i];b.erase("rootId");auto s=make_ship(b,state);auto offset=rotate(com(s.stats)-com(base),state.theta);s.state.x+=offset.x/1000;s.state.y+=offset.y/1000;ships.push_back(std::move(s));}if(groups.size()>1)for(auto& hull:ships)hull.runtime["separatedHull"]=true;if(populate)fleet();refresh_orbital_roles();if(systems_step)systems_step(*this,0);refresh_prediction();event("新航行开始");}
 std::string projectile_faction(const Simulation& sim,const Json& packet){
     if(auto faction=packet.find("ownerFaction");faction!=packet.end()&&faction->is_string())return faction->get<std::string>();
     const auto* owner=sim.ship(text(packet,"ownerId",text(packet,"owner")));
@@ -402,7 +413,8 @@ void recognize_intact_saved_design(Simulation& sim,const Json& design){
     if(ids.empty())hull->runtime["separatedHull"]=false;
 }
 
-void inherit_separated_command(const Ship& parent,Ship& child){
+}
+void Simulation::inherit_separated_command(const Ship& parent,Ship& child){
     child.runtime["separatedHull"]=true;
     if(parent.faction!="enemy")return;
     child.ai=parent.ai;
@@ -414,7 +426,6 @@ void inherit_separated_command(const Ship& parent,Ship& child){
     }
     for(const auto key:{"aiCombatEnabled","aiWeaponsEnabled","aiPlanningEnabled","aiDifficulty"})
         if(parent.runtime.contains(key))child.runtime[key]=parent.runtime.at(key);
-}
 }
 void Simulation::refresh_orbital_roles(){
     for(auto& hull:ships){
@@ -446,6 +457,7 @@ void Simulation::refresh_orbital_roles(){
     // Keep a physical reference for the camera, orbit and save root when the
     // last pilot is lost. No thrust, AI, navigation or held fire is inherited.
     engine_latched=fire_latched=executing=false;input_turn=input_axial=input_lateral=0;
+    pilot_attitude.clear();pilot_hold_angle=0;
     nodes=Json::array();mode="manual";
 }
 
@@ -478,8 +490,48 @@ std::vector<const Json*> Simulation::propulsion_parts(const Ship& s,bool engines
     // Idle callers and unrestricted edits preserve the original full scan.
     result.reserve(s.parts.size());for(const auto& part:s.parts)result.push_back(&part);return result;
 }
-Json Simulation::drive(const Ship& s,double level,bool allow) const {level=std::clamp(level,0.0,1.0);if(level==0)return zero_drive_output();double fx=0,fy=0,tau=0,thrust=0,flow=0,power=0;Json flows=Json::object(),jets=Json::array();const auto& mass=mass_for(s);auto cm=com(mass);for(const auto* source:propulsion_parts(s,true))if(const auto& p=*source;live(p)&&flag(p,"enabled",true)&&!flag(p,"electronicsFailed")){const auto& d=catalog->definition(p);if(text(d,"category")!="engine"||flag(p,"engineThermalFailed")||(!flight_cheat(settings,s,"neverOverheat")&&engine_thermal_protected(p,d)))continue;const bool authored=d.contains("ntrVariant")||d.contains("chemicalVariant");std::string f=text(p,"fuelId",text(d,"fuelId"));if(!allow&&usable(*catalog,s,f)<=1e-8&&!flight_cheat(settings,s,"infiniteFuel"))continue;auto e=catalog->engines.at(text(p,"engineId",text(d,"engineId"))).at("performance").at(f);double isp=authored?number(d,"ispSeconds"):number(e,"ispSeconds");double force=(authored?number(d,"thrustN"):number(e,"thrustN"))*level;if(force<=0)continue;auto v=rotate({force,0},number(p,"angle"));double rate=force/(G0*isp);fx+=v.x;fy+=v.y;tau+=(number(p,"x")-cm.x)*v.y-(number(p,"y")-cm.y)*v.x;flow+=rate;thrust+=force;power+=number(d,"powerW");Json recipe=liquid_of(s,f)>1e-8?Json{{f,1}}:catalog->fuels.at(f).value("recipe",Json{{f,1}});for(auto& kv:recipe.items())flows[kv.key()]=number(flows,kv.key())+rate*kv.value().get<double>();Json jet={{"partId",text(p,"id")},{"forceN",force},{"level",level},{"angle",number(p,"angle")},{"fuelId",f},{"ispSeconds",isp}};if(d.contains("chemicalVariant")){jet["propulsionHeatW"]=number(d,"propulsionHeatW")*level;jet["referenceMinThrottle"]=number(d,"minThrottle");}if(d.contains("ntrVariant")){jet["propulsionHeatW"]=number(d,"propulsionHeatW")*level;jet["reactorThermalW"]=number(d,"reactorThermalW")*level;jet["jetPowerW"]=number(d,"jetPowerW")*level;jet["referenceMinThrottle"]=number(d,"minThrottle");}jets.push_back(std::move(jet));}return {{"fx",fx},{"fy",fy},{"torque",tau},{"thrustN",thrust},{"netThrustN",std::hypot(fx,fy)},{"flowKgS",flow},{"massFlowKgS",flow},{"powerW",power},{"flows",flows},{"fuelFlows",flows},{"jets",jets},{"entries",jets},{"ispSeconds",flow>0?thrust/(flow*G0):0}};}
-double Simulation::remaining_dv(const Ship& source) const {Ship s=source;double dv=0;for(size_t i=0;i<catalog->fuels.size()*2+1;++i){auto d=drive(s);double flow=number(d,"flowKgS");if(flow<=0)break;auto before=mass_for(s);double duration=1e100;for(auto& f:d["flows"].items())if(f.value().get<double>()>0)duration=std::min(duration,liquid_of(s,f.key())/f.value().get<double>());if(duration>=1e90||duration<=1e-12)break;consume(*catalog,s,d["flows"],duration);double after=number(mass_for(s),"massKg");if(after>0&&number(before,"massKg")>after)dv+=number(d,"netThrustN")/flow*std::log(number(before,"massKg")/after);}return dv;}
+Json Simulation::drive(const Ship& s,double level,bool allow) const {
+    level=std::clamp(level,0.0,1.0);
+    if(level==0)return zero_drive_output();
+    double fx=0,fy=0,tau=0,thrust=0,flow=0,power=0;
+    Json flows=Json::object(),jets=Json::array();
+    const auto& mass=mass_for(s);auto cm=com(mass);
+    for(const auto* source:propulsion_parts(s,true))if(const auto& p=*source;live(p)&&flag(p,"enabled",true)&&!flag(p,"electronicsFailed")){
+        const auto& d=catalog->definition(p);
+        if(text(d,"category")!="engine"||flag(p,"engineThermalFailed")||(!flight_cheat(settings,s,"neverOverheat")&&engine_thermal_protected(p,d)))continue;
+        const bool fusion=d.contains("fusionVariant");
+        const bool authored=fusion||d.contains("ntrVariant")||d.contains("chemicalVariant");
+        const std::string f=text(p,"fuelId",text(d,"fuelId"));
+        if(!allow&&usable(*catalog,s,f)<=1e-8&&!flight_cheat(settings,s,"infiniteFuel"))continue;
+        const auto& e=catalog->engines.at(text(p,"engineId",text(d,"engineId"))).at("performance").at(f);
+        const double isp=authored?number(d,"ispSeconds"):number(e,"ispSeconds");
+        const double effective_level=fusion?level*propulsion_section_factor(p):level;
+        const double force=(authored?number(d,"thrustN"):number(e,"thrustN"))*effective_level;
+        if(force<=0||isp<=0)continue;
+        const auto v=rotate({force,0},number(p,"angle"));
+        const double rate=force/(G0*isp);
+        fx+=v.x;fy+=v.y;tau+=(number(p,"x")-cm.x)*v.y-(number(p,"y")-cm.y)*v.x;
+        flow+=rate;thrust+=force;power+=number(d,"powerW");
+        // Fusion always draws the two physical liquids. The recipe itself is
+        // never a third resource, even when previewing an empty blueprint.
+        const Json recipe=!fusion&&liquid_of(s,f)>1e-8?Json{{f,1}}:catalog->fuels.at(f).value("recipe",Json{{f,1}});
+        for(const auto& kv:recipe.items())flows[kv.key()]=number(flows,kv.key())+rate*kv.value().get<double>();
+        Json jet={{"partId",text(p,"id")},{"forceN",force},{"level",effective_level},{"angle",number(p,"angle")},{"fuelId",f},{"ispSeconds",isp}};
+        if(authored){
+            // Only structural heat enters the vehicle, not jet kinetic power.
+            jet["propulsionHeatW"]=number(d,"propulsionHeatW")*effective_level;
+            jet["referenceMinThrottle"]=number(d,"minThrottle");
+        }
+        if(d.contains("ntrVariant")){
+            jet["reactorThermalW"]=number(d,"reactorThermalW")*level;
+            jet["jetPowerW"]=number(d,"jetPowerW")*level;
+        }
+        if(fusion)jet["jetPowerW"]=.5*force*G0*isp;
+        jets.push_back(std::move(jet));
+    }
+    return {{"fx",fx},{"fy",fy},{"torque",tau},{"thrustN",thrust},{"netThrustN",std::hypot(fx,fy)},{"flowKgS",flow},{"massFlowKgS",flow},{"powerW",power},{"flows",flows},{"fuelFlows",flows},{"jets",jets},{"entries",jets},{"ispSeconds",flow>0?thrust/(flow*G0):0}};
+}
+double Simulation::remaining_dv(const Ship& source) const {Ship s=source;double dv=0;for(size_t i=0;i<catalog->fuels.size()*2+1;++i){auto d=drive(s);double flow=number(d,"flowKgS");if(flow<=0)break;auto before=mass_for(s);double duration=1e100;for(auto& f:d["flows"].items())if(f.value().get<double>()>0)duration=std::min(duration,liquid_of(s,f.key())/f.value().get<double>());if(duration>=1e90||duration<=1e-12)break;consume(*catalog,s,d["flows"],duration);double after=number(mass_for(s),"massKg");if(after>0&&number(before,"massKg")>after)dv+=number(d,"netThrustN")/flow*std::log1p((number(before,"massKg")-after)/after);}return dv;}
 Json Simulation::allocate_rcs(const Ship& s,double torque,Vec2d force,std::map<std::string,double>* prepared_fuel,double power_budget,double dt,const Json* reserved,double maximum_nozzle_level) const {
     if(!std::isfinite(maximum_nozzle_level))throw std::invalid_argument("Nonfinite RCS actuator limit");
     const double actuator_limit=std::clamp(maximum_nozzle_level,0.,1.);
@@ -530,7 +582,7 @@ void Simulation::refresh_stats(Ship& s,bool calculate_mass,StatsMutationScope* m
     auto capture=[&](const Json& p,const Json* definition){
         StatsPartState stamp;const StatsScalarView view(p);if(profile)++mutations->input_part_reads_;
         stamp.flags={view.flag(StatsScalarView::attached,true),view.flag(StatsScalarView::destroyed),view.flag(StatsScalarView::mirrored),view.flag(StatsScalarView::enabled,true),view.flag(StatsScalarView::electronicsFailed),view.flag(StatsScalarView::crewDisabled)};
-        if(stamp.flags[0]&&!stamp.flags[1]){
+        if(stamp.flags[0]&&(!stamp.flags[1]||flag(p,"cppArmorWreck"))){
             if(!definition){definition=&catalog->definition(p);if(profile)++mutations->definition_reads_;}
             const auto& d=*definition;stamp.definition=definition;
             stamp.values={view.number(StatsScalarView::x),view.number(StatsScalarView::y),view.number(StatsScalarView::angle),view.number(StatsScalarView::fuelKg),view.number(StatsScalarView::chargeWh),view.number(StatsScalarView::temperatureK,285),view.number(StatsScalarView::health,number(d,"hp")),view.number(StatsScalarView::generatorLevel,1),view.number(StatsScalarView::gunAimAngle),view.number(StatsScalarView::infraredAimAngle),view.number(StatsScalarView::solarDeployment,1),view.number(StatsScalarView::radiatorDeployment,1),view.number(StatsScalarView::reactorDecayHeatW),view.flag(StatsScalarView::reactorScrammed)?1.:0.,view.number(StatsScalarView::laserAimAngle)};
@@ -670,14 +722,23 @@ const Simulation::ResourceDefinition& Simulation::resource_definition(const Json
     value.search_range=number(d,"searchRangeKm");value.tracking_range=number(d,"trackingRangeKm");value.communication=number(d,"communicationPowerW")>0;value.communication_power=number(d,"communicationPowerW",value.power);
     value.normal_angle=number(d,"normalAngle",PI/2);value.panel_area=number(d,"panelAreaM2");value.deployment=number(d,"deployment",1);value.absorptivity=number(d,"absorptivity");double width=number(d,"width"),height=number(d,"height");value.radiating_area=number(d,"radiatingAreaM2",2*(width*height+width*.5+height*.5));value.emissivity=number(d,"emissivity",value.solar?.85:.025);
     if(value.category=="crew"){value.damage_temperature=430;value.critical_temperature=650;}else if(value.capacity_wh>0){value.damage_temperature=550;value.critical_temperature=850;}else if(value.category=="engine"){bool nuclear=text(d,"engineKind")=="nuclear-thermal";value.damage_temperature=nuclear?1100:950;value.critical_temperature=nuclear?1800:1500;}else if(value.has_generator){bool rtg=text(d,"generatorKind")=="rtg";value.damage_temperature=rtg?800:1000;value.critical_temperature=rtg?1300:1500;}else if(value.category=="thermal"){value.damage_temperature=850;value.critical_temperature=1200;}else if(value.category=="tank"){value.damage_temperature=800;value.critical_temperature=1200;}else if(value.solar){value.damage_temperature=550;value.critical_temperature=900;}
-    if(d.contains("ntrVariant")||d.contains("chemicalVariant")){value.damage_temperature=number(d,"damageTemperatureK",value.damage_temperature);value.critical_temperature=number(d,"criticalTemperatureK",value.critical_temperature);}
+    if(d.contains("ntrVariant")||d.contains("chemicalVariant")||d.contains("fusionVariant")){value.damage_temperature=number(d,"damageTemperatureK",value.damage_temperature);value.critical_temperature=number(d,"criticalTemperatureK",value.critical_temperature);}
     value.vulnerable=value.capacity_wh>0||value.solar||value.has_generator||value.category=="sensor"||value.category=="control"||value.category=="rcs"||value.category=="weapon";
     return resource_definitions_.emplace(&definition,std::move(value)).first->second;
 }
 void Simulation::update_resources(Ship& s,double dt,const Json& main,const Json& rcs){
     ResourceThermalDefinitions thermal_definitions(*catalog);
-    std::vector<ResourcePartState> resource_state;resource_state.reserve(s.parts.size());
-    for(auto& part:s.parts)resource_state.emplace_back(part);
+    std::vector<ResourcePartState> resource_state;
+    // The prefetch lives only across the same read-only interval as the
+    // definitions. Never retain pointers after this synchronous resource pass.
+    auto* scope=ResourceDefinitionBorrow::current;
+    if(scope && scope->scalars && !s.parts.empty() && scope->scalars->size()==s.parts.size() &&
+       initial_resource_definition(*this,s,0,s.parts[0])){
+        resource_state.swap(*scope->scalars);
+    }else{
+        resource_state.reserve(s.parts.size());
+        for(auto& part:s.parts)resource_state.emplace_back(part);
+    }
     // Resource helpers below mutate parts/state/runtime only. This old mass
     // view is last consumed by recenter before s.stats is overwritten.
     const Json& before=s.stats;
@@ -688,7 +749,13 @@ void Simulation::update_resources(Ship& s,double dt,const Json& main,const Json&
     // Charge/fuel consumption before the heat loop does not change definition
     // inputs. Deployment and crew changes inside that loop still acquire an
     // updated definition at their original boundary below.
-    for(size_t index=0;index<s.parts.size();++index){const auto& p=s.parts[index];auto& state=resource_state[index];if(!(!state.flag(ResourcePartState::destroyed)&&state.flag(ResourcePartState::attached,true)))continue;const Json* prepared=initial_resource_definition(*this,s,index,p);const auto& d=prepared?*prepared:catalog->definition(p);const auto& coefficient=resource_definition(d);views[index]={&d,&coefficient,false,&thermal_definitions.get(d)};if(!state.flag(ResourcePartState::electronicsFailed)&&coefficient.retractable){bool thermal=coefficient.category=="thermal";double target=flag(p,thermal?"radiatorDeployed":"solarDeployed",true)?1:0;if(std::abs(number(p,thermal?"radiatorDeployment":"solarDeployment",1)-target)>1e-8)actuator_load+=20*panel_actuator_share(p);}}
+    size_t live_count=0;
+    bool has_panels=false,damaged_propulsion=false;
+    for(size_t index=0;index<s.parts.size();++index){const auto& p=s.parts[index];auto& state=resource_state[index];if(!(!state.flag(ResourcePartState::destroyed)&&state.flag(ResourcePartState::attached,true)))continue;const Json* prepared=initial_resource_definition(*this,s,index,p);const auto& d=prepared?*prepared:catalog->definition(p);const auto& coefficient=resource_definition(d);views[index]={&d,&coefficient,false,&thermal_definitions.get(d)};
+        ++live_count;
+        if(!damaged_propulsion&&coefficient.category=="engine"&&propulsion_leak_pending(p))damaged_propulsion=true;
+        has_panels=has_panels || coefficient.solar || coefficient.category=="thermal";
+        if(!state.flag(ResourcePartState::electronicsFailed)&&coefficient.retractable){bool thermal=coefficient.category=="thermal";double target=flag(p,thermal?"radiatorDeployed":"solarDeployed",true)?1:0;if(std::abs(number(p,thermal?"radiatorDeployment":"solarDeployment",1)-target)>1e-8)actuator_load+=20*panel_actuator_share(p);}}
     // End the borrowed-definition interval before the first resource writer.
     if(auto* borrowed=ResourceDefinitionBorrow::current)borrowed->release();
     bool actuators_powered=infinite_power||energy>1e-8||generation>=load+actuator_load; if(actuators_powered)load+=actuator_load;
@@ -699,9 +766,18 @@ void Simulation::update_resources(Ship& s,double dt,const Json& main,const Json&
     double change=std::clamp((generation-load)*dt/3600,-energy,room);
     s.runtime["unstoredGenerationJ"]=std::max(0.,(generation-delivered)*dt-std::max(0.,change)*3600);s.runtime["availableW"]=generation+energy*3600/dt;s.runtime["loadW"]=load;s.runtime["deliveredW"]=delivered;
     if(!infinite_power)for(size_t index=0;index<s.parts.size();++index){auto& p=s.parts[index];auto& state=resource_state[index];if((!state.flag(ResourcePartState::destroyed)&&state.flag(ResourcePartState::attached,true))&&!state.flag(ResourcePartState::electronicsFailed)){const auto& coefficient=*views[index].coefficients;if(coefficient.capacity_wh>0){double share=change>=0?coefficient.capacity_wh-state.number(ResourcePartState::chargeWh):state.number(ResourcePartState::chargeWh);state.value(ResourcePartState::chargeWh)=std::clamp(state.number(ResourcePartState::chargeWh)+change*(change>=0?(room>0?share/room:0):(energy>0?share/energy:0)),0.,coefficient.capacity_wh);}}}
-    Json flows=main.value("flows",Json::object());for(auto& entry:rcs.at("flows").items())flows[entry.key()]=number(flows,entry.key())+entry.value().get<double>();if(!infinite_fuel){consume(*catalog,s,flows,dt);if(!flows.empty())for(auto& state:resource_state)state.pull();}
-    struct JetHeat{int main_count=0;double rcs_power=0,rcs_export=0,joules_per_second=0,ntr_thermal=0,ntr_jet=0;};std::map<std::string,JetHeat> jet_heat;
-    for(const auto& j:main.at("jets")){auto& heat=jet_heat[text(j,"partId")];++heat.main_count;heat.joules_per_second+=j.contains("propulsionHeatW")?number(j,"propulsionHeatW"):.0005*.5*number(j,"forceN")*number(j,"ispSeconds")*G0;heat.ntr_thermal+=number(j,"reactorThermalW");heat.ntr_jet+=number(j,"jetPowerW");}
+    Json flows=main.value("flows",Json::object());for(auto& entry:rcs.at("flows").items())flows[entry.key()]=number(flows,entry.key())+entry.value().get<double>();
+    if(!infinite_fuel)consume(*catalog,s,flows,dt);
+    // Run on coast as well as powered ticks. Charge propulsive use first so
+    // leaks cannot report or spend the last kilogram a second time.
+    const double vented=damaged_propulsion?advance_propulsion_leaks(*catalog,s,dt,infinite_fuel):0.;
+    if(vented>0.){
+        consume(*catalog,s,{{"liquid-deuterium",.4*vented},{"liquid-helium3",.6*vented}},1.);
+        s.runtime["lastFuelLossKg"]=number(s.runtime,"lastFuelLossKg")+vented;
+    }
+    if((!infinite_fuel&&!flows.empty())||vented>0.)for(auto& state:resource_state)state.pull();
+    struct JetHeat{int main_count=0;double rcs_power=0,rcs_export=0,joules_per_second=0,ntr_thermal=0,jet_power=0;};std::map<std::string,JetHeat> jet_heat;
+    for(const auto& j:main.at("jets")){auto& heat=jet_heat[text(j,"partId")];++heat.main_count;heat.joules_per_second+=j.contains("propulsionHeatW")?number(j,"propulsionHeatW"):.0005*.5*number(j,"forceN")*number(j,"ispSeconds")*G0;heat.ntr_thermal+=number(j,"reactorThermalW");heat.jet_power+=number(j,"jetPowerW");}
     for(const auto& j:rcs.at("jets")){auto& heat=jet_heat[text(j,"partId")];heat.rcs_power+=number(j,"powerW");heat.rcs_export+=number(j,"electricalExhaustW");heat.joules_per_second+=number(j,"propulsionHeatW");}
     // Preserve source ordering, but carry thermal state as doubles through the
     // two circuits. JSON is updated at the boundary, after the same equations.
@@ -710,19 +786,46 @@ void Simulation::update_resources(Ship& s,double dt,const Json& main,const Json&
     std::vector<HeatUnit> units;units.reserve(s.parts.size());double fraction=load>0?delivered/load:0;
     auto radar=s.runtime.find("radar"),radio=s.runtime.find("commandLink");bool radar_online=radar!=s.runtime.end()&&flag(*radar,"online"),radio_online=radio!=s.runtime.end()&&flag(*radio,"online");
     Vec2d leak_force{};double leak_torque=0;
-    for(size_t index=0;index<s.parts.size();++index){auto& p=s.parts[index];auto& state=resource_state[index];if(!(!state.flag(ResourcePartState::destroyed)&&state.flag(ResourcePartState::attached,true)))continue;
-        const auto& d=*views[index].definition;const auto& coefficient=*views[index].coefficients;std::string id=text(p,"id"),category=coefficient.category;double electric=coefficient.idle;if(!state.flag(ResourcePartState::enabled,true)||state.flag(ResourcePartState::electronicsFailed)||category=="crew"&&state.flag(ResourcePartState::crewDisabled))electric=0;
-        auto jet=jet_heat.find(id);double propulsion_heat=0;if(jet!=jet_heat.end()){electric+=coefficient.power*jet->second.main_count+jet->second.rcs_power;propulsion_heat=jet->second.joules_per_second;}if(d.contains("chemicalVariant")||d.contains("rcsVariant"))p["lastPropulsionHeatW"]=propulsion_heat;if(d.contains("rcsVariant"))p["lastElectricalExhaustW"]=jet==jet_heat.end()?0.:jet->second.rcs_export;if(d.contains("ntrVariant")){p["lastNtrThermalW"]=jet==jet_heat.end()?0.:jet->second.ntr_thermal;p["lastNtrJetPowerW"]=jet==jet_heat.end()?0.:jet->second.ntr_jet;p["lastPropulsionHeatW"]=propulsion_heat;p["lastNtrExhaustPowerW"]=std::max(0.,number(p,"lastNtrThermalW")-propulsion_heat);}
+    bool wreck_vented=false;
+    auto vent_tank=[&](Json& p,ResourcePartState& state,const Json& d,double temperature,double dry,bool refill){
+        const auto vent=advance_tank_venting(*catalog,p,d,dt,refill);
+        state.pull();
+        if(vent.lost_kg>0.&&state.flag(ResourcePartState::destroyed))wreck_vented=true;
+        auto local=rotate(vent.impulse_local_ns,state.number(ResourcePartState::angle)),impulse=rotate(local,s.state.theta);
+        s.state.vx+=impulse.x/std::max(1.,number(before,"massKg"))/1000;
+        s.state.vy+=impulse.y/std::max(1.,number(before,"massKg"))/1000;
+        double angular=(state.number(ResourcePartState::x)-com(before).x)*local.y-(state.number(ResourcePartState::y)-com(before).y)*local.x+vent.local_torque_ns;
+        s.state.omega+=angular/number(before,"inertiaKgM2");
+        leak_force=leak_force+impulse/std::max(dt,1e-12);
+        leak_torque+=angular/std::max(dt,1e-12);
+        s.runtime["lastFuelLossKg"]=number(s.runtime,"lastFuelLossKg")+vent.lost_kg;
+        return std::clamp(temperature-vent.cooling_j/std::max(1.,dry*number(d,"heatCapacityJKgK",700)),3.,20000.);
+    };
+    auto vent_cabin=[&](ResourcePartState& state){
+        state.value(ResourcePartState::pressureKPa)=std::max(0.,state.number(ResourcePartState::pressureKPa,101.3)-state.number(ResourcePartState::pressureLeakKPaS)*dt);
+    };
+    // All panels in this heat model use the same center-of-mass illumination.
+    // The separate electrical generation model keeps its per-panel offsets.
+    const double illumination=has_panels?sunlight_visibility({s.state.x,s.state.y},s.state.t):0.;
+    const double non_solar=number(s.runtime,"generationW")-number(s.runtime,"solarGenerationW");
+    struct HeatInput { double capacity,initial_temperature,between_steps_j,temperature,q; };
+    // Each job owns one part and its scratch state. Never touch the shared
+    // definition cache, circuits, or accumulate impulses from worker threads.
+    auto prepare_heat=[&](size_t index)->HeatInput{
+        auto& p=s.parts[index];
+        auto& state=resource_state[index];
+        const auto& d=*views[index].definition;const auto& coefficient=*views[index].coefficients;const auto& category=coefficient.category;const auto id=text(p,"id");double electric=coefficient.idle;if(!state.flag(ResourcePartState::enabled,true)||state.flag(ResourcePartState::electronicsFailed)||category=="crew"&&state.flag(ResourcePartState::crewDisabled))electric=0;
+        auto jet=jet_heat.find(id);double propulsion_heat=0;if(jet!=jet_heat.end()){electric+=coefficient.power*jet->second.main_count+jet->second.rcs_power;propulsion_heat=jet->second.joules_per_second;}if(d.contains("chemicalVariant")||d.contains("rcsVariant")||d.contains("fusionVariant"))p["lastPropulsionHeatW"]=propulsion_heat;if(d.contains("fusionVariant"))p["lastFusionJetPowerW"]=jet==jet_heat.end()?0.:jet->second.jet_power;if(d.contains("rcsVariant"))p["lastElectricalExhaustW"]=jet==jet_heat.end()?0.:jet->second.rcs_export;if(d.contains("ntrVariant")){p["lastNtrThermalW"]=jet==jet_heat.end()?0.:jet->second.ntr_thermal;p["lastNtrJetPowerW"]=jet==jet_heat.end()?0.:jet->second.jet_power;p["lastPropulsionHeatW"]=propulsion_heat;p["lastNtrExhaustPowerW"]=std::max(0.,number(p,"lastNtrThermalW")-propulsion_heat);}
         if(state.flag(ResourcePartState::enabled,true)&&!state.flag(ResourcePartState::electronicsFailed)){
             if(radar_online&&(coefficient.search_range>0||coefficient.tracking_range>0))electric+=coefficient.power;
             if(radio_online&&coefficient.communication)electric+=coefficient.communication_power;
         }
-        double dump=0,non_solar=number(s.runtime,"generationW")-number(s.runtime,"solarGenerationW");if(coefficient.has_generator&&non_solar>0)dump=generator_dump*state.number(ResourcePartState::lastGeneratorPowerW)/non_solar;
+        double dump=0;if(coefficient.has_generator&&non_solar>0)dump=generator_dump*state.number(ResourcePartState::lastGeneratorPowerW)/non_solar;
         p["lastElectricalW"]=electric*fraction;
         double generator_heat=state.number(ResourcePartState::lastGeneratorWasteW);if(coefficient.fission){generator_heat=advance_reactor(p,d,dt).heat_j/dt;state.pull();p["reactorIntegratedThisStep"]=true;}else if(is_rtg(d))p["reactorIntegratedThisStep"]=true; // Shared transient source guard, consumed before dead-source advancement; no RTG fission state.
         double q=electric*fraction*coefficient.heat_fraction+(!state.flag(ResourcePartState::crewDisabled)?coefficient.metabolic:0)+generator_heat+dump+state.number(ResourcePartState::externalHeatW);state.value(ResourcePartState::externalHeatW)=0;q+=propulsion_heat-(jet==jet_heat.end()?0.:jet->second.rcs_export);
         if(coefficient.retractable&&!state.flag(ResourcePartState::electronicsFailed)&&actuators_powered){std::string key=category=="thermal"?"radiatorDeployment":"solarDeployment";double target=flag(p,category=="thermal"?"radiatorDeployed":"solarDeployed",true)?1:0,current=number(p,key,1);if(std::abs(target-current)>1e-8)q+=20*panel_actuator_share(p)*fraction;const double next=current+std::clamp(target-current,-dt/2,dt/2);views[index].definition_dirty=!p.contains(key)||next!=current;p[key]=next;state.refresh(category=="thermal"?ResourcePartState::radiatorDeployment:ResourcePartState::solarDeployment);}
-        if(category=="thermal"||coefficient.solar){double angle=state.number(ResourcePartState::angle)+s.state.theta+coefficient.normal_angle*(state.flag(ResourcePartState::mirrored)?-1:1),visibility=sunlight_visibility({s.state.x,s.state.y},s.state.t),absorbed=(category=="thermal"?coefficient.absorptivity:.9)*1361*coefficient.panel_area*std::abs(std::cos(angle))*visibility*coefficient.deployment;double used=number(s.runtime,"solarGenerationW")>0?solar_used*state.number(ResourcePartState::lastGeneratorPowerW)/number(s.runtime,"solarGenerationW"):0;q+=std::max(0.,absorbed-used);p["thermalSolarW"]=absorbed;}
+        if(category=="thermal"||coefficient.solar){double angle=state.number(ResourcePartState::angle)+s.state.theta+coefficient.normal_angle*(state.flag(ResourcePartState::mirrored)?-1:1),visibility=illumination,absorbed=(category=="thermal"?coefficient.absorptivity:.9)*1361*coefficient.panel_area*std::abs(std::cos(angle))*visibility*coefficient.deployment;double used=number(s.runtime,"solarGenerationW")>0?solar_used*state.number(ResourcePartState::lastGeneratorPowerW)/number(s.runtime,"solarGenerationW"):0;q+=std::max(0.,absorbed-used);p["thermalSolarW"]=absorbed;}
         double capacity=views[index].thermal->capacity(p),initial_temperature=state.number(ResourcePartState::temperatureK,285),weapon_heat=std::max(0.,state.number(ResourcePartState::weaponHeatGeneratedJ)-state.number(ResourcePartState::cppWeaponHeatAccountedJ));
         const double between_steps_j=(initial_temperature-state.number(ResourcePartState::cppThermalAccountedTemperatureK,initial_temperature-weapon_heat/capacity))*capacity;
         state.value(ResourcePartState::cppWeaponHeatAccountedJ)=state.number(ResourcePartState::weaponHeatGeneratedJ);p["lastWeaponWasteHeatW"]=weapon_heat/std::max(dt,1e-12);
@@ -733,8 +836,40 @@ void Simulation::update_resources(Ship& s,double dt,const Json& main,const Json&
         if(!never_overheat&&!implicit_coast_thermal){if(heat.definition().engine){const double nozzle_heat=std::max(0.,propulsion_heat)*heat.definition().nozzle_heat_share;heat.apply_engine_nozzle_heat(capacity,nozzle_heat*dt);heat.apply_engine_body_heat(capacity,(q-nozzle_heat)*dt);p["lastNozzleAbsorbedHeatW"]=nozzle_heat;}else heat.apply_body_heat(capacity,q*dt);}
         else if(heat.definition().engine)p["lastNozzleAbsorbedHeatW"]=0.;
         double temperature=never_overheat?285:std::clamp(heat.mean_temperature(),3.,20000.);p["lastWasteHeatW"]=q;p["lastCircuitHeatW"]=0;state.value(ResourcePartState::lastRadiatedHeatW)=0;
-        if(category=="tank"&&tank_has_opening(p)&&state.number(ResourcePartState::fuelKg)>0){heat.set_mean_temperature(temperature);heat.flush(p);auto vent=advance_tank_venting(*catalog,p,d,dt,infinite_fuel);state.pull();double lost=vent.lost_kg;temperature=std::clamp(temperature-vent.cooling_j/std::max(1.,coefficient.dry*number(d,"heatCapacityJKgK",700)),3.,20000.);auto local=rotate(vent.impulse_local_ns,state.number(ResourcePartState::angle)),impulse=rotate(local,s.state.theta);s.state.vx+=impulse.x/std::max(1.,number(before,"massKg"))/1000;s.state.vy+=impulse.y/std::max(1.,number(before,"massKg"))/1000;double angular=(state.number(ResourcePartState::x)-com(before).x)*local.y-(state.number(ResourcePartState::y)-com(before).y)*local.x+vent.local_torque_ns;s.state.omega+=angular/number(before,"inertiaKgM2");leak_force=leak_force+impulse/std::max(dt,1e-12);leak_torque+=angular/std::max(dt,1e-12);s.runtime["lastFuelLossKg"]=number(s.runtime,"lastFuelLossKg")+lost;}
-        if(category=="crew"&&state.number(ResourcePartState::pressureLeakKPaS)>0){state.value(ResourcePartState::pressureKPa)=std::max(0.,state.number(ResourcePartState::pressureKPa,101.3)-state.number(ResourcePartState::pressureLeakKPaS)*dt);if(state.number(ResourcePartState::pressureKPa)<30){state.value(ResourcePartState::crewAlive)=0;state.value(ResourcePartState::crewDisabled)=true;views[index].definition_dirty=true;}}
+        return {capacity,initial_temperature,between_steps_j,temperature,q};
+    };
+    constexpr size_t heat_batch=48;
+    std::vector<HeatInput> inputs;
+    if(live_count>=2*heat_batch && simulation_workers()>1){
+        inputs.resize(s.parts.size());
+        parallel_batches(inputs.size(),heat_batch,[&](size_t first,size_t last){
+            for(size_t index=first;index<last;++index)
+                if(views[index].definition)inputs[index]=prepare_heat(index);
+        });
+    }
+    for(size_t index=0;index<s.parts.size();++index){
+        auto& p=s.parts[index];
+        auto& state=resource_state[index];
+        if(!views[index].definition){
+            // Trapped inventory can only escape through the wreck's own
+            // openings. Never join the live thermal or propellant networks.
+            if(state.flag(ResourcePartState::destroyed)&&state.flag(ResourcePartState::attached,true)&&flag(p,"cppArmorWreck")){
+                const auto& d=catalog->definition(p);
+                const auto category=text(d,"category");
+                if(category=="tank"&&tank_has_opening(p)){
+                    const double temperature=vent_tank(p,state,d,state.number(ResourcePartState::temperatureK,285.),number(d,"dryMassKg"),false);
+                    state.value(ResourcePartState::temperatureK)=temperature;
+                }else if(category=="crew"&&state.number(ResourcePartState::pressureLeakKPaS)>0)vent_cabin(state);
+            }
+            continue;
+        }
+        const auto& d=*views[index].definition;
+        const auto& coefficient=*views[index].coefficients;
+        std::string category=coefficient.category;
+        auto [capacity,initial_temperature,between_steps_j,temperature,q]=inputs.empty()?prepare_heat(index):inputs[index];
+        auto& heat=*heat_states[index];
+        if(category=="tank"&&tank_has_opening(p)&&state.number(ResourcePartState::fuelKg)>0){heat.set_mean_temperature(temperature);heat.flush(p);temperature=vent_tank(p,state,d,temperature,coefficient.dry,infinite_fuel);}
+        if(category=="crew"&&state.number(ResourcePartState::pressureLeakKPaS)>0){vent_cabin(state);if(state.number(ResourcePartState::pressureKPa)<30){state.value(ResourcePartState::crewAlive)=0;state.value(ResourcePartState::crewDisabled)=true;views[index].definition_dirty=true;}}
         if(state.flag(ResourcePartState::thermalRunaway)&&!never_overheat&&!is_armor_frame(p)){state.value(ResourcePartState::chargeWh)=0;temperature=std::min(1800.,temperature+35*dt);state.value(ResourcePartState::health)=std::max(0.,state.number(ResourcePartState::health)-coefficient.hp*.035*dt);}
         if(views[index].definition_dirty){views[index].definition=&catalog->definition(p);views[index].coefficients=&resource_definition(*views[index].definition);views[index].thermal=&thermal_definitions.get(*views[index].definition);heat.rebind(*views[index].thermal);views[index].definition_dirty=false;}const auto& updated_coefficients=*views[index].coefficients;const auto& circuit=updated_coefficients.circuit;int group=circuit=="low"?0:circuit=="high"?1:-1;if(category=="thermal"&&(!state.flag(ResourcePartState::enabled,true)||state.flag(ResourcePartState::electronicsFailed)||delivered<=0)||updated_coefficients.fission&&flag(p,"reactorCoolantLost")||updated_coefficients.panel_area>0&&!panel_has_root_circuit(p))group=-1;
         heat.set_mean_temperature(temperature);
@@ -833,12 +968,12 @@ void Simulation::update_resources(Ship& s,double dt,const Json& main,const Json&
                 heat.apply_body_heat(unit.capacity,(relaxed-initial)*body_capacity);
                 initial=std::max(3.,heat.body_temperature(unit.capacity));
             }
-            double extra=definition.contains("ntrVariant")?number(definition,"builtInCoolingAreaM2"):0,extra_emissivity=number(definition,"builtInCoolingEmissivity",.88),effective=area*emissivity+extra*extra_emissivity,total=area+extra;
+            double extra=engine_has_integrated_cooling(definition)?number(definition,"builtInCoolingAreaM2"):0,extra_emissivity=number(definition,"builtInCoolingEmissivity",.88),effective=area*emissivity+extra*extra_emissivity,total=area+extra;
             const double implicit_src=implicit_coast_thermal?unit.source_w:0.;
             double final=never_overheat?285:thermal_next(initial,body_capacity,implicit_src,total,total>0?effective/total:emissivity,dt);
             unit.radiated_j=never_overheat?0.:std::max(0.,(initial-final)*body_capacity+implicit_src*dt);
             if(!never_overheat)heat.apply_body_heat(unit.capacity,(final-initial)*body_capacity);
-            if(definition.contains("ntrVariant"))p["lastBuiltInCoolingW"]=unit.radiated_j/std::max(dt,1e-12)*(effective>0?extra*extra_emissivity/effective:0);
+            if(engine_has_integrated_cooling(definition))p["lastBuiltInCoolingW"]=unit.radiated_j/std::max(dt,1e-12)*(effective>0?extra*extra_emissivity/effective:0);
             if(heat.definition().engine){const double nozzle_capacity=unit.capacity*heat.definition().nozzle_fraction,nozzle_initial=std::max(3.,heat.nozzle_temperature(unit.capacity));const double nozzle_final=never_overheat?285:thermal_next(nozzle_initial,nozzle_capacity,0,nozzle_area,heat.definition().nozzle_emissivity,dt),nozzle_radiated=never_overheat?0.:std::max(0.,(nozzle_initial-nozzle_final)*nozzle_capacity);if(!never_overheat)heat.apply_engine_nozzle_heat(unit.capacity,-nozzle_radiated);p["lastNozzleRadiatedHeatW"]=nozzle_radiated/std::max(dt,1e-12);unit.radiated_j+=nozzle_radiated;heat.update_engine_protection(unit.capacity,never_overheat);}
             state.value(ResourcePartState::lastRadiatedHeatW)=unit.radiated_j/std::max(dt,1e-12);
         }
@@ -875,10 +1010,27 @@ void Simulation::update_resources(Ship& s,double dt,const Json& main,const Json&
     // their view explicitly. All final runtime values are captured after heat,
     // failure and venting, at the exact old mass/refresh boundary.
     std::vector<StatsPartState> prepared(s.parts.size());
-    for(size_t index=0;index<s.parts.size();++index){const auto& p=s.parts[index];auto& state=resource_state[index];auto& view=views[index];if(view.definition_dirty||(!view.definition&&(!state.flag(ResourcePartState::destroyed)&&state.flag(ResourcePartState::attached,true))))view.definition=&catalog->definition(p);auto& stamp=prepared[index];stamp.flags={state.flag(ResourcePartState::attached,true),state.flag(ResourcePartState::destroyed),state.flag(ResourcePartState::mirrored),state.flag(ResourcePartState::enabled,true),state.flag(ResourcePartState::electronicsFailed),state.flag(ResourcePartState::crewDisabled)};if(view.definition){const auto& d=*view.definition;stamp.definition=&d;stamp.values={state.number(ResourcePartState::x),state.number(ResourcePartState::y),state.number(ResourcePartState::angle),state.number(ResourcePartState::fuelKg),state.number(ResourcePartState::chargeWh),state.number(ResourcePartState::temperatureK,285),state.number(ResourcePartState::health,number(d,"hp")),state.number(ResourcePartState::generatorLevel,1),state.number(ResourcePartState::gunAimAngle),state.number(ResourcePartState::infraredAimAngle),state.number(ResourcePartState::solarDeployment,1),state.number(ResourcePartState::radiatorDeployment,1),state.number(ResourcePartState::reactorDecayHeatW),state.flag(ResourcePartState::reactorScrammed)?1.:0.,state.number(ResourcePartState::laserAimAngle)};}}
-    const auto& after=mass_for(s,&prepared);if(std::abs(number(before,"inertiaKgM2")-number(after,"inertiaKgM2"))>1e-8&&number(before,"fuelKg")==number(after,"fuelKg"))s.state.omega*=number(before,"inertiaKgM2")/number(after,"inertiaKgM2");recenter(s,before,after);reuse_json_storage(s.stats,after);refresh_stats(s,false,nullptr,&prepared);
+    for(size_t index=0;index<s.parts.size();++index){const auto& p=s.parts[index];auto& state=resource_state[index];auto& view=views[index];if(view.definition_dirty||(!view.definition&&state.flag(ResourcePartState::attached,true)&&(!state.flag(ResourcePartState::destroyed)||flag(p,"cppArmorWreck"))))view.definition=&catalog->definition(p);auto& stamp=prepared[index];stamp.flags={state.flag(ResourcePartState::attached,true),state.flag(ResourcePartState::destroyed),state.flag(ResourcePartState::mirrored),state.flag(ResourcePartState::enabled,true),state.flag(ResourcePartState::electronicsFailed),state.flag(ResourcePartState::crewDisabled)};if(view.definition){const auto& d=*view.definition;stamp.definition=&d;stamp.values={state.number(ResourcePartState::x),state.number(ResourcePartState::y),state.number(ResourcePartState::angle),state.number(ResourcePartState::fuelKg),state.number(ResourcePartState::chargeWh),state.number(ResourcePartState::temperatureK,285),state.number(ResourcePartState::health,number(d,"hp")),state.number(ResourcePartState::generatorLevel,1),state.number(ResourcePartState::gunAimAngle),state.number(ResourcePartState::infraredAimAngle),state.number(ResourcePartState::solarDeployment,1),state.number(ResourcePartState::radiatorDeployment,1),state.number(ResourcePartState::reactorDecayHeatW),state.flag(ResourcePartState::reactorScrammed)?1.:0.,state.number(ResourcePartState::laserAimAngle)};}}
+    const auto& after=mass_for(s,&prepared);if(!wreck_vented&&std::abs(number(before,"inertiaKgM2")-number(after,"inertiaKgM2"))>1e-8&&number(before,"fuelKg")==number(after,"fuelKg"))s.state.omega*=number(before,"inertiaKgM2")/number(after,"inertiaKgM2");recenter(s,before,after);reuse_json_storage(s.stats,after);refresh_stats(s,false,nullptr,&prepared);
 }
-void Simulation::integrate_ship(Ship& s,double h,const Json* prepared_navigation){if(s.crashed)return;std::chrono::steady_clock::time_point profile_stage;if(profile_integration_)profile_stage=std::chrono::steady_clock::now();auto profile_boundary=[&](double& counter){if(profile_integration_){auto next=std::chrono::steady_clock::now();counter+=std::chrono::duration<double,std::milli>(next-profile_stage).count();profile_stage=next;}};bool control=controllable(s);bool active=s.id==player_id&&!friendly_ai_proxy_enabled(s);Json computed_navigation;if(!prepared_navigation)computed_navigation=flight_navigation_control(*this,s,h);const auto& nav=prepared_navigation?*prepared_navigation:computed_navigation;double command=active?(engine_latched?throttle:0):number(s.runtime,"commandThrottle");std::string attitude=active?mode:text(s.runtime,"mode","manual");double turn=active?input_turn:number(s.runtime,"turn");double ax=active?input_axial:number(s.runtime,"rcsAxial"),lat=active?input_lateral:number(s.runtime,"rcsLateral");bool hasTarget=false;double heading=s.hold_angle;if(flag(nav,"active")){command=number(nav,"throttle");heading=number(nav,"heading",s.state.theta);hasTarget=true;}else if(s.runtime.contains("desiredAngle")&&!active){heading=number(s.runtime,"desiredAngle");hasTarget=true;}else if(attitude=="hold"){heading=s.hold_angle;hasTarget=true;}else if(attitude=="prograde"||attitude=="retrograde"){auto q=orbital_elements(s.state,primary_body(s.state));heading=std::atan2(number(q,"vy"),number(q,"vx"))+(attitude=="retrograde"?PI:0);hasTarget=true;}else if(attitude=="radial-out"||attitude=="radial-in"){auto q=orbital_elements(s.state,primary_body(s.state));heading=number(q,"angle")+(attitude=="radial-in"?PI:0);hasTarget=true;}else if(attitude=="target"||attitude=="anti-target"||attitude=="target-normal"){auto target=navigation_target_state(*this,active?target_id:s.target_id);if(!target.is_null()){auto t=state_from_json(target["state"]);heading=std::atan2(t.y-s.state.y,t.x-s.state.x)+(attitude=="anti-target"?PI:attitude=="target-normal"?PI/2:0);hasTarget=true;}}
+void Simulation::integrate_ship(Ship& s,double h,const Json* prepared_navigation,const State* prepared_coast){if(s.crashed)return;std::chrono::steady_clock::time_point profile_stage;if(profile_integration_)profile_stage=std::chrono::steady_clock::now();auto profile_boundary=[&](double& counter){if(profile_integration_){auto next=std::chrono::steady_clock::now();counter+=std::chrono::duration<double,std::milli>(next-profile_stage).count();profile_stage=next;}};
+    const bool control=controllable(s);
+    const bool manual_pilot=s.id==player_id&&pilot_override();
+    const bool active=s.id==player_id&&(manual_pilot||!friendly_ai_proxy_enabled(s));
+    Json computed_navigation;
+    if(!prepared_navigation)computed_navigation=flight_navigation_control(*this,s,h);
+    const auto& nav=prepared_navigation?*prepared_navigation:computed_navigation;
+    double command=active?(engine_latched?throttle:0):number(s.runtime,"commandThrottle");
+    std::string attitude=manual_pilot?(pilot_attitude.empty()?"manual":pilot_attitude):
+                         active?mode:text(s.runtime,"mode","manual");
+    double turn=active?input_turn:number(s.runtime,"turn");
+    double ax=active?input_axial:number(s.runtime,"rcsAxial"),lat=active?input_lateral:number(s.runtime,"rcsLateral");
+    bool hasTarget=false;
+    double heading=s.hold_angle;
+    if(flag(nav,"active")){command=number(nav,"throttle");heading=number(nav,"heading",s.state.theta);hasTarget=true;}
+    else if(s.runtime.contains("desiredAngle")&&!active){heading=number(s.runtime,"desiredAngle");hasTarget=true;}
+    else if(attitude=="hold"){heading=manual_pilot?pilot_hold_angle:s.hold_angle;hasTarget=true;}
+    else if(attitude=="prograde"||attitude=="retrograde"){auto q=orbital_elements(s.state,primary_body(s.state));heading=std::atan2(number(q,"vy"),number(q,"vx"))+(attitude=="retrograde"?PI:0);hasTarget=true;}else if(attitude=="radial-out"||attitude=="radial-in"){auto q=orbital_elements(s.state,primary_body(s.state));heading=number(q,"angle")+(attitude=="radial-in"?PI:0);hasTarget=true;}else if(attitude=="target"||attitude=="anti-target"||attitude=="target-normal"){auto target=navigation_target_state(*this,active?target_id:s.target_id);if(!target.is_null()){auto t=state_from_json(target["state"]);heading=std::atan2(t.y-s.state.y,t.x-s.state.x)+(attitude=="anti-target"?PI:attitude=="target-normal"?PI/2:0);hasTarget=true;}}
     const bool player_warp_still=active&&player_controls_locked()&&!flag(nav,"active");
     const bool warp_coast_lock=player_warp_still||(!active&&effective_warp_>10.&&!flag(nav,"active"));
     if(warp_coast_lock){command=turn=ax=lat=0;hasTarget=false;attitude="manual";if(player_warp_still){s.state.omega=0.;s.hold_angle=s.state.theta;}}
@@ -894,41 +1046,100 @@ void Simulation::integrate_ship(Ship& s,double h,const Json* prepared_navigation
     // set and fail to scale the full-setting physical output consistently.
     const double nozzle_limit=active&&!flag(nav,"active")&&!hasTarget&&!flag(s.runtime,"brake")?manual_rcs_level:1.;
     Vec2d requestedRcs=flag(nav,"active")&&nav.contains("rcsForce")?Vec2d{number(nav["rcsForce"],"x"),number(nav["rcsForce"],"y")}:Vec2d{ax*(ax>=0?fxmax:fxnegative)*manual_rcs_level,lat*(lat>=0?fymax:fynegative)*manual_rcs_level};double requested_torque=control?(I*alpha-(hasTarget||flag(s.runtime,"brake")?number(main,"torque"):0)):0;Json computed_rcs;const Json* rcs_output=&zero_rcs_output();if(requested_torque!=0||requestedRcs.x!=0||requestedRcs.y!=0){computed_rcs=allocate_rcs(s,requested_torque,requestedRcs,&rcs_fuel,flight_cheat(settings,s,"infiniteElectricity")?1e100:std::max(0.,available-number(s.runtime,"basePowerW")-number(s.runtime,"externalPowerW")-number(main,"powerW")),h,&main["flows"],nozzle_limit);rcs_output=&computed_rcs;}if(!control||!flight_cheat(settings,s,"infiniteElectricity")&&number(s.runtime,"basePowerW")+number(s.runtime,"externalPowerW")+number(main,"powerW")+number(*rcs_output,"powerW")>available+1e-8)rcs_output=&zero_rcs_output();const auto& rcs=*rcs_output;alpha=(number(main,"torque")+number(rcs,"torque"))/I;
-    profile_boundary(integration_profile_.control);auto old=s.state;double fx=number(main,"fx")+number(rcs,"fx"),fy=number(main,"fy")+number(rcs,"fy"),flow=number(main,"flowKgS");for(auto& kv:rcs["flows"].items())flow+=kv.value().get<double>();auto acceleration=[&](double t){if(fx==0&&fy==0)return Vec2d{};double elapsed=t-old.t,theta=old.theta+old.omega*elapsed+alpha*elapsed*elapsed/2;auto force=rotate({fx,fy},theta);double mass=std::max(initial_dry_mass,initial_mass-(flight_cheat(settings,s,"infiniteFuel")?0:flow*elapsed));return force/(std::max(1.0,mass)*1000);};s.state=(fx==0&&fy==0&&effective_warp_>10.&&!flag(nav,"active"))?conic_state_at(old,old.t+h,primary_body(old)):rk4_thrust(old,h,acceleration);record_celestial_transfer_impulse(s,acceleration(old.t+h/2),h);s.state.omega=old.omega+alpha*h;s.state.theta=wrap_angle(old.theta+old.omega*h+alpha*h*h/2);profile_boundary(integration_profile_.orbit);if(s.runtime.contains("maneuverPlan")&&s.runtime["maneuverPlan"].is_object()&&flag(s.runtime["maneuverPlan"],"manual"))record_manual_maneuver_impulse(*this,s,acceleration(old.t+h/2),h);else record_navigation_impulse(*this,s.id,acceleration(old.t+h/2),h);s.runtime["deltaV"]=number(s.runtime,"deltaV")+std::hypot(fx,fy)/std::max(1.0,initial_mass)*h/1000;s.runtime["lastThrustN"]=number(main,"thrustN");s.runtime["lastNetThrustN"]=number(main,"netThrustN");s.runtime["lastMassFlowKgS"]=number(main,"flowKgS");reuse_json_storage(s.runtime["lastEngineJets"],main["jets"]);reuse_json_storage(s.runtime["lastRcsJets"],rcs["jets"]);s.runtime["mode"]=attitude;s.runtime["throttle"]=active?throttle:number(s.runtime,"commandThrottle");profile_boundary(integration_profile_.control);control_mass.release();update_resources(s,h,main,rcs);profile_boundary(integration_profile_.resources);
-    bool near_surface=false;for(const auto& id:std::vector<std::string>{primary_body(s.state)}){auto b=body(id,s.state.t);if(std::hypot(s.state.x-b.x,s.state.y-b.y)<=b.r+require_celestial_body(id).atmosphere_km+number(s.stats,"radius")/1000+.001)near_surface=true;}
+    profile_boundary(integration_profile_.control);auto old=s.state;double fx=number(main,"fx")+number(rcs,"fx"),fy=number(main,"fy")+number(rcs,"fy"),flow=number(main,"flowKgS");for(auto& kv:rcs["flows"].items())flow+=kv.value().get<double>();auto thrust_acceleration=[&](double t,double x,double y){if(x==0&&y==0)return Vec2d{};double elapsed=t-old.t,theta=old.theta+old.omega*elapsed+alpha*elapsed*elapsed/2;auto force=rotate({x,y},theta);double mass=std::max(initial_dry_mass,initial_mass-(flight_cheat(settings,s,"infiniteFuel")?0:flow*elapsed));return force/(std::max(1.0,mass)*1000);};
+    auto acceleration=[&](double t){return thrust_acceleration(t,fx,fy);};
+    if(prepared_coast && fx==0 && fy==0 && !flag(nav,"active"))
+        s.state=*prepared_coast;
+    else s.state=(fx==0&&fy==0&&effective_warp_>10.&&!flag(nav,"active"))?conic_state_at(old,old.t+h,primary_body(old)):rk4_thrust(old,h,acceleration);
+    // A pilot may steer, brake or translate independently of a scheduled burn.
+    // Only actual main-engine impulse can advance an already firing node.
+    const auto impulse_acceleration=manual_pilot?
+        thrust_acceleration(old.t+h/2,number(main,"fx"),number(main,"fy")):acceleration(old.t+h/2);
+    record_celestial_transfer_impulse(s,impulse_acceleration,h);s.state.omega=old.omega+alpha*h;s.state.theta=wrap_angle(old.theta+old.omega*h+alpha*h*h/2);profile_boundary(integration_profile_.orbit);
+    // Manual node tracking needs this step's delivered main thrust, not the previous one.
+    s.runtime["lastNetThrustN"]=number(main,"netThrustN");
+    if(s.id==player_id||(s.ai&&s.faction=="friendly"))
+        s.runtime["lastAppliedThrottle"]=number(main,"netThrustN")>0.?std::clamp(command,0.,1.):0.;
+    if(s.runtime.contains("maneuverPlan")&&s.runtime["maneuverPlan"].is_object()&&flag(s.runtime["maneuverPlan"],"manual"))record_manual_maneuver_impulse(*this,s,impulse_acceleration,h);else record_navigation_impulse(*this,s.id,impulse_acceleration,h);
+    s.runtime["deltaV"]=number(s.runtime,"deltaV")+std::hypot(fx,fy)/std::max(1.0,initial_mass)*h/1000;s.runtime["lastThrustN"]=number(main,"thrustN");s.runtime["lastMassFlowKgS"]=number(main,"flowKgS");reuse_json_storage(s.runtime["lastEngineJets"],main["jets"]);reuse_json_storage(s.runtime["lastRcsJets"],rcs["jets"]);if(!manual_pilot){s.runtime["mode"]=attitude;s.runtime["throttle"]=active?throttle:number(s.runtime,"commandThrottle");}profile_boundary(integration_profile_.control);control_mass.release();update_resources(s,h,main,rcs);profile_boundary(integration_profile_.resources);
+    const auto primary=primary_body(s.state);
+    const double ship_margin=number(s.stats,"radius")/1000+.001;
+    // A long Kepler coast may span an entire safe orbit. Its straight
+    // chord could cross the body, so reject such chords by periapsis.
+    auto candidate=sweep_irregular_surface(old,s.state,primary,ship_margin);
+    if(!candidate.id.empty()&&candidate.id==primary&&h>20.&&effective_warp_>10.&&fx==0&&fy==0&&primary_body(old)==primary){
+        const double outer=require_celestial_body(primary).radius_km*celestial_shape_extent(primary);
+        if(number(orbital_elements(old,primary),"rp")>outer+ship_margin)candidate={};
+    }
+    const bool shaped=!candidate.id.empty();
+    const auto& surface_id=shaped?candidate.id:primary;
+    const auto b=body(surface_id,s.state.t);
+    const double atmosphere=require_celestial_body(surface_id).atmosphere_km;
+    const bool near_surface=shaped||(!irregular_celestial_shape(primary)&&std::hypot(s.state.x-b.x,s.state.y-b.y)<=b.r+atmosphere+ship_margin);
     if(near_surface)for(auto& p:s.parts)if(live(p)){
         const auto& d=catalog->definition(p);const bool frame=is_armor_frame(p);if(frame&&number(d,"dryMassKg")<=0)continue;
-        auto off=rotate(Vec2d{number(p,"x"),number(p,"y")}-com(s.stats),s.state.theta);
-        for(const auto& id:std::vector<std::string>{primary_body(s.state)}){
-            auto b=body(id,s.state.t);double r=std::hypot(s.state.x+off.x/1000-b.x,s.state.y+off.y/1000-b.y),margin=(std::hypot(number(d,"width"),number(d,"height"))/2)/1000;
-            if(require_celestial_body(id).atmosphere_km>0&&r<=b.r+require_celestial_body(id).atmosphere_km+margin){
-                if(frame){if(!flight_cheat(settings,s,"indestructible")){auto profile=armor_frame_profile(p);armor_frame_damage(p,{(profile.front().x+profile.back().x)/2,0},(profile.back().x-profile.front().x)/2,2*h,true);}p["health"]=std::max(1.,number(p,"health",1));}
-                else{p["health"]=std::max(0.0,number(p,"health")-number(d,"hp")*2*h);if(number(p,"health")<=0){p["destroyed"]=true;p["attached"]=false;}}
-                s.runtime["lastHazard"]="atmosphere";
-            }else if(r<=b.r+margin){
-                Vec2d normal{s.state.x-b.x,s.state.y-b.y};normal=normal/std::max(1e-20,normal.length());double inward=-(Vec2d{s.state.vx-b.vx,s.state.vy-b.vy}.dot(normal))*1000,damage=inward>3?sq(inward-3)*.8:0;
-                if(frame){if(!flight_cheat(settings,s,"indestructible")&&damage>0){auto hit=rotate(normal*(-margin*1000),-s.state.theta-number(p,"angle"));if(flag(p,"mirrored"))hit.y=-hit.y;armor_frame_damage(p,hit,std::max(.04,inward*.005),damage/std::max(1.,number(d,"hp")));}p["health"]=std::max(1.,number(p,"health",1));}
-                else if(!flight_cheat(settings,s,"indestructible"))p["health"]=std::max(0.0,number(p,"health")-damage);
-                if(!frame&&number(p,"health")<=0){p["destroyed"]=true;p["attached"]=false;}
-                else{double push=b.r+margin-r+.00001;s.state.x+=normal.x*push;s.state.y+=normal.y*push;if(inward>0){s.state.vx+=normal.x*inward/1000;s.state.vy+=normal.y*inward/1000;}}
+        const Vec2d local=Vec2d{number(p,"x"),number(p,"y")}-com(s.stats);
+        const auto off=rotate(local,s.state.theta);
+        const double margin=std::hypot(number(d,"width"),number(d,"height"))/2000;
+        const Vec2d relative{s.state.x+off.x/1000-b.x,s.state.y+off.y/1000-b.y};
+        const double r=relative.length();
+        CelestialContact contact;
+        if(shaped){
+            const auto old_off=rotate(local,old.theta);
+            State from=old,to=s.state;
+            from.x+=old_off.x/1000;from.y+=old_off.y/1000;
+            to.x+=off.x/1000;to.y+=off.y/1000;
+            contact=sweep_irregular_surface(from,to,primary,margin);
+            if(contact.id!=surface_id)continue;
+            s.runtime["lastHazard"]="surface";
+            s.runtime["lastSurfaceBody"]=surface_id;
+        }
+        if(atmosphere>0&&r<=b.r+atmosphere+margin){
+            if(frame){if(!flight_cheat(settings,s,"indestructible")){auto profile=armor_frame_profile(p);armor_frame_damage(p,{(profile.front().x+profile.back().x)/2,0},(profile.back().x-profile.front().x)/2,2*h,true);}p["health"]=std::max(1.,number(p,"health",1));}
+            else{p["health"]=std::max(0.0,number(p,"health")-number(d,"hp")*2*h);if(number(p,"health")<=0){p["destroyed"]=true;p["attached"]=false;}}
+            s.runtime["lastHazard"]="atmosphere";
+        }else if(shaped||r<=b.r+margin){
+            Vec2d normal{s.state.x-b.x,s.state.y-b.y};
+            normal=shaped?contact.normal:normal/std::max(1e-20,normal.length());
+            Vec2d velocity{s.state.vx-b.vx,s.state.vy-b.vy};
+            if(shaped){
+                // The surface moves normally as an elongated body rotates.
+                const double period=celestial_spin_period(surface_id);
+                if(period!=0.)velocity=velocity-Vec2d{-relative.y,relative.x}*(2*PI/period);
             }
+            const double inward=-velocity.dot(normal)*1000,damage=inward>3?sq(inward-3)*.8:0;
+            if(frame){if(!flight_cheat(settings,s,"indestructible")&&damage>0){auto hit=rotate(normal*(-margin*1000),-s.state.theta-number(p,"angle"));if(flag(p,"mirrored"))hit.y=-hit.y;armor_frame_damage(p,hit,std::max(.04,inward*.005),damage/std::max(1.,number(d,"hp")));}p["health"]=std::max(1.,number(p,"health",1));}
+            else if(!flight_cheat(settings,s,"indestructible"))p["health"]=std::max(0.0,number(p,"health")-damage);
+            if(!frame&&number(p,"health")<=0){p["destroyed"]=true;p["attached"]=false;}
+            else{double push=(shaped?contact.depth_km:b.r+margin-r)+.00001;s.state.x+=normal.x*push;s.state.y+=normal.y*push;if(inward>0){s.state.vx+=normal.x*inward/1000;s.state.vy+=normal.y*inward/1000;}}
         }
     }
-    if(near_surface)refresh_stats(s);emit_destroyed_debris(*this,s,s.stats);if(number(s.stats,"massKg")<=0){s.crashed=true;s.runtime["crash"]={{"reason",text(s.runtime,"lastHazard","breakup")},{"body",primary_body(s.state)}};}if(active&&!controllable(s))engine_latched=false;profile_boundary(integration_profile_.hazards);
+    if(near_surface)refresh_stats(s);emit_destroyed_debris(*this,s,s.stats);if(number(s.stats,"massKg")<=0){s.crashed=true;s.runtime["crash"]={{"reason",text(s.runtime,"lastHazard","breakup")},{"body",shaped?surface_id:primary_body(s.state)}};}if(active&&!controllable(s))engine_latched=false;profile_boundary(integration_profile_.hazards);
 }
 void Simulation::restart(bool populate){auto campaign=settings.find("customCampaign");if(campaign!=settings.end()&&campaign->is_object()){const Json config=*campaign;start_custom_campaign(*this,config);return;}start_flight(initial_blueprint_,populate);}
+bool Simulation::pilot_override() const{
+    if(!controlled_kkv_id.empty()||player_controls_locked())return false;
+    const auto* hull=player();
+    return hull&&!hull->crashed&&friendly_ai_proxy_enabled(*hull)&&
+        (input_turn!=0||input_axial!=0||input_lateral!=0||engine_latched||
+         !pilot_attitude.empty()||flag(hull->runtime,"brake"));
+}
 void Simulation::clear_player_controls(){
     input_turn=input_axial=input_lateral=0;
+    pilot_attitude.clear();pilot_hold_angle=0;
     throttle=0;
     engine_latched=fire_latched=false;
     mode="manual";
     if(auto* hull=player()){
-        hull->state.omega=0.;
-        hull->hold_angle=hull->state.theta;
         hull->runtime["brake"]=false;
-        hull->runtime["mode"]="manual";
-        hull->runtime["commandThrottle"]=0.;
-        hull->runtime["rcsAxial"]=hull->runtime["rcsLateral"]=0.;
+        hull->runtime["lastAppliedThrottle"]=0.;
+        if(!friendly_ai_proxy_enabled(*hull)){
+            hull->state.omega=0.;
+            hull->hold_angle=hull->state.theta;
+            hull->runtime["mode"]="manual";
+            hull->runtime["commandThrottle"]=0.;
+            hull->runtime["rcsAxial"]=hull->runtime["rcsLateral"]=0.;
+        }
         hull->runtime["lastEngineJets"]=Json::array();
         hull->runtime["lastRcsJets"]=Json::array();
         for(auto& part:hull->parts){part["gunFiring"]=false;part["laserFiring"]=false;part["lastGunPowerW"]=0.;part["lastLaserPowerW"]=0.;part["lastLaserOpticalW"]=0.;part["lastLaserWasteHeatW"]=0.;}
@@ -970,7 +1181,7 @@ std::string Simulation::warp_limit_reason() const{
     const double periapsis=number(orbit,"periapsisAltitudeKm",number(orbit,"rp")-center.r);
     const double ship_margin=number(hull->stats,"radius",0.)/1000.;
     const bool inbound_or_bound=number(orbit,"e")<1.||number(orbit,"vr")<0.;
-    if(radius<=center.r+atmosphere+ship_margin)return "crash-orbit";
+    if(irregular_celestial_shape(ref)?celestial_surface_gap(ref,hull->state)<=ship_margin:radius<=center.r+atmosphere+ship_margin)return "crash-orbit";
     if(inbound_or_bound&&periapsis<=atmosphere+std::max(10.,ship_margin*2.))return "crash-orbit";
     if(auto impact=settings.find("predictionImpact");impact!=settings.end()&&impact->is_object()&&number(*impact,"t",1e100)-time<=21600.)return "crash-orbit";
     for(const auto& enemy:ships){
@@ -1017,7 +1228,7 @@ std::string Simulation::warp_limit_reason() const{
         }
     }
     if(!player_controls_locked()){
-        const bool manual=std::abs(input_turn)+std::abs(input_axial)+std::abs(input_lateral)>0||engine_latched||(executing&&!celestial_transfer_coasting(hull));
+        const bool manual=std::abs(input_turn)+std::abs(input_axial)+std::abs(input_lateral)>0||engine_latched||pilot_override()||(executing&&!celestial_transfer_coasting(hull));
         if(manual)return "player-control";
         auto jets=hull->runtime.find("lastRcsJets");if(std::abs(hull->state.omega)>.01||jets!=hull->runtime.end()&&!jets->empty()&&mode!="manual")return "player-control";
     }
@@ -1030,7 +1241,10 @@ void Simulation::advance_local_vacuum(double duration){
  struct Guard{Simulation& s;bool local;Guard(Simulation& v):s(v),local(flag(v.settings,"localVacuum")){s.controller_cache_.clear();s.is_advancing=true;s.settings["localVacuum"]=true;s.catalog->begin_tick_cache();s.controller_cache_enabled_=true;}~Guard(){s.controller_cache_enabled_=false;s.controller_cache_.clear();s.catalog->end_tick_cache();s.settings["localVacuum"]=local;s.is_advancing=false;}} guard(*this);
  ResourceThermalDefinitions thermal_definitions(*catalog);
  Json zero={{"flows",Json::object()},{"jets",Json::array()},{"powerW",0},{"fx",0},{"fy",0},{"torque",0}};
- while(duration>1e-10){double h=std::min(duration,.01);std::map<std::string,State> before;std::map<std::string,Vec2d> before_centers;for(auto& hull:ships){refresh_stats(hull);before[hull.id]=hull.state;before_centers[hull.id]=com(hull.stats);if(hull.crashed)continue;hull.state.x+=hull.state.vx*h;hull.state.y+=hull.state.vy*h;hull.state.theta=wrap_angle(hull.state.theta+hull.state.omega*h);hull.state.t+=h;update_resources(hull,h,zero,zero);hull.runtime["lastEngineJets"]=hull.runtime["lastRcsJets"]=Json::array();}
+ while(duration>1e-10){double h=std::min(duration,.01);std::map<std::string,State> before;std::map<std::string,Vec2d> before_centers;for(auto& hull:ships){refresh_stats(hull);before[hull.id]=hull.state;before_centers[hull.id]=com(hull.stats);if(hull.crashed)continue;hull.state.x+=hull.state.vx*h;
+  const double residual=vacuum_step_y(hull.state.y,hull.state.vy*h,hull.runtime);
+  remember_vacuum_step(hull.runtime,residual);
+  hull.state.theta=wrap_angle(hull.state.theta+hull.state.omega*h);hull.state.t+=h;update_resources(hull,h,zero,zero);hull.runtime["lastEngineJets"]=hull.runtime["lastRcsJets"]=Json::array();}
   time+=h;for(auto& hull:ships)for(auto& part:hull.parts){bool integrated=flag(part,"reactorIntegratedThisStep");part.erase("reactorIntegratedThisStep");if(!integrated&&!live(part)&&!flag(part,"cppDebrisSpawned")&&!flag(part,"reactorThermalTransferred")){const auto& def=catalog->definition(part);if(is_fission_reactor(def))advance_reactor_remnant(part,def,h);else if(is_rtg(def))advance_rtg_remnant(part,def,time-h,h);}}advance_debris(*this,h);rebase_contact_states(ships,before,before_centers);collisions(before,h);collide_debris(*this,before,h);for(auto& hull:ships)catalog->sync_armor_shells(hull.parts,true);emit_destroyed_debris_bulk(*this);split_disconnected();for(auto& hull:ships)refresh_stats(hull);duration-=h;
  }
 }
@@ -1138,14 +1352,15 @@ void Simulation::advance_with_budget(double duration,bool enforce_realtime_budge
             if(auto cached=stats_cache_.find(&s);cached!=stats_cache_.end())resource_certificates.try_emplace(&s,*this,s,cached->second.inputs,cached->second.epoch);
             ControlMassView scheduling_mass(*this,s,s.stats);
             auto certificate=resource_certificates.find(&s);
-            double cap=20;bool active=s.id==player_id&&!friendly_ai_proxy_enabled(s);
+            const bool manual_pilot=s.id==player_id&&pilot_override();
+            double cap=20;bool active=s.id==player_id&&(manual_pilot||!friendly_ai_proxy_enabled(s));
             double command=active?(engine_latched?throttle:0):number(s.runtime,"commandThrottle");
-            bool moving=command>0||(effective_warp_<=10.&&std::abs(s.state.omega)>.01)||active&&(input_turn!=0||input_axial!=0||input_lateral!=0);
+            bool moving=manual_pilot||command>0||(effective_warp_<=10.&&std::abs(s.state.omega)>.01)||active&&(input_turn!=0||input_axial!=0||input_lateral!=0);
             if(moving)cap=std::min(.08,.05/std::max(std::abs(s.state.omega),.01));
             auto nav=flight_navigation_control(*this,s,h);auto plan=s.runtime.find("maneuverPlan"),rendezvous=s.runtime.find("rendezvous");bool canonical=plan!=s.runtime.end()&&flag(*plan,"manual")||rendezvous!=s.runtime.end()&&flag(*rendezvous,"active");
             const Json* nav_view=&nav;if(!(s.id==player_id&&executing&&!canonical)){auto& prepared=prepared_guidance[s.id];prepared=std::move(nav);nav_view=&prepared;}if(flag(*nav_view,"active"))cap=std::min(cap,number(*nav_view,"maxStep",.08));if(s.runtime.contains("celestialTransfer")&&flag(s.runtime["celestialTransfer"],"active"))cap=std::min(cap,number(s.runtime["celestialTransfer"],"stepLimitS",600.));
             bool thermal_hazard=false;const bool check_heat=!flight_cheat(settings,s,"neverOverheat")&&!is_orbital_debris(s);
-            if(!is_orbital_debris(s))for(size_t part_index=0;part_index<s.parts.size();++part_index){auto& p=s.parts[part_index];if(!live(p))continue;
+            if(!is_orbital_debris(s))for(size_t part_index=0;part_index<s.parts.size();++part_index){auto& p=s.parts[part_index];if(!live(p)&&!(flag(p,"cppArmorWreck")&&flag(p,"attached",true)&&number(p,"leakKgS")>0))continue;
                 if(number(p,"leakKgS")>0||flag(p,"thermalRunaway")){cap=std::min(cap,.08);thermal_hazard=true;break;}
                 if(check_heat){
                     const auto* prepared=certificate==resource_certificates.end()?nullptr:certificate->second.get(*this,s,part_index,p);
@@ -1157,7 +1372,7 @@ void Simulation::advance_with_budget(double duration,bool enforce_realtime_budge
             }
             const std::string ref=primary_body(s.state);const auto central=body(ref,s.state.t);const double atmosphere=require_celestial_body(ref).atmosphere_km;const double ship_radius_km=number(s.stats,"radius")/1000.;
             const double dist_center=std::hypot(s.state.x-central.x,s.state.y-central.y);const double altitude=dist_center-central.r-atmosphere;
-            const bool near_surface=altitude<5+ship_radius_km;if(near_surface)cap=std::min(cap,.02);
+            const bool near_surface=(irregular_celestial_shape(ref)?celestial_surface_gap(ref,s.state):altitude)<5+ship_radius_km;if(near_surface)cap=std::min(cap,.02);
             const bool transfer_active=s.runtime.contains("celestialTransfer")&&flag(s.runtime["celestialTransfer"],"active");
             const bool kepler_ship=kepler_eligible&&!moving&&!flag(*nav_view,"active")&&!transfer_active&&!thermal_hazard&&!near_surface;
             if(kepler_ship){
@@ -1168,7 +1383,9 @@ void Simulation::advance_with_budget(double duration,bool enforce_realtime_budge
                 const bool bound=number(el,"e")<1.;
                 const double apogee_r=bound?number(el,"ra",1e30):1e30;
                 for(const auto& child_id:celestial_children(ref)){
-                    const auto b=body(child_id,s.state.t);const double soi=celestial_soi_radius(child_id);
+                    const auto b=body(child_id,s.state.t);const double soi=irregular_celestial_shape(child_id)
+                        ?std::max(celestial_soi_radius(child_id),b.r*celestial_shape_extent(child_id)+ship_radius_km)
+                        :celestial_soi_radius(child_id);
                     const double child_r=std::hypot(b.x-central.x,b.y-central.y);
                     if(bound&&apogee_r<child_r-soi*1.2)continue;
                     const double gap=std::hypot(s.state.x-b.x,s.state.y-b.y)-soi;
@@ -1176,7 +1393,8 @@ void Simulation::advance_with_budget(double duration,bool enforce_realtime_budge
                     if(gap>0&&speed>1e-9)h=std::min(h,std::max(.002,(gap+soi*.02)/speed*.25));
                 }
                 const double periapsis=number(el,"periapsisAltitudeKm",number(el,"rp")-central.r);
-                if(periapsis<=atmosphere+std::max(10.,ship_radius_km*2.))h=std::min(h,safe_step(s.state,20.,.006));
+                const double relief=irregular_celestial_shape(ref)?central.r*(celestial_shape_extent(ref)-1.):0.;
+                if(periapsis<=atmosphere+relief+std::max(10.,ship_radius_km*2.))h=std::min(h,safe_step(s.state,20.,.006));
                 if(!require_celestial_body(ref).parent.empty()){
                     const double soi=celestial_soi_radius(ref);const double rel_v=std::hypot(s.state.vx-central.vx,s.state.vy-central.vy);
                     if(dist_center<soi&&rel_v>1e-9&&(number(el,"e")>=1.||number(el,"ra",1e30)>soi))h=std::min(h,std::max(1.,(soi-dist_center)/rel_v*.5));
@@ -1192,6 +1410,9 @@ void Simulation::advance_with_budget(double duration,bool enforce_realtime_budge
                 const bool high_warp_coast=effective_warp_>=1000.&&!dynamic_hazards&&!moving&&!flag(*nav_view,"active")&&!transfer_active&&!thermal_hazard;
                 h=std::min(h,safe_step(s.state,cap,high_warp_coast?.03:.006));
             }
+            // Use the same ignition command as integrate_ship. Otherwise an
+            // autonomous burn can overrun the limiting tank in its final step.
+            if(flag(*nav_view,"active"))command=number(*nav_view,"throttle");
             Json computed_drive;const Json* drive_output=&zero_drive_output();if(command!=0){computed_drive=drive(s,command);drive_output=&computed_drive;}const auto& d=*drive_output;
             for(auto& f:d["flows"].items())if(f.value().get<double>()>0&&!flight_cheat(settings,s,"infiniteFuel"))h=std::min(h,liquid_of(s,f.key())/f.value().get<double>());
             double rate=number(s.runtime,"basePowerW")+number(s.runtime,"externalPowerW")+number(d,"powerW")-number(s.runtime,"generationW");
@@ -1200,7 +1421,61 @@ void Simulation::advance_with_budget(double duration,bool enforce_realtime_budge
         h=std::max(std::min(remaining,h),std::min(remaining,1e-7));auto next=now();scheduling+=ms(stage,next);stage=next;
         std::map<std::string,State> before;std::map<std::string,Vec2d> before_centers;for(auto& s:ships){before[s.id]=s.state;before_centers[s.id]=com(s.stats);}
         auto integration_stage=profile_integration_?now():std::chrono::steady_clock::time_point{};
-        size_t count=ships.size();for(size_t i=0;i<count;++i){auto& ship=ships[i];auto guide=prepared_guidance.find(ship.id);auto proof=resource_certificates.find(&ship);ResourceDefinitionBorrow borrowed(proof==resource_certificates.end()?nullptr:&proof->second);integrate_ship(ship,h,guide==prepared_guidance.end()?nullptr:&guide->second);update_ship_frame(ship);}
+        const size_t count=ships.size();
+        // Only speculate on force-free orbital motion. Attitude, controls, resource
+        // mutations and all cross-vessel reads stay on the original ordered path.
+        constexpr size_t coast_batch=6;
+        struct CoastInput {
+            std::optional<State> orbit;
+            std::vector<ResourcePartState> scalars;
+        };
+        std::vector<CoastInput> coast;
+        if(count>=2*coast_batch && simulation_workers()>1){
+            const bool kepler=effective_warp_>10.;
+            coast.resize(count);
+            const auto& guidance=prepared_guidance;
+            // Cap transient storage even when a very large fleet breaks up.
+            const size_t per_ship_limit=std::min<size_t>(256,8192/count);
+            try{
+                parallel_batches(count,coast_batch,[&](size_t first,size_t last){
+                    for(size_t i=first;i<last;++i){
+                        auto& ship=ships[i];
+                        if(ship.crashed || number(ship.runtime,"commandThrottle")!=0)continue;
+                        auto guide=guidance.find(ship.id);
+                        if(guide!=guidance.end() && flag(guide->second,"active"))continue;
+                        const State initial=ship.state;
+                        coast[i].orbit=kepler ? conic_state_at(initial,initial.t+h,primary_body(initial)) : rk4(initial,h);
+                        if(ship.parts.size()<=per_ship_limit){
+                            auto& inputs=coast[i].scalars;
+                            inputs.reserve(ship.parts.size());
+                            for(auto& part:ship.parts)inputs.emplace_back(part);
+                        }
+                    }
+                });
+            }catch(...){
+                // No writes to the world yet. Surface any real integration
+                // error at the same vessel as the ordered reference path.
+                coast.clear();
+            }
+        }
+        for(size_t i=0;i<count;++i){
+            auto& ship=ships[i];
+            auto guide=prepared_guidance.find(ship.id);
+            auto proof=resource_certificates.find(&ship);
+            ResourceDefinitionBorrow borrowed(proof==resource_certificates.end()?nullptr:&proof->second);
+            const State* prepared=nullptr;
+            if(!coast.empty() && coast[i].orbit){
+                const auto& initial=before.at(ship.id);
+                const auto& current=ship.state;
+                if(initial.x==current.x && initial.y==current.y && initial.vx==current.vx &&
+                   initial.vy==current.vy && initial.t==current.t){
+                    prepared=&*coast[i].orbit;
+                    borrowed.scalars=&coast[i].scalars;
+                }
+            }
+            integrate_ship(ship,h,guide==prepared_guidance.end()?nullptr:&guide->second,prepared);
+            update_ship_frame(ship);
+        }
         if(profile_integration_){next=now();ship_integration+=ms(integration_stage,next);integration_stage=next;}
         time+=h;for(auto& hull:ships)for(auto& part:hull.parts){bool integrated=flag(part,"reactorIntegratedThisStep");part.erase("reactorIntegratedThisStep");if(!integrated&&!live(part)&&!flag(part,"cppDebrisSpawned")&&!flag(part,"reactorThermalTransferred")){const auto& def=catalog->definition(part);if(is_fission_reactor(def))advance_reactor_remnant(part,def,h);else if(is_rtg(def))advance_rtg_remnant(part,def,time-h,h);}}
         if(profile_integration_){next=now();remnant_integration+=ms(integration_stage,next);integration_stage=next;}
@@ -1237,15 +1512,22 @@ void Simulation::advance_with_budget(double duration,bool enforce_realtime_budge
 void Simulation::refresh_prediction(){prediction.clear();settings.erase("predictionImpact");auto* s=player();if(!s||s->crashed)return;auto path=orbit_path(s->state);prediction=std::move(path.points);if(path.impacted)settings["predictionImpact"]=state_to_json(path.impact);}
 void Simulation::split_ship(std::string sid,std::string pid){
     auto* s=ship(sid);if(!s||s->crashed)throw std::invalid_argument("Ship unavailable");
+    for(const auto& part:s->parts)if(text(part,"id")==pid){
+        const auto kind=text(catalog->definition(part),"separationMode");
+        if(kind=="axial"||kind=="radial"){separate_stage(*s,part,kind=="radial");return;}
+        break;
+    }
     if(pid==text(s->blueprint,"rootId"))throw std::invalid_argument("Cannot detach core");
     bool found=false;Json remain=Json::array(),detached=Json::array(),inactive=Json::array();auto before=s->stats;
-    for(const auto& part:s->parts){if(text(part,"id")==pid&&live(part)){detached.push_back(part);found=true;}else {remain.push_back(part);if(!live(part))inactive.push_back(part);}}
+    for(const auto& part:s->parts){if(text(part,"id")==pid&&live(part)){detached.push_back(part);found=true;}else {remain.push_back(part);if(!live(part)&&!flag(part,"cppArmorWreck"))inactive.push_back(part);}}
     if(!found)throw std::invalid_argument("Part unavailable");
     Json edges=Json::array();for(const auto& edge:s->connections)if(edge[0]!=pid&&edge[1]!=pid)edges.push_back(edge);
-    auto groups=catalog->components(remain,edges);Json keep=Json::array();std::vector<Json> loose;
-    for(auto& group:groups){bool root=false;for(const auto& part:group)if(text(part,"id")==text(s->blueprint,"rootId"))root=true;if(root)keep=group;else loose.push_back(group);}
-    if(keep.empty())throw std::invalid_argument("Current root is not connected to a live structure");
-    loose.push_back(detached);State old=s->state;std::string origin=text(s->runtime,"origin","player"),name=s->name,faction=text(s->runtime,"orbitalDebrisOriginFaction",s->faction);
+    auto groups=catalog->components(remain,edges);size_t keep_index=groups.size();
+    for(size_t i=0;i<groups.size();++i)for(const auto& part:groups[i])if(text(part,"id")==text(s->blueprint,"rootId"))keep_index=i;
+    if(keep_index==groups.size())throw std::invalid_argument("Current root is not connected to a live structure");
+    groups.push_back(std::move(detached));distribute_armor_wrecks(s->parts,groups,keep_index);
+    Json keep=std::move(groups[keep_index]);groups.erase(groups.begin()+keep_index);auto& loose=groups;
+    State old=s->state;std::string origin=text(s->runtime,"origin","player"),name=s->name,faction=text(s->runtime,"orbitalDebrisOriginFaction",s->faction);
     // bodyId is persistent even if its original part has been destroyed. Keep
     // inactive history on its owner instead of dropping it while slicing groups.
     for(const auto& part:inactive)keep.push_back(part);
@@ -1253,17 +1535,181 @@ void Simulation::split_ship(std::string sid,std::string pid){
     std::vector<Ship> additions;for(const auto& group:loose){if(group.empty())continue;Json blueprint={{"name",name+" · 分离结构"},{"parts",group}};auto child=make_ship(blueprint,old,origin);child.parts=group;inherit_separated_command(*s,child);child.faction=faction;auto offset=rotate(com(child.stats)-com(before),old.theta);double length=std::max(.1,offset.length());child.state.x+=offset.x/1000;child.state.y+=offset.y/1000;child.state.vx+=(-old.omega*offset.y+offset.x/length*.5)/1000;child.state.vy+=(old.omega*offset.x+offset.y/length*.5)/1000;additions.push_back(std::move(child));}
     for(auto& child:additions)ships.push_back(std::move(child));refresh_orbital_roles();event("结构已分离");
 }
+namespace {
+// A cut changes a member interval, not the part transform. Each island owns
+// disjoint spans in the original coordinate system. Existing welds can join
+// two islands through a parallel load path, but projected crossings cannot.
+bool partition_structures(Simulation& sim,Ship& s){
+    Json sections=Json::array();
+    std::map<std::string,std::string> parents;
+    std::unordered_set<std::string> loose;
+    bool changed=false;
+    Ship scraps;scraps.id=s.id;scraps.state=s.state;scraps.faction=s.faction;
+    for(auto& part:s.parts){
+        if(flag(part,"cppFusionSplitPending")){
+            part.erase("cppFusionSplitPending");
+            const auto& def=sim.catalog->definition(part);
+            if(!live(part)||!def.contains("fusionVariant")){part.erase("cppFusionEjecta");continue;}
+            changed=true;
+            const auto parent=text(part,"id");
+            if(auto chips=part.find("cppFusionEjecta");chips!=part.end()&&!chips->empty()){
+                auto cells=std::move(*chips);
+                part.erase("cppFusionEjecta");
+                if(cells.is_string()){
+                    auto cloud=part;
+                    cloud.erase("cppSectionDamage");cloud.erase("cppFusionWear");
+                    cloud["cppFusionChips"]=true;
+                    cloud["destroyed"]=true;cloud["attached"]=false;
+                    cloud["cppFusionModules"]=std::move(cells);
+                    scraps.parts.push_back(std::move(cloud));
+                }else{
+                    // Only old saves carry cut polygons. Split their transient
+                    // records using the same size limits as a saved section.
+                    for(size_t i=0;i<cells.size();){
+                        auto cloud=part;
+                        cloud.erase("cppSectionDamage");
+                        cloud["cppFusionChips"]=true;
+                        cloud["destroyed"]=true;cloud["attached"]=false;
+                        auto& rings=cloud["cppFusionRings"];
+                        rings=Json::array();
+                        size_t vertices=0;
+                        while(i<cells.size()&&rings.size()<1536&&vertices+cells[i].size()<=6144){
+                            vertices+=cells[i].size();
+                            rings.push_back(std::move(cells[i++]));
+                        }
+                        if(rings.empty())throw std::invalid_argument("Invalid cut cell");
+                        scraps.parts.push_back(std::move(cloud));
+                    }
+                }
+            }
+            part.erase("cppFusionEjecta");
+            auto parts=partition_fusion(part,def);
+            if(parts.empty()){
+                part["attached"]=false;part["destroyed"]=true;part["cppDebrisSpawned"]=true;part["health"]=0.;
+                continue;
+            }
+            part=std::move(parts.front());
+            for(size_t i=1;i<parts.size();++i){
+                auto& section=parts[i];
+                const auto id="p-fusion-"+std::to_string(sim.next_id++);
+                section["id"]=id;parents[id]=parent;
+                // Isolated minor modules are salvage, not new ships with
+                // independent sensors and thermal systems.
+                const double min_share=section.contains("cppFusionModules")?.015:.001;
+                if(number(sim.catalog->definition(section),"dryMassKg")<min_share*number(def,"fusionStockMassKg"))
+                    loose.insert(id);
+                sections.push_back(std::move(section));
+            }
+            continue;
+        }
+        if(!part.contains("cppTrussSplitPending"))continue;
+        part.erase("cppTrussSplitPending");
+        if(!live(part)||!is_truss(part)||!part.contains("cppTrussDamage"))continue;
+        changed=true;
+        const auto& d=sim.catalog->definition(part);
+        const auto islands=truss_islands(part,number(d,"width"),number(d,"height"));
+        if(islands.size()<2)continue;
+        const auto parent=text(part,"id");
+        const auto origin=text(part,"cppTrussOrigin",parent);
+        Json source=part;
+        for(size_t i=0;i<islands.size();++i){
+            const auto& island=islands[i];
+            Json piece=source;
+            piece["cppTrussSpans"]=truss_spans_json(island);
+            piece["cppTrussOrigin"]=origin;
+            auto owns=[&](const Json& site){
+                const double t=number(site,"at",-1.);
+                for(const auto& span:island.spans)
+                    if(number(site,"beam",-1.)==span.beam&&t>=span.from&&t<=span.to)return true;
+                return false;
+            };
+            if(piece.contains("cppTrussWear")){
+                Json wear=Json::array();
+                for(const auto& site:piece["cppTrussWear"])if(owns(site))wear.push_back(site);
+                piece["cppTrussWear"]=std::move(wear);
+            }
+            if(!i){part=std::move(piece);continue;}
+            // Stable global serial also prevents reuse after a save/load.
+            auto id="p-truss-"+std::to_string(sim.next_id++);
+            piece["id"]=id;parents[id]=parent;
+            if(island.spans.size()==1)loose.insert(id);
+            piece.erase("cppImpactSites");
+            piece.erase("cppTrussContact");
+            sections.push_back(std::move(piece));
+        }
+    }
+    if(!changed)return false;
+    for(auto& piece:sections)s.parts.push_back(std::move(piece));
+    const auto prior=s.connections;
+    auto parent_of=[&](const std::string& id){auto f=parents.find(id);return f==parents.end()?id:f->second;};
+    std::set<std::pair<std::string,std::string>> old;
+    for(const auto& link:prior)old.insert(std::minmax(link[0].get<std::string>(),link[1].get<std::string>()));
+    Json edges=Json::array();
+    for(auto& link:sim.catalog->connections(s.parts)){
+        const auto a=link[0].get<std::string>(),b=link[1].get<std::string>();
+        if(!old.count(std::minmax(parent_of(a),parent_of(b))))continue;
+        edges.push_back(link);loose.erase(a);loose.erase(b);
+    }
+    s.connections=std::move(edges);
+    // A free rod is one physical remnant, not a selectable vessel or a
+    // fresh shattering of the original truss. Keep it if the store is full.
+    if(!loose.empty()||!scraps.parts.empty()){
+        for(auto& piece:s.parts)if(loose.count(text(piece,"id"))){
+            auto dead=piece;dead["destroyed"]=true;dead["attached"]=false;if(piece.contains("cppFusionRings")||piece.contains("cppFusionModules")){
+                dead["cppFusionChips"]=true;
+                dead.erase("cppImpactSites"); // Detached material inherits the local motion.
+            }else dead["cppDetachedRod"]=true;
+            scraps.parts.push_back(std::move(dead));
+        }
+        emit_destroyed_debris(sim,scraps,s.stats);
+        for(const auto& piece:scraps.parts)if(!flag(piece,"cppDebrisSpawned"))loose.erase(text(piece,"id"));
+        s.parts.erase(std::remove_if(s.parts.begin(),s.parts.end(),[&](const Json& p){return loose.count(text(p,"id"))!=0;}),s.parts.end());
+    }
+    s.connectivity_stamp.clear();
+    return true;
+}
+}
 void Simulation::split_disconnected(){
     std::vector<Ship> additions;
     for(auto& s:ships){if(s.crashed)continue;
+        const bool structural_cut=partition_structures(*this,s);
+        if(structural_cut){
+            // refresh_stats already rebases the retained body's position and
+            // tangential velocity when free rods leave. Never apply it twice.
+            refresh_ship_stats(s);
+            reuse_json_storage(s.blueprint["parts"],s.parts);
+        }
         uint64_t stamp=1469598103934665603ULL;for(const auto& part:s.parts){for(unsigned char ch:text(part,"id")){stamp^=ch;stamp*=1099511628211ULL;}stamp^=live(part)?1:0;stamp*=1099511628211ULL;if(is_armor_frame(part))for(const char* field:{"frameNodes","frameTaperProfile","frameLegacyProfile","frameBeamM","frameDamage","armor"}){auto value=part.find(field);for(unsigned char ch:value==part.end()?std::string("null"):value->dump()){stamp^=ch;stamp*=1099511628211ULL;}}}stamp^=s.connections.size();auto signature=std::to_string(stamp);if(signature==s.connectivity_stamp)continue;s.connectivity_stamp=signature;
         auto groups=catalog->components(s.parts,s.connections);if(groups.empty()){s.crashed=true;continue;}
         size_t keep=0;for(size_t i=0;i<groups.size();++i)for(const auto& part:groups[i])if(text(part,"id")==text(s.blueprint,"rootId"))keep=i;
         if(groups.size()==1){bool rootAlive=false;for(const auto& part:groups[0])if(text(part,"id")==text(s.blueprint,"rootId"))rootAlive=true;if(!rootAlive)s.blueprint["rootId"]=groups[0][0]["id"];continue;}
+        distribute_armor_wrecks(s.parts,groups,keep);
+        for(size_t i=0;i<groups.size();++i)for(const auto& part:groups[i])if(text(part,"id")==s.id)keep=i;
         s.runtime["separatedHull"]=true;controller_cache_.clear();auto before=s.stats;State old=s.state;
-        for(size_t i=0;i<groups.size();++i)if(i!=keep){Json blueprint=Json::object();reuse_json_storage(blueprint,s.blueprint,"parts");blueprint["parts"]=std::move(groups[i]);blueprint.erase("rootId");auto child=make_ship(blueprint,old,text(s.runtime,"origin","player"));child.parts=std::move(blueprint["parts"]);inherit_separated_command(s,child);child.faction=text(s.runtime,"orbitalDebrisOriginFaction",s.faction);auto offset=rotate(com(child.stats)-com(before),old.theta);double length=std::max(.1,offset.length());child.state.x+=offset.x/1000;child.state.y+=offset.y/1000;child.state.vx+=(-old.omega*offset.y+.5*offset.x/length)/1000;child.state.vy+=(old.omega*offset.x+.5*offset.y/length)/1000;additions.push_back(std::move(child));}
-        Json retained=std::move(groups[keep]);bool rootAlive=false;for(const auto& part:retained)if(text(part,"id")==text(s.blueprint,"rootId"))rootAlive=true;if(!rootAlive)s.blueprint["rootId"]=retained[0]["id"];
-        for(auto& part:s.parts)if(!live(part))retained.push_back(std::move(part));
+        for(size_t i=0;i<groups.size();++i)if(i!=keep){
+            Json blueprint=Json::object();
+            reuse_json_storage(blueprint,s.blueprint,"parts");
+            blueprint["parts"]=std::move(groups[i]);
+            blueprint.erase("rootId");
+            auto child=make_ship(blueprint,old,text(s.runtime,"origin","player"));
+            child.parts=std::move(blueprint["parts"]);
+            inherit_separated_command(s,child);
+            child.faction=text(s.runtime,"orbitalDebrisOriginFaction",s.faction);
+            if(structural_cut){
+                // A new child starts with no previous stats. Carry the velocity
+                // field of the rotating hull after contact, with no release kick.
+                recenter(child.state,com(before),com(child.stats));
+            }else{
+                const auto offset=rotate(com(child.stats)-com(before),old.theta);
+                const double drift=.5/std::max(.1,offset.length());
+                child.state.x+=offset.x/1000;child.state.y+=offset.y/1000;
+                child.state.vx+=(-old.omega*offset.y+drift*offset.x)/1000;
+                child.state.vy+=(old.omega*offset.x+drift*offset.y)/1000;
+            }
+            additions.push_back(std::move(child));
+        }
+        Json retained=std::move(groups[keep]);bool rootAlive=false;for(const auto& part:retained)if(live(part)&&text(part,"id")==text(s.blueprint,"rootId"))rootAlive=true;if(!rootAlive)s.blueprint["rootId"]=retained[0]["id"];
+        for(auto& part:s.parts)if(!live(part)&&!flag(part,"cppArmorWreck"))retained.push_back(std::move(part));
         s.parts=std::move(retained);reuse_json_storage(s.blueprint["parts"],s.parts);s.connections=catalog->connections(s.parts);refresh_stats(s);
     }
     for(auto& child:additions)ships.push_back(std::move(child));refresh_orbital_roles();
@@ -1309,11 +1755,15 @@ void Simulation::refit_player(const Json& input){
     for(auto& p:ps){p.erase("tankMaterialProtection");auto found=oldParts.find(text(p,"id"));
         if(found!=oldParts.end()&&text(found->second,"typeId")==text(p,"typeId")){
             const auto& old=found->second;
+            if(flag(old,"separationSpent")){
+                p["separationSpent"]=true;
+                p["separationHalf"]=old.at("separationHalf");
+            }
             preserve_thermal_runtime(p,old);
             // Refitting an unchanged reactor cannot erase irradiation history
             // or repair a latched scram by passing through the blueprint editor.
             for(const auto& field:old.items())if(field.key().rfind("reactor",0)==0||field.key().rfind("rtg",0)==0)p[field.key()]=field.value();
-            for(auto key:{"health","temperatureK","leakKgS","leakAngle","pressureKPa","pressureLeakKPaS","crewDisabled","electronicsFailed","thermalRunaway","radiationDamage","breached","crewInjury","weaponAimBias","gunChargeJ","gunChemicalHeatJ","gunAimAngle","infraredAimAngle","shellDamageSites","cppImpactSites","cppDamageSerial","cppLastImpactS","cppFlashRemainingKg","cppFlashInitialKg","cppFlashStartS","cppVaporKgS","lastDamageEnergyJ","lastDamageKind","lastArmorImpact","cppTankFluid","cppFluidTransferred","cppPanelThermal","frameDamage","frameTornLeft","frameTornRight","frameThermalAblationW","frameThermalAblatedJ"})if(old.contains(key))p[key]=old[key];
+            for(auto key:{"health","temperatureK","leakKgS","leakAngle","pressureKPa","pressureLeakKPaS","crewDisabled","electronicsFailed","thermalRunaway","radiationDamage","breached","crewInjury","weaponAimBias","gunChargeJ","gunChemicalHeatJ","gunAimAngle","infraredAimAngle","shellDamageSites","cppFrameOpenings","cppImpactSites","cppSectionDamage","cppTrussDamage","cppTrussSpans","cppTrussWear","cppTrussContact","cppTrussOrigin","cppTrussSplitPending","cppFusionRings","cppFusionModules","cppFusionWear","cppFusionOrigin","cppFusionSplitPending","cppFusionEjecta","cppFusionInert","cppFusionDetached","cppFusionLostVessels","cppDamageSerial","cppLastImpactS","cppFlashRemainingKg","cppFlashInitialKg","cppFlashStartS","cppVaporKgS","lastDamageEnergyJ","lastDamageKind","lastArmorImpact","cppTankFluid","cppFluidTransferred","cppPanelThermal","frameDamage","frameTornLeft","frameTornRight","frameThermalAblationW","frameThermalAblatedJ"})if(old.contains(key))p[key]=old[key];
             const auto& def=catalog->definition(p);
             if(old.contains("tankMaterialProtection")&&text(old["tankMaterialProtection"],"materialId")==text(def,"tankProtectionMaterialId"))p["tankMaterialProtection"]=old["tankMaterialProtection"];
             if(text(def,"category")=="crew")p["crewAlive"]=int(std::floor(std::clamp(number(old,"crewAlive",number(old,"crewCount",number(def,"crewCapacity"))),0.,std::min(number(p,"crewCount",number(def,"crewCapacity")),number(def,"crewCapacity")))));
@@ -1339,7 +1789,7 @@ void Simulation::refit_player(const Json& input){
     // Refit edits contain live hardware only. Preserve the destroyed identity
     // and inactive reactor histories, including those still awaiting a slot in
     // the bounded debris store. Their thermal state cannot disappear in an edit.
-    for(const auto& p:current->parts)if(!live(p)&&(text(p,"id")==current->id||is_fission_reactor(catalog->definition(p))))replacement.parts.push_back(p);
+    for(const auto& p:current->parts)if(!live(p)&&(text(p,"id")==current->id||flag(p,"cppArmorWreck")||is_fission_reactor(catalog->definition(p))))replacement.parts.push_back(p);
     normalize_panel_runtime_blueprint(*catalog,Json{{"parts",replacement.parts},{"rootId",root}});
     replacement.blueprint=bp;replacement.blueprint["parts"]=replacement.parts;replacement.name=text(bp,"name");replacement.connections=catalog->connections(replacement.parts);replacement.connectivity_stamp.clear();
     std::vector<Ship> additions;
@@ -1370,6 +1820,7 @@ void Simulation::refit_player(const Json& input){
     auto index=size_t(current-ships.data());std::vector<Ship> next=ships;next[index]=std::move(replacement);for(auto& child:additions)next.push_back(std::move(child));
     ships=std::move(next);initial_blueprint_=std::move(restart);mass_cache_.clear();
     engine_latched=fire_latched=executing=false;input_turn=input_axial=input_lateral=0;actual_warp=0;
+    pilot_attitude.clear();pilot_hold_angle=0;
     refresh_orbital_roles();refresh_prediction();event("在当前轨道应用改装");
 }
 void Simulation::switch_player(std::string id){
@@ -1378,6 +1829,8 @@ void Simulation::switch_player(std::string id){
     if(destination->id==player_id)return;
     // Selecting a vessel is independent of the player's explicit AI switch.
     // Release manual held commands without altering either autonomous pilot.
+    pilot_attitude.clear();pilot_hold_angle=0;
+    if(auto* previous=player())previous->runtime["brake"]=false;
     if(auto* previous=player();previous&&!friendly_ai_proxy_enabled(*previous)){navigation_manual_takeover(*this,"切换操控船体 · 手动机动已停止");previous->runtime["mode"]=mode;previous->runtime["commandThrottle"]=0;previous->runtime["turn"]=0;previous->runtime["rcsAxial"]=0;previous->runtime["rcsLateral"]=0;}
     player_id=destination->id;mode=text(destination->runtime,"mode","manual");engine_latched=fire_latched=false;executing=false;input_turn=input_axial=input_lateral=0;target_id=destination->target_id;
     auto plan=destination->runtime.find("maneuverPlan");nodes=plan!=destination->runtime.end()&&plan->is_object()?plan->value("nodes",Json::array()):Json::array();if(!friendly_ai_proxy_enabled(*destination))navigation_restore_plan(*this);else if(plan!=destination->runtime.end())executing=flag(*plan,"active")&&!nodes.empty();
@@ -1402,10 +1855,10 @@ void Simulation::fleet(){
         }
     }
 }
-Json Simulation::save() const {auto p=player();if(!p)throw std::invalid_argument("No active flight");Json root=p->to_json();root["maneuverPlan"]=maneuver_export_plan(*this,*p);root["others"]=Json::array();for(auto& s:ships)if(s.id!=p->id){auto node=s.to_json();node["maneuverPlan"]=maneuver_export_plan(*this,s);root["others"].push_back(node);}root["debris"]=expanded_debris_records();Json missiles=Json::array(),rounds=Json::array();for(auto q:projectiles){if(q.contains("state")&&!q.contains("s"))q["s"]=q["state"];if(q.contains("targetId")&&!q.contains("targetKey"))q["targetKey"]=q["targetId"];if(text(q,"id").rfind("r",0)==0||q.contains("gunId"))rounds.push_back(q);else missiles.push_back(q);}Json enemies=Json::array();for(auto& s:ships)if(s.faction=="enemy")enemies.push_back(s.id);Json scene=scene_state();if(!scene.contains("presentation"))scene["presentation"]="ship";if(!scene.contains("view"))scene["view"]="ship";scene["warp"]=warp;scene["paused"]=paused;scene["engineLatched"]=engine_latched;if(!scene.contains("translationMode"))scene["translationMode"]=false;if(!scene.contains("shipZoom"))scene["shipZoom"]=1;if(!scene.contains("shipPan"))scene["shipPan"]={{"x",0},{"y",0}};if(!scene.contains("camera"))scene["camera"]={{"x",0},{"y",0},{"span",18000}};scene["cppMode"]=mode;scene["cppTarget"]=target_id;scene["cppExecuting"]=executing;scene["controlledKKV"]=controlled_kkv_id;Json out={{"format","orbital-flight-save"},{"version",1},{"gameVersion","0.65-cpp-4.7.2"},{"name",p->name},{"savedAt",utc_timestamp()},{"initialBlueprint",initial_blueprint_},{"world",root},{"weapons",{{"counter",next_id},{"randomState",rng_state},{"projectiles",missiles},{"rounds",rounds},{"events",events},{"enemyIds",enemies}}},{"scene",scene},{"cppSettings",settings},{"cppNodes",nodes},{"cppDifficulty",difficulty}};if(out.dump(2).size()>MAX_FLIGHT_SAVE_BYTES)throw std::invalid_argument("Save exceeds configured size limit");return out;}
+Json Simulation::save() const {auto p=player();if(!p)throw std::invalid_argument("No active flight");Json root=p->to_json();root["maneuverPlan"]=maneuver_export_plan(*this,*p);root["others"]=Json::array();for(auto& s:ships)if(s.id!=p->id){auto node=s.to_json();node["maneuverPlan"]=maneuver_export_plan(*this,s);root["others"].push_back(node);}root["debris"]=expanded_debris_records();Json missiles=Json::array(),rounds=Json::array();for(auto q:projectiles){if(q.contains("state")&&!q.contains("s"))q["s"]=q["state"];if(q.contains("targetId")&&!q.contains("targetKey"))q["targetKey"]=q["targetId"];if(text(q,"id").rfind("r",0)==0||q.contains("gunId"))rounds.push_back(q);else missiles.push_back(q);}Json enemies=Json::array();for(auto& s:ships)if(s.faction=="enemy")enemies.push_back(s.id);Json scene=scene_state();if(!scene.contains("presentation"))scene["presentation"]="ship";if(!scene.contains("view"))scene["view"]="ship";scene["warp"]=warp;scene["paused"]=paused;scene["engineLatched"]=engine_latched&&!friendly_ai_proxy_enabled(*p);if(!scene.contains("translationMode"))scene["translationMode"]=false;if(!scene.contains("shipZoom"))scene["shipZoom"]=1;if(!scene.contains("shipPan"))scene["shipPan"]={{"x",0},{"y",0}};if(!scene.contains("camera"))scene["camera"]={{"x",0},{"y",0},{"span",18000}};scene["cppMode"]=mode;scene["cppTarget"]=target_id;scene["cppExecuting"]=executing;scene["controlledKKV"]=controlled_kkv_id;Json out={{"format","orbital-flight-save"},{"version",1},{"gameVersion","0.65-cpp-4.7.2"},{"name",p->name},{"savedAt",utc_timestamp()},{"initialBlueprint",initial_blueprint_},{"world",root},{"weapons",{{"counter",next_id},{"randomState",rng_state},{"projectiles",missiles},{"rounds",rounds},{"events",events},{"enemyIds",enemies}}},{"scene",scene},{"cppSettings",settings},{"cppNodes",nodes},{"cppDifficulty",difficulty}};if(out.dump(2).size()>MAX_FLIGHT_SAVE_BYTES)throw std::invalid_argument("Save exceeds configured size limit");return out;}
 void Simulation::restore(const Json& input){if(text(input,"format")!="orbital-flight-save"||number(input,"version")!=1)throw std::invalid_argument("Unsupported flight save");if(input.dump(2).size()>MAX_FLIGHT_SAVE_BYTES)throw std::invalid_argument("Save exceeds configured size limit");validate_tree(input);Simulation loaded(catalog);loaded.systems_step=systems_step;loaded.initial_blueprint_=catalog->normalize_blueprint(input.at("initialBlueprint"));loaded.set_scene_state(input.at("scene"));std::set<std::string> bodyIds,activeIds;size_t count=0,world_part_count=0;std::function<void(const Json&,int)> loadNode=[&](const Json& node,int depth){if(depth>60||++count>2048)throw std::invalid_argument("Too many world bodies");Ship s=Ship::from_json(node);bool old_integral=false;for(const auto& part:s.parts)if(!is_armor_frame(part)&&catalog->parts.contains(text(part,"typeId"))){auto cat=text(catalog->parts.at(text(part,"typeId")),"category");old_integral=old_integral||((cat=="tank"||cat=="crew")&&(tank_has_frame(part)||crew_has_frame(part)));}
         if(old_integral){Json design_validation=s.blueprint;design_validation["cppLegacyFrameLayoutPolicy"]="preserve-runtime";normalize_panel_runtime_blueprint(*catalog,design_validation);std::map<std::string,Vec2d> old_poses;for(const auto& part:s.parts)old_poses[text(part,"id")]={number(part,"x"),number(part,"y")};migrate_legacy_armor_frames(*catalog,s.parts);for(auto& design:s.blueprint["parts"]){auto prior=old_poses.find(text(design,"id"));if(prior==old_poses.end())continue;for(const auto& current:s.parts)if(text(current,"id")==text(design,"id")){design["x"]=number(design,"x")+number(current,"x")-prior->second.x;design["y"]=number(design,"y")+number(current,"y")-prior->second.y;break;}}s.blueprint["cppLegacyFrameLayoutPolicy"]="preserve-runtime";}
-        s.blueprint=normalize_panel_runtime_blueprint(*catalog,s.blueprint);s.blueprint["parts"]=expand_panel_parts(*catalog,s.blueprint["parts"]);migrate_legacy_armor_frames(*catalog,s.parts);s.parts=expand_panel_parts(*catalog,s.parts);world_part_count+=s.parts.size();if(world_part_count>MAX_RUNTIME_PARTS)throw std::invalid_argument("Too many world part records");for(auto& p:s.parts)for(const auto& normalized:s.blueprint["parts"])if(text(p,"id")==text(normalized,"id")&&text(p,"typeId")!=text(normalized,"typeId")){p["typeId"]=normalized["typeId"];p.erase("size");p["health"]=std::min(number(p,"health",number(catalog->definition(p),"hp")),number(catalog->definition(p),"hp"));}if(s.parts.size()!=s.blueprint["parts"].size())throw std::invalid_argument("Incomplete part states");std::set<std::string> designIds;for(auto& p:s.blueprint["parts"])designIds.insert(text(p,"id"));if(!designIds.count(s.id)||!bodyIds.insert(s.id).second)throw std::invalid_argument("Invalid body ID");for(auto& p:s.parts){if(!designIds.count(text(p,"id")))throw std::invalid_argument("Part not in design");for(const auto& design:s.blueprint["parts"])if(text(design,"id")==text(p,"id")&&(is_panel_leaf(design)||is_panel_leaf(p))&&design.value("cppPanelLeaf",Json())!=p.value("cppPanelLeaf",Json()))throw std::invalid_argument("Panel leaf runtime topology differs from design");initialize_part(*catalog,p);validate_damage_visual_state(p);const auto& d=catalog->definition(p);for(auto k:{"temperatureK","health","chargeWh","fuelKg","leakKgS"})if(p.contains(k)&&(!p[k].is_number()||!std::isfinite(p[k].get<double>())||number(p,k)<0))throw std::invalid_argument("Invalid runtime quantity");if(number(p,"health")>number(d,"hp")+1e-6||number(p,"chargeWh")>number(d,"capacityWh")+1e-6||number(p,"fuelKg")>number(d,"capacityKg")+1e-6)throw std::invalid_argument("Runtime quantity exceeds capacity");if(live(p)&&!activeIds.insert(text(p,"id")).second)throw std::invalid_argument("Duplicate active part");}if(!s.connections.is_array()||s.connections.size()>MAX_RUNTIME_PARTS*16)throw std::invalid_argument("Invalid connections");for(auto& e:s.connections)if(!e.is_array()||e.size()!=2||!e[0].is_string()||!e[1].is_string()||!designIds.count(e[0].get<std::string>())||!designIds.count(e[1].get<std::string>()))throw std::invalid_argument("Invalid connection reference");s.connections=catalog->connections(s.parts);loaded.refresh_stats(s);if(loaded.ships.empty())loaded.player_id=s.id;loaded.ships.push_back(std::move(s));for(auto d:node.value("debris",Json::array())){if(!d.contains("s")){d["s"]={{"x",number(d,"x")},{"y",number(d,"y")},{"vx",number(d,"vx")},{"vy",number(d,"vy")},{"theta",number(d,"theta")},{"omega",number(d,"omega")},{"t",number(d,"t")}};}state_from_json(d["s"]);if(d.contains("fragmentSource")&&!d["fragmentSource"].is_object())throw std::invalid_argument("Saved fragment appearance must be complete");validate_damage_visual_state(d);loaded.debris.push_back(d);}if(loaded.debris.size()>MAX_DEBRIS_RECORDS)throw std::invalid_argument("Too many debris");for(auto& n:node.value("others",Json::array()))loadNode(n,depth+1);};loadNode(input.at("world"),0);loaded.adopt_loaded_debris_visual_sources();auto weapons=input.value("weapons",Json::object());auto missiles=weapons.value("projectiles",Json::array()),rounds=weapons.value("rounds",Json::array());if(!missiles.is_array()||missiles.size()>512||!rounds.is_array()||rounds.size()>2048)throw std::invalid_argument("Too many projectiles");std::set<std::string> projectileIds;for(auto list:{missiles,rounds})for(auto q:list){if(!projectileIds.insert(text(q,"id")).second)throw std::invalid_argument("Duplicate projectile ID");if(!q.contains("state"))q["state"]=q.at("s");state_from_json(q["state"]);validate_ciws_projectile(q);validate_kkv_state(q);if(!q.contains("targetId"))q["targetId"]=text(q,"targetKey");loaded.projectiles.push_back(q);}loaded.next_id=uint32_t(number(weapons,"counter",1));loaded.rng_state=uint32_t(number(weapons,"randomState",0x73a29b5d));loaded.events=weapons.value("events",Json::array());if(!loaded.events.is_array()||loaded.events.size()>160)throw std::invalid_argument("Invalid events");for(auto& e:weapons.value("enemyIds",Json::array()))if(e.is_string())if(auto s=loaded.ship(e.get<std::string>()))s->faction="enemy";loaded.time=loaded.player()->state.t;loaded.warp=number(loaded.scene_,"warp",1);if(!valid_time_warp(loaded.warp))throw std::invalid_argument("Invalid warp");loaded.effective_warp_=loaded.warp;loaded.paused=flag(loaded.scene_,"paused",true);loaded.engine_latched=flag(loaded.scene_,"engineLatched");loaded.mode=text(loaded.scene_,"cppMode",text(loaded.player()->runtime,"mode","manual"));loaded.throttle=number(loaded.player()->runtime,"throttle",1);loaded.target_id=text(loaded.scene_,"cppTarget",loaded.player()->target_id);loaded.executing=flag(loaded.scene_,"cppExecuting");if(loaded.warp>10.)loaded.clear_player_controls();loaded.settings=input.value("cppSettings",settings);loaded.nodes=input.value("cppNodes",Json::array());loaded.difficulty=text(input,"cppDifficulty","normal");loaded.controlled_kkv_id=text(loaded.scene_,"controlledKKV");if(auto* controlled=find_kkv(loaded,loaded.controlled_kkv_id);!controlled||!controllable_kkv(loaded,*controlled))loaded.controlled_kkv_id.clear();recognize_intact_saved_design(loaded,loaded.initial_blueprint_);loaded.refresh_orbital_roles();navigation_restore_plan(loaded);for(auto& ship:loaded.ships)ship.runtime["radar"]=sensor_state(loaded,ship.id);loaded.refresh_prediction();*this=std::move(loaded);}
+        s.blueprint=normalize_panel_runtime_blueprint(*catalog,s.blueprint);s.blueprint["parts"]=expand_panel_parts(*catalog,s.blueprint["parts"]);migrate_legacy_armor_frames(*catalog,s.parts);s.parts=expand_panel_parts(*catalog,s.parts);world_part_count+=s.parts.size();if(world_part_count>MAX_RUNTIME_PARTS)throw std::invalid_argument("Too many world part records");for(auto& p:s.parts)for(const auto& normalized:s.blueprint["parts"])if(text(p,"id")==text(normalized,"id")&&text(p,"typeId")!=text(normalized,"typeId")){p["typeId"]=normalized["typeId"];p.erase("size");p["health"]=std::min(number(p,"health",number(catalog->definition(p),"hp")),number(catalog->definition(p),"hp"));}if(s.parts.size()!=s.blueprint["parts"].size())throw std::invalid_argument("Incomplete part states");std::set<std::string> designIds;for(auto& p:s.blueprint["parts"])designIds.insert(text(p,"id"));if(!designIds.count(s.id)||!bodyIds.insert(s.id).second)throw std::invalid_argument("Invalid body ID");for(auto& p:s.parts){if(!designIds.count(text(p,"id")))throw std::invalid_argument("Part not in design");for(const auto& design:s.blueprint["parts"])if(text(design,"id")==text(p,"id")&&(is_panel_leaf(design)||is_panel_leaf(p))&&design.value("cppPanelLeaf",Json())!=p.value("cppPanelLeaf",Json()))throw std::invalid_argument("Panel leaf runtime topology differs from design");if(p.contains("cppFusionModules")||p.contains("cppFusionWear")||p.contains("cppFusionEjecta")||p.contains("cppFusionRings")||p.contains("cppFusionSplitPending"))validate_fusion_structure(p,catalog->parts.at(text(p,"typeId")));initialize_part(*catalog,p);validate_damage_visual_state(p);const auto& d=catalog->definition(p);for(auto k:{"temperatureK","health","chargeWh","fuelKg","leakKgS"})if(p.contains(k)&&(!p[k].is_number()||!std::isfinite(p[k].get<double>())||number(p,k)<0))throw std::invalid_argument("Invalid runtime quantity");if(number(p,"health")>number(d,"hp")+1e-6||number(p,"chargeWh")>number(d,"capacityWh")+1e-6||number(p,"fuelKg")>number(d,"capacityKg")+1e-6)throw std::invalid_argument("Runtime quantity exceeds capacity");if(live(p)&&!activeIds.insert(text(p,"id")).second)throw std::invalid_argument("Duplicate active part");}if(!s.connections.is_array()||s.connections.size()>MAX_RUNTIME_PARTS*16)throw std::invalid_argument("Invalid connections");for(auto& e:s.connections)if(!e.is_array()||e.size()!=2||!e[0].is_string()||!e[1].is_string()||!designIds.count(e[0].get<std::string>())||!designIds.count(e[1].get<std::string>()))throw std::invalid_argument("Invalid connection reference");s.connections=catalog->connections(s.parts);loaded.refresh_stats(s);if(loaded.ships.empty())loaded.player_id=s.id;loaded.ships.push_back(std::move(s));for(auto d:node.value("debris",Json::array())){if(!d.contains("s")){d["s"]={{"x",number(d,"x")},{"y",number(d,"y")},{"vx",number(d,"vx")},{"vy",number(d,"vy")},{"theta",number(d,"theta")},{"omega",number(d,"omega")},{"t",number(d,"t")}};}state_from_json(d["s"]);if(d.contains("fragmentSource")&&!d["fragmentSource"].is_object())throw std::invalid_argument("Saved fragment appearance must be complete");validate_damage_visual_state(d);loaded.debris.push_back(d);}if(loaded.debris.size()>MAX_DEBRIS_RECORDS)throw std::invalid_argument("Too many debris");for(auto& n:node.value("others",Json::array()))loadNode(n,depth+1);};loadNode(input.at("world"),0);loaded.adopt_loaded_debris_visual_sources();auto weapons=input.value("weapons",Json::object());auto missiles=weapons.value("projectiles",Json::array()),rounds=weapons.value("rounds",Json::array());if(!missiles.is_array()||missiles.size()>512||!rounds.is_array()||rounds.size()>2048)throw std::invalid_argument("Too many projectiles");std::set<std::string> projectileIds;for(auto list:{missiles,rounds})for(auto q:list){if(!projectileIds.insert(text(q,"id")).second)throw std::invalid_argument("Duplicate projectile ID");if(!q.contains("state"))q["state"]=q.at("s");state_from_json(q["state"]);validate_ciws_projectile(q);validate_kkv_state(q);if(!q.contains("targetId"))q["targetId"]=text(q,"targetKey");loaded.projectiles.push_back(q);}loaded.next_id=uint32_t(number(weapons,"counter",1));loaded.rng_state=uint32_t(number(weapons,"randomState",0x73a29b5d));loaded.events=weapons.value("events",Json::array());if(!loaded.events.is_array()||loaded.events.size()>160)throw std::invalid_argument("Invalid events");for(auto& e:weapons.value("enemyIds",Json::array()))if(e.is_string())if(auto s=loaded.ship(e.get<std::string>()))s->faction="enemy";loaded.time=loaded.player()->state.t;loaded.warp=number(loaded.scene_,"warp",1);if(!valid_time_warp(loaded.warp))throw std::invalid_argument("Invalid warp");loaded.effective_warp_=loaded.warp;loaded.paused=flag(loaded.scene_,"paused",true);loaded.engine_latched=flag(loaded.scene_,"engineLatched");loaded.mode=text(loaded.scene_,"cppMode",text(loaded.player()->runtime,"mode","manual"));loaded.throttle=number(loaded.player()->runtime,"throttle",1);loaded.target_id=text(loaded.scene_,"cppTarget",loaded.player()->target_id);loaded.executing=flag(loaded.scene_,"cppExecuting");if(loaded.warp>10.)loaded.clear_player_controls();loaded.settings=input.value("cppSettings",settings);loaded.nodes=input.value("cppNodes",Json::array());loaded.difficulty=text(input,"cppDifficulty","normal");loaded.controlled_kkv_id=text(loaded.scene_,"controlledKKV");if(auto* controlled=find_kkv(loaded,loaded.controlled_kkv_id);!controlled||!controllable_kkv(loaded,*controlled))loaded.controlled_kkv_id.clear();recognize_intact_saved_design(loaded,loaded.initial_blueprint_);loaded.refresh_orbital_roles();navigation_restore_plan(loaded);for(auto& ship:loaded.ships)ship.runtime["radar"]=sensor_state(loaded,ship.id);loaded.refresh_prediction();*this=std::move(loaded);}
 }
 
 

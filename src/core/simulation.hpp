@@ -24,6 +24,9 @@ public:
     Catalog* catalog;std::vector<Ship> ships;
     Json projectiles=Json::array(),debris=Json::array(),beams=Json::array(),nodes=Json::array(),events=Json::array(),settings=Json::object();
     std::string player_id="player",target_id="",controlled_kkv_id="",mode="hold",difficulty="normal";
+    // Momentary inputs belong to the current pilot, not to the saved AI route.
+    std::string pilot_attitude;
+    double pilot_hold_angle=0;
     double time=0,warp=1,actual_warp=0,throttle=1,input_turn=0,input_axial=0,input_lateral=0;
     bool paused=true,engine_latched=false,fire_latched=false,executing=false,physics_limited=false;
     // True only while advance owns the world update. UI/direct part edits occur outside it.
@@ -37,6 +40,7 @@ public:
     // in-flight refit must never use this resource-resetting entry point.
     void start_flight(const Json& blueprint,bool populate_fleet=true);
     void restart(bool populate_fleet=true);
+    void split_disconnected();
     void advance_local_vacuum(double dt);
     Ship* player();const Ship* player() const;
     Ship* ship(const std::string&);const Ship* ship(const std::string&) const;
@@ -51,6 +55,7 @@ public:
     double warp_limit() const;
     std::string warp_limit_reason() const;
     bool player_controls_locked() const;
+    bool pilot_override() const;
     void set_warp_request(double requested);
     void clear_player_controls();
     void split_ship(std::string ship_id,std::string part_id);
@@ -135,9 +140,11 @@ private:
     void advance_with_budget(double simulation_dt,bool enforce_realtime_budget);
     Ship make_ship(const Json& blueprint,const State&,std::string origin="player");
     void update_resources(Ship&,double dt,const Json& thrust,const Json& rcs);
-    void refresh_stats(Ship&,bool calculate_mass=true,StatsMutationScope* mutations=nullptr,const std::vector<StatsPartState>* prepared_inputs=nullptr);void integrate_ship(Ship&,double h,const Json* prepared_navigation=nullptr);
+    void refresh_stats(Ship&,bool calculate_mass=true,StatsMutationScope* mutations=nullptr,const std::vector<StatsPartState>* prepared_inputs=nullptr);void integrate_ship(Ship&,double h,const Json* prepared_navigation=nullptr,const State* prepared_coast=nullptr);
     void refresh_orbital_roles();
-    void fleet();void split_disconnected();void collisions(const std::map<std::string,State>& before,double h);
+    void separate_stage(Ship& parent,const Json& ring,bool radial);
+    static void inherit_separated_command(const Ship& parent,Ship& child);
+    void fleet();void collisions(const std::map<std::string,State>& before,double h);
     Json allocate_rcs(const Ship&,double torque,Vec2d force,std::map<std::string,double>* prepared_fuel=nullptr,double power_budget=1e100,double dt=0,const Json* reserved=nullptr,double maximum_nozzle_level=1) const;
     std::unordered_map<uint64_t,Json> debris_visual_sources_;
     uint64_t debris_visual_epoch_=0,next_debris_visual_source_=1;

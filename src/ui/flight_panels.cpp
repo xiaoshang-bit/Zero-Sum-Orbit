@@ -7,6 +7,8 @@
 #include "core/celestial_system.hpp"
 #include "godot/app.hpp"
 #include "core/panels.hpp"
+#include "core/fusion_damage.hpp"
+#include "core/separation_group.hpp"
 #include "reactor_information.hpp"
 #include "core/systems.hpp"
 #include "radar_scope.hpp"
@@ -114,6 +116,12 @@ std::string MoonFlightApp::map_frame_body() const {
 Vec2d MoonFlightApp::map_reference() const {
     if(!sim)return {};if(map_focus=="ship"){auto state=controlled_vehicle_state(const_cast<MoonFlightApp*>(this));return {state.x,state.y};}
     const auto id=map_frame_body();
+    // Explicit body views follow the ephemeris at the current simulation
+    // time, including after time warp and restore. camera is a local offset.
+    if(map_focus.rfind("body:",0)==0){
+        const auto now=body(id,sim->time);
+        return {now.x,now.y};
+    }
     if(!map_reference_locked||map_reference_last_map_view!=map_view||map_reference_body_id!=id){
         const auto b=body(id,sim->time);map_reference_origin={b.x,b.y};map_reference_body_id=id;map_reference_locked=true;map_reference_last_map_view=map_view;
     }
@@ -129,8 +137,8 @@ void MoonFlightApp::refresh_attitude_controls(){
         if(!has_meta(key))continue;
         auto* control=Object::cast_to<Button>(get_meta(key).get_validated_object());
         if(!control||!screen->is_ancestor_of(control))continue;
-        const auto* missile=controlled_kkv(this);const bool selected=(missile?text(*missile,"manualAttitudeMode","manual"):sim->mode)==mode;
-        bool target_mode=std::string(mode)=="target"||std::string(mode)=="anti-target"||std::string(mode)=="target-normal";control->set_disabled(sim->player_controls_locked()||(missile?(kkv_ai_enabled(*missile)||!flag(*missile,"linkConnected")):target_mode&&navigation_target_state(*sim,sim->target_id).is_null()));
+        const auto* missile=controlled_kkv(this);const bool selected=(missile?text(*missile,"manualAttitudeMode","manual"):sim->pilot_attitude.empty()?sim->mode:sim->pilot_attitude)==mode;
+        bool target_mode=std::string(mode)=="target"||std::string(mode)=="anti-target"||std::string(mode)=="target-normal";control->set_disabled((sim->player_controls_locked()&&!proxy_warp_interruptible())||(missile?(kkv_ai_enabled(*missile)||!flag(*missile,"linkConnected")):target_mode&&navigation_target_state(*sim,sim->target_id).is_null()));
         if(control->is_pressed()!=selected)control->set_pressed_no_signal(selected);
     }
 }
@@ -147,19 +155,55 @@ void MoonFlightApp::build_flight_drawer(){
     auto* caption=flight_ui::label(this,heading,title,17);caption->set_h_size_flags(Control::SIZE_EXPAND_FILL);auto* close=flight_ui::action(this,heading,u(side?"收起":"关闭"),"flight_close",side?Vector2(48,26):Vector2(62,31),side?10:11);close->set_name(side?"FlightSideDrawerCollapse":"FlightDrawerClose");if(side)close->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
     auto* col=scrolling(this,drawer,{12,53},{width-24,height-65});if(controlled_kkv(this)&&flight_drawer!="save"){build_kkv_status(*this,col);return;}auto* ship=sim->player();if(!ship)return;
     if(flight_drawer=="parts"){
-        flight_ui::label(this,col,u("选择零件查看状态；停用、展开和分离会立即作用于飞行中的船体。"),11);
+        flight_ui::label(this,col,tr_text("选择零件查看状态，或调整该部件的设置。"),11);
         auto* select=flight_ui::option(this,col,"flight_part");flight_part_ids={""};select->add_item(u("选择零件"));int chosen=0;
-        for(const auto& p:ship->parts){const auto& d=catalog->definition(p);flight_part_ids.push_back(text(p,"id"));select->add_item(u(text(d,"name")+" · "+text(p,"id"))+(flag(p,"destroyed")?u(" [已毁]"):String()));if(text(p,"id")==flight_part_id)chosen=int(flight_part_ids.size()-1);}
+        for(const auto& p:ship->parts){
+            const auto& d=catalog->definition(p);
+            const auto id=text(p,"id");
+            flight_part_ids.push_back(id);
+            select->add_item(tr_text(text(d,"name"))+u(" · ")+u(id)+(flag(p,"destroyed")?u(" [已毁]"):String()));
+            if(id==flight_part_id)chosen=int(flight_part_ids.size()-1);
+        }
         select->select(chosen);
-        if(auto* p=flight_part(this)){const auto& d=catalog->definition(*p);flight_ui::action(this,col,flag(*p,"enabled",true)?u("停用部件"):u("启用部件"),"flight_toggle:enabled",{100,29},11);
-            if(number(d,"peakPowerW")>0)flight_ui::action(this,col,flag(*p,"solarDeployed",true)?u("收起太阳能板"):u("展开太阳能板"),"flight_toggle:solarDeployed",{100,29},11);
-            if(text(d,"category")=="thermal")flight_ui::action(this,col,flag(*p,"radiatorDeployed",true)?u("收起散热器"):u("展开散热器"),"flight_toggle:radiatorDeployed",{100,29},11);
-            if(number(d,"searchRangeKm")>0||number(d,"trackingRangeKm")>0){spin(col,u("雷达探测角 / °"),"flight_radarDetectionAngleDeg",number(*p,"radarDetectionAngleDeg",number(d,"detectionAngleDeg",360)),1,360,1);spin(col,u("雷达朝向 / °"),"flight_radarHeadingDeg",number(*p,"radarHeadingDeg",number(d,"detectionHeadingDeg")),-180,180,1);}
-            flight_ui::action(this,col,u("从此部件分离船体"),"flight_split");
+        if(auto* p=flight_part(this)){
+            const auto& d=catalog->definition(*p);
+            if(d.contains("separationMode")){
+                if(!flag(*p,"separationSpent"))flight_ui::label(this,col,tr_text("请在左侧「状态」栏操作分离器。"),11);
+            }else{
+                flight_ui::action(this,col,flag(*p,"enabled",true)?u("停用部件"):u("启用部件"),"flight_toggle:enabled",{100,29},11);
+                if(number(d,"peakPowerW")>0)flight_ui::action(this,col,flag(*p,"solarDeployed",true)?u("收起太阳能板"):u("展开太阳能板"),"flight_toggle:solarDeployed",{100,29},11);
+                if(text(d,"category")=="thermal")flight_ui::action(this,col,flag(*p,"radiatorDeployed",true)?u("收起散热器"):u("展开散热器"),"flight_toggle:radiatorDeployed",{100,29},11);
+                if(number(d,"searchRangeKm")>0||number(d,"trackingRangeKm")>0){spin(col,u("雷达探测角 / °"),"flight_radarDetectionAngleDeg",number(*p,"radarDetectionAngleDeg",number(d,"detectionAngleDeg",360)),1,360,1);spin(col,u("雷达朝向 / °"),"flight_radarHeadingDeg",number(*p,"radarHeadingDeg",number(d,"detectionHeadingDeg")),-180,180,1);}
+            }
         }
         auto* collision=flight_ui::action(this,col,u("显示碰撞轮廓 / 质心"),"flight_collision_boxes");collision->set_toggle_mode(true);collision->set_pressed_no_signal(flag(preferences,"showPartBoxes"));
         flight_ui::action(this,col,u("在当前轨道改装蓝图"),"refit");
     }else if(flight_drawer=="thermal"){
+        // Only the Status drawer owns the live release controls. A rebuilt
+        // drawer always starts with no selection, even after a previous split.
+        OptionButton* releases=nullptr;
+        for(const auto& part:ship->parts){
+            const auto& d=catalog->definition(part);
+            if(!d.contains("separationMode")||!active(part)||flag(part,"separationSpent"))continue;
+            if(!releases){
+                flight_ui::label(this,col,tr_text("分离器"),15);
+                releases=flight_ui::option(this,col,"flight_separator");
+                releases->set_name("FlightSeparators");
+                releases->set_meta("release_owner",u(ship->id));
+                releases->add_item(tr_text("选择分离器"));
+            }
+            const auto id=u(text(part,"id"));
+            const auto title=tr_text(text(d,"name"))+u(" · ")+id;
+            releases->add_item(title);
+            const auto i=releases->get_item_count()-1;
+            releases->set_item_metadata(i,id);
+            releases->set_item_tooltip(i,title+u("  (")+n(number(part,"x"),2)+", "+n(number(part,"y"),2)+" m)");
+        }
+        if(releases){
+            auto* release=flight_ui::action(this,col,tr_text("执行分离"),"flight_split");
+            release->set_name("FlightRelease");
+            release->set_disabled(true);
+        }
         flight_ui::label(this,col,"",12,"flight_thermal_summary");build_demand_charts(col,true);flight_ui::label(this,col,u("零件温度与耐热"),15);flight_ui::label(this,col,u("回路与板面温度会随积热变化；武器另列枪管或光学头温度。温度与保护阈值为游戏模型。"),10);
         Json ids=Json::array();int index=0;for(const auto& p:ship->parts){const auto& d=catalog->definition(p);if(!active(p)&&!(is_fission_reactor(d)&&reactor_inventory_energy(p)>1e-8&&!flag(p,"reactorThermalTransferred")))continue;auto id=text(p,"id");ids.push_back(id);flight_ui::label(this,col,u(text(d,"name")+" · "+id),12);flight_ui::label(this,col,"",11,"flight_thermal_part_"+String::num_int64(index++));
             auto* row=flight_ui::row(col);if(text(d,"category")=="thermal")flight_ui::action(this,row,flag(p,"radiatorDeployed",true)?u("收起散热板"):u("展开散热板"),"flight_thermal_toggle:"+u(id)+":radiatorDeployed",{140,29},10);
@@ -203,6 +247,38 @@ void MoonFlightApp::update_flight_detail(){
         if(text(d,"generatorKind")=="fission")out+="\n"+reactor_information(*p,d);
         if(text(d,"category")=="crew")out+=u("\n乘员 ")+n(number(*p,"crewAlive",number(*p,"crewCount",number(d,"crewCapacity"))),0)+" / "+n(number(d,"crewCapacity"),0)+u(" 人");
         if(p->contains("fuelKg"))out+=u("\n推进剂 ")+n(number(*p,"fuelKg"),2)+" / "+n(number(d,"capacityKg"),2)+" kg";
+        if(p->contains("cppTrussDamage"))out+=u("\n杆件断口 ")+n(double(p->at("cppTrussDamage").size()),0)+u(" 处");
+        if(p->contains("cppSectionDamage")){
+            double lost=0.,flow=0.,peak=0.;
+            String areas,breaches;
+            int holes=0;double largest=0.;
+            std::map<std::pair<std::string,int>,int> punctures;
+            bool multiple=false;
+            for(const auto& zone:p->at("cppSectionDamage")){
+                const auto key=text(zone,"section");
+                const auto label=u(key=="vessel"?"内置储罐":key=="tank"?"球罐外壳":key=="feed"?"供液段":
+                    key=="nozzle"?"喷管":key=="core"?"核心":key=="coil"?"磁环":key=="mount"?"安装座":"支架");
+                if(!areas.contains(label)){if(!areas.is_empty())areas+=u("、");areas+=label;}
+                lost+=number(zone,"lostKg");flow+=number(zone,"leakKgS");
+                peak=std::max(peak,number(zone,"damage"));
+                if(flag(zone,"penetrated")){
+                    ++holes;
+                    const auto type=text(zone,"openingKind","pierce");
+                    if(type=="pierce"&&++punctures[{key,int(number(zone,"index"))}]>=2)multiple=true;
+                    const auto style=u(type=="open"?"开放性":type=="melt"?"融穿性":"穿透性");
+                    if(!breaches.contains(style)){if(!breaches.is_empty())breaches+=u("、");breaches+=style;}
+                    largest=std::max(largest,2.*number(zone,"openingRadiusM",number(zone,"radiusM")));
+                }
+            }
+            out+=u("\n受损部位 ")+areas+u("\n最重局部损伤 ")+n(peak*100.,1)+"%";
+            if(holes){
+                out+=u("\n")+breaches+(multiple?u(" · 多孔洞型"):String());
+                out+=u(" · ")+n(holes,0)+u(" 处");
+                out+=u("\n最大开口等效直径 ")+n(largest,3)+u(" m");
+            }
+            if(d.contains("fusionVariant"))out+=u("\n可用推力 ")+n(propulsion_section_factor(*p)*100.,1)+"%";
+            if(flow>0.||lost>0.)out+=u("\n内置罐泄漏 ")+n(flow,3)+u(" kg/s  累计 ")+n(lost,3)+" kg";
+        }
         if(p->contains("cppTankFluid")){const auto& fluid=(*p)["cppTankFluid"];out+=u("\n燃料温度 ")+n(number(fluid,"fluidTemperatureK"),2)+" K"+u(" · 罐压 ")+u(compact_unit_value(number(fluid,"pressurePa"),"Pa",2));double flow=0;for(const auto& jet:fluid.value("lastJets",Json::array()))flow+=number(jet,"liquidKgS")+number(jet,"vaporKgS");if(flow>0)out+=u("\n泄漏 ")+n(flow,3)+" kg/s";}
         if(p->contains("chargeWh"))out+=u("\n电量 ")+n(number(*p,"chargeWh"),1)+" / "+n(number(d,"capacityWh"),1)+" Wh";
         if(p->contains("ammo"))out+=u("\n弹药 ")+n(number(*p,"ammo"),0);if(p->contains("weaponStatus"))out+=u("\n射击状态：")+u(text(*p,"weaponStatus"));
@@ -253,9 +329,14 @@ bool MoonFlightApp::flight_action(String command){
     if(c.rfind("flight_lock_contact:",0)==0){radar_lock_target(*sim,sim->player_id,c.substr(20));show_message(u("雷达锁定已更新"));rebuild();return true;}
     if(c=="flight_unlock"){radar_lock_target(*sim,sim->player_id,"");rebuild();return true;}
     if(c=="flight_collision_boxes"){preferences["showPartBoxes"]=!flag(preferences,"showPartBoxes");if(canvas)canvas->queue_redraw();rebuild();return true;}
-    if(c.rfind("flight_ai_proxy:",0)==0){auto* selected=sim->ship(c.substr(16));if(selected&&selected->faction=="friendly"){const bool enabled=!friendly_ai_proxy_enabled(*selected);set_friendly_ai_proxy(*sim,selected->id,enabled);if(selected->id==sim->player_id){flight_keys.clear();update_flight_keys();}close_contact_menu();rebuild();}return true;}
+    if(c.rfind("flight_ai_proxy:",0)==0){auto* selected=sim->ship(c.substr(16));if(selected&&selected->faction=="friendly"){const bool enabled=!friendly_ai_proxy_enabled(*selected);if(selected->id==sim->player_id)release_proxy_input();set_friendly_ai_proxy(*sim,selected->id,enabled);if(selected->id==sim->player_id){flight_keys.clear();update_flight_keys();}close_contact_menu();rebuild();}return true;}
     if(c.rfind("flight_takeover:",0)==0){auto* selected=sim->ship(c.substr(16));if(selected&&selected->faction=="friendly"&&!selected->crashed){select_flight_vehicle(*this,selected->id);set_friendly_ai_proxy(*sim,selected->id,false);navigation_manual_takeover(*sim,"玩家明确接管手动");sim->mode="manual";selected->runtime["mode"]="manual";selected->runtime.erase("desiredAngle");sim->engine_latched=sim->fire_latched=false;sim->input_turn=sim->input_axial=sim->input_lateral=0;flight_part_id.clear();flight_keys.clear();update_flight_keys();camera={};sim->controlled_kkv_id.clear();close_contact_menu();rebuild();}return true;}
     auto* ship=sim->player();if(!ship)return true;
+    if(c=="flight_abort"){
+        release_proxy_input();
+        maneuver_stop(*sim,"手动中止 · 保留节点");cancel_rendezvous(*sim,ship->id);
+        update_flight_coast_warp();sync_scene();rebuild();return true;
+    }
     if(c=="flight_coast_warp"){auto& plan=maneuver_plan(*ship);plan["coastWarp"]=!flag(plan,"coastWarp",true);update_flight_coast_warp();return true;}
     if(!sim->controllable(*ship)){show_message(u("当前飞船没有可用控制链路。"));return true;}
     auto* p=flight_part(this);
@@ -270,7 +351,9 @@ bool MoonFlightApp::flight_action(String command){
         }else show_message(u("当前雷达没有发现来袭弹体。"));
     }
     else if(c=="flight_node_execute"){navigation_action("execute");return true;}
-    else if(c=="flight_node_align"){navigation_action("manual");return true;}
+    else if(c=="flight_node_align"||c=="flight_node_reverse"){
+        navigation_action(c=="flight_node_reverse"?"manual_reverse":"manual");return true;
+    }
     else if(c=="flight_node_delete"){navigation_action("delete");rebuild();return true;}
     else if(c=="flight_route"){navigation_action("route");return true;}
     else if(c=="flight_detonate"){if(auto* projectile=flight_ui::projectile(this)){if(flight_ui::bare(text(*projectile,"ownerId",text(*projectile,"owner")))!=ship->id)throw std::invalid_argument("只能遥控引爆本船发射的弹体");auto kind=kkv_warhead_id(*projectile);if(kind=="kinetic")throw std::invalid_argument("仅碎片和核弹载荷支持遥控引爆");detonate_projectile(*sim,text(*projectile,"id"));}}
@@ -283,11 +366,23 @@ bool MoonFlightApp::flight_action(String command){
     else if(c.rfind("flight_thermal_toggle:",0)==0){auto at=c.find(':',22);if(at!=std::string::npos){auto id=c.substr(22,at-22),key=c.substr(at+1);if((key=="radiatorDeployed"||key=="solarDeployed"))if(auto* part=flight_ui::part(this,id)){bool deployed=!flag(*part,key,true);if(!set_panel_group_deployed(ship->parts,id,deployed))(*part)[key]=deployed;}}}
     else if(c.rfind("flight_toggle:",0)==0&&p){auto key=c.substr(14);bool next=!flag(*p,key,key=="enabled"||key=="solarDeployed"||key=="radiatorDeployed");if((key!="solarDeployed"&&key!="radiatorDeployed")||!set_panel_group_deployed(ship->parts,text(*p,"id"),next))(*p)[key]=next;}
     else if(c.rfind("flight_runtime:",0)==0){auto key=c.substr(15);ship->runtime[key]=!flag(ship->runtime,key,true);}
-    else if(c=="flight_split"&&p){sim->split_ship(ship->id,text(*p,"id"));flight_part_id.clear();}
+    else if(c=="flight_split"){
+        if(page!="flight"||flight_drawer!="thermal"||!drawer||!drawer->is_visible_in_tree())return true;
+        auto* list=Object::cast_to<OptionButton>(drawer->find_child("FlightSeparators",true,false));
+        if(!list||list->get_selected()<=0||String(list->get_meta("release_owner"))!=u(ship->id))return true;
+        const auto id=raw(String(list->get_item_metadata(list->get_selected())));
+        const auto* selected=flight_ui::part(this,id);
+        if(!selected||!flight_ui::active(*selected)||flag(*selected,"separationSpent"))return true;
+        const auto mode=text(catalog->definition(*selected),"separationMode");
+        if(mode!="radial"&&mode!="axial")return true;
+        // split_ship may reallocate the fleet and invalidate the current selection.
+        sim->split_ship(ship->id,id);
+        flight_part_id.clear();
+        show_message(tr_text(mode=="radial"?"侧边分离完成":"轴向分离完成"));
+    }
     else if(c=="flight_fire"&&p){const auto& d=catalog->definition(*p);auto kind=d.contains("laserId")?"laser":d.contains("gunId")?"gun":"kkv";if(d.contains("laserId")||d.contains("gunId")){auto key=d.contains("laserId")?"laserFiring":"gunFiring";(*p)[key]=!flag(*p,key);}else fire_ship_weapon(*sim,ship->id,kind,text(*p,"targetKey",sim->target_id),text(*p,"id"));}
     else if(c=="flight_plan"){auto plan=plan_transfer(*sim,sim->target_id,transfer_seconds);show_message(u(text(plan,"status","机动已计算")));}
     else if(c=="flight_execute")execute_plan(*sim);
-    else if(c=="flight_abort"){maneuver_stop(*sim,"手动停止");cancel_rendezvous(*sim,ship->id);}
     if(auto* current=sim->player()){sim->refresh_ship_stats(*current);current->runtime["radar"]=sensor_state(*sim,current->id);}sync_scene();rebuild();return true;
 }
 bool MoonFlightApp::flight_numeric(double value,String field){
@@ -316,6 +411,23 @@ bool MoonFlightApp::flight_option(int64_t index,String field){
             else{set_meta(field=="flight_launcher"?String("flight_launcher_id"):String("flight_projectile_id"),u(id));if(field=="flight_projectile"&&!id.empty()){navigation_manual_takeover(*sim,"选取弹体目标");sim->target_id="missile:"+id;}}call_deferred("rebuild");}return true;
     }
     if(field=="flight_launcher_mode"){if(auto* p=flight_ui::launcher(this);p&&sim->controllable(*sim->player()))(*p)[catalog->definition(*p).contains("laserId")?"laserMode":"gunMode"]=index==1?"auto":"manual";return true;}
+    if(field=="flight_separator"){
+        if(flight_drawer!="thermal"||!drawer)return true;
+        auto* list=Object::cast_to<OptionButton>(drawer->find_child("FlightSeparators",true,false));
+        auto* button=Object::cast_to<Button>(drawer->find_child("FlightRelease",true,false));
+        if(!list||!button||index<0||index>=list->get_item_count())return true;
+        list->select(int(index));
+        // Resolve one selection on demand. No component search in the per-frame HUD.
+        const auto* owner=sim->player();
+        const auto count=index>0&&owner&&String(list->get_meta("release_owner"))==u(owner->id)
+            ?separation_group_size(*catalog,*owner,raw(String(list->get_item_metadata(index)))):0;
+        button->set_disabled(!count);
+        button->set_text(count>1?tr_text("执行联动分离")+u(" ×"+std::to_string(count)):
+                         index>0&&!count?tr_text("无法分离"):tr_text("执行分离"));
+        button->set_tooltip_text(count>1?tr_text("同一分离面上连接这两段船体的分离器将一起释放。"):
+            index>0&&!count?tr_text("请检查两端是否连接船体，以及是否有其他结构跨过分离面。"):String());
+        return true;
+    }
     if(field=="flight_part"&&index>=0&&index<int64_t(flight_part_ids.size()))select_flight_part(u(flight_part_ids[size_t(index)]));
     else if(auto* p=flight_part(this)){
         const auto& d=catalog->definition(*p);bool laser=d.contains("laserId"),gun=d.contains("gunId");

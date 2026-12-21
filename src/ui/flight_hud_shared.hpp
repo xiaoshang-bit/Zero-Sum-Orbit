@@ -28,15 +28,17 @@ inline String reason(MoonFlightApp* app,const std::string& value){
 }
 template<class T> T* object(MoonFlightApp* app,const String& key){if(!app->has_meta(key))return nullptr;auto* result=Object::cast_to<T>(app->get_meta(key).get_validated_object());return result&&app->screen&&app->screen->is_ancestor_of(result)?result:nullptr;}
 inline void caption(MoonFlightApp* app,const String& key,const String& value){if(auto* l=object<Label>(app,key))if(l->get_text()!=value)l->set_text(value);}
-// Shared face, type and instrument accents for the flight deck.
-inline constexpr Color hull=lunar_palette::color(lunar_palette::panel_glass);
-inline constexpr Color rim=lunar_palette::color(lunar_palette::edge);
-inline constexpr Color silver=lunar_palette::color(lunar_palette::text);
-inline constexpr Color secondary=lunar_palette::color(lunar_palette::muted);
-inline constexpr Color ice=lunar_palette::color(lunar_palette::bone);
-inline constexpr Color gold=lunar_palette::color(lunar_palette::cream);
+// Read the active panel colors when constructing a page or updating a label.
+// The player can change the palette without unloading the extension.
+inline Color hull(){return lunar_palette::color(lunar_palette::panel_glass);}
+inline Color rim(){return lunar_palette::color(lunar_palette::edge);}
+inline Color silver(){return lunar_palette::color(lunar_palette::text);}
+inline Color secondary(){return lunar_palette::color(lunar_palette::muted);}
+inline Color ice(){return lunar_palette::color(lunar_palette::bone);}
+inline Color gold(){return lunar_palette::color(lunar_palette::cream);}
+inline Color budget_warning(){return lunar_palette::second_sun()?lunar_palette::color("#aa2321"):Color(1,.28,.28);}
 
-inline Ref<StyleBoxFlat> style(Color fill, Color border=rim, int radius=8){
+inline Ref<StyleBoxFlat> style(Color fill, Color border=rim(), int radius=8){
     Ref<StyleBoxFlat> box;
     box.instantiate();
     box->set_bg_color(fill);
@@ -48,17 +50,21 @@ inline Ref<StyleBoxFlat> style(Color fill, Color border=rim, int radius=8){
 }
 inline void button_style(Button* button, int font=11, int radius=8){
     button->add_theme_font_size_override("font_size",font);
-    button->add_theme_color_override("font_color",silver);
-    button->add_theme_color_override("font_hover_color",ice);
+    button->add_theme_color_override("font_color",silver());
+    button->add_theme_color_override("font_hover_color",ice());
     button->add_theme_color_override("font_pressed_color",Color::html(lunar_palette::text_bright));
     button->add_theme_color_override("font_disabled_color",Color::html(lunar_palette::subdued));
-    button->add_theme_stylebox_override("normal",style(Color::html(lunar_palette::surface),rim,radius));
-    button->add_theme_stylebox_override("hover",style(Color::html(lunar_palette::hover),ice,radius));
-    auto active=style(Color::html(lunar_palette::selected),gold,radius);
-    active->set_border_width(SIDE_BOTTOM,2);
+    button->add_theme_stylebox_override("normal",style(Color::html(lunar_palette::surface),rim(),radius));
+    button->add_theme_stylebox_override("hover",style(Color::html(lunar_palette::hover),ice(),radius));
+    auto active=style(Color::html(lunar_palette::selected),gold(),radius);
     button->add_theme_stylebox_override("pressed",active);
     button->add_theme_stylebox_override("hover_pressed",active);
     button->add_theme_stylebox_override("disabled",style(Color::html(lunar_palette::disabled),Color::html(lunar_palette::edge_soft),radius));
+    if(lunar_palette::second_sun()){
+        button->add_theme_color_override("font_hover_pressed_color",silver());
+        // A flat MenuButton would put dark ink directly on the star field.
+        button->set_flat(false);
+    }
     button->set_clip_text(true);
 }
 inline Button* action(MoonFlightApp* app,Control* parent,const String& title,const String& command,Vector2 minimum={0,31},int font=11){auto* b=app->button(parent,title,command,minimum);b->set_meta("flight_command",command);button_style(b,font);return b;}
@@ -66,12 +72,12 @@ inline Label* label(MoonFlightApp* app,Control* parent,const String& title,int f
     auto* l=app->label(parent,title,font);
     l->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
     l->set_autowrap_mode(Object::cast_to<HBoxContainer>(parent)?TextServer::AUTOWRAP_OFF:TextServer::AUTOWRAP_WORD_SMART);
-    l->add_theme_color_override("font_color",font>=14?silver:font>=11?Color::html(lunar_palette::text):secondary);
+    l->add_theme_color_override("font_color",font>=14?silver():font>=11?Color::html(lunar_palette::text):secondary());
     if(!key.is_empty())app->set_meta(key,l);
     return l;
 }
 inline OptionButton* option(MoonFlightApp* app,Control* parent,const String& key){auto* o=app->option(parent,key);o->set_meta("flight_option",key);o->set_fit_to_longest_item(false);o->set_custom_minimum_size({0,34});o->set_h_size_flags(Control::SIZE_EXPAND_FILL);button_style(o,11,5);return o;}
-Control* panel(MoonFlightApp* app,Control* parent,Vector2 position,Vector2 size,Color fill=hull,int radius=13);
+Control* panel(MoonFlightApp* app,Control* parent,Vector2 position,Vector2 size,Color fill=hull(),int radius=13);
 inline VBoxContainer* column(MoonFlightApp* app,Control* parent,Vector2 position,Vector2 size,int separation=7){auto* c=memnew(VBoxContainer);parent->add_child(c);app->place(c,position,size);c->add_theme_constant_override("separation",separation);return c;}
 inline VBoxContainer* scrolling(MoonFlightApp* app,Control* parent,Vector2 position,Vector2 size){auto* scroll=memnew(ScrollContainer);parent->add_child(scroll);app->place(scroll,position,size);scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);auto* col=memnew(VBoxContainer);scroll->add_child(col);col->set_h_size_flags(Control::SIZE_EXPAND_FILL);col->add_theme_constant_override("separation",7);return col;}
 inline HBoxContainer* row(Control* parent,int separation=6){auto* r=memnew(HBoxContainer);parent->add_child(r);r->add_theme_constant_override("separation",separation);return r;}

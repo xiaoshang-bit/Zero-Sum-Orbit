@@ -4,12 +4,267 @@
 #include "frame_visual_geometry.hpp"
 #include "frame_cone_ui.hpp"
 #include "core/armor_frame.hpp"
+#include "core/debris.hpp"
+#include "core/fusion_damage.hpp"
+#include "core/fusion_structure.hpp"
+#include "core/systems.hpp"
 #include "core/orbit.hpp"
 #include <godot_cpp/classes/option_button.hpp>
+#include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/file_access.hpp>
+#include <algorithm>
 #include <stdexcept>
 using namespace moonflight;
 namespace godot {
+namespace {
+// A dedicated local world keeps the capture and self-test independent of the
+// current design, flight inventory, simulation clock and debris RNG.
+struct WreckSnapshot {
+    Json design,parts,debris;
+    int fixed=0,tank_fragments=0,cabin_fragments=0;
+    bool repeat_stable=false;
+};
+WreckSnapshot wreck_snapshot(Catalog& catalog,bool clad){
+    Simulation world(&catalog);
+    world.ships.emplace_back();
+    auto& hull=world.ships.front();
+    hull.id=world.player_id="lab-target";
+    hull.state.y=1.e9;
+    for(int i=0;i<2;++i){
+        auto part=catalog.default_part(i?"crew-cabin":"tank-medium",i?"p-cabin":"p-tank",i?1.91:-1.91,0.);
+        part["size"]={{"width",3.4},{"height",1.9}};
+        if(!i)part["fuelKg"]=0.;
+        auto frame=catalog.default_part("armor-frame",i?"p-cabin-frame":"p-tank-frame");
+        fit_armor_frame(catalog,frame,part);
+        frame["frameProtectedIds"]=Json::array({part["id"]});
+        if(clad)frame["armor"]=Json::array({{{"id",i?"a-cabin":"a-tank"},{"materialId","M-14"},
+            {"thicknessMm",5.},{"gapMm",0.}}});
+        hull.parts.push_back(std::move(part));
+        hull.parts.push_back(std::move(frame));
+    }
+    hull.blueprint={{"name","装甲内固定残骸 · 左侧油箱 / 右侧乘员舱"},{"rootId","p-tank"},{"parts",hull.parts}};
+    hull.stats=catalog.mass_properties(hull.parts);
+    for(auto& part:hull.parts){
+        part["health"]=number(catalog.definition(part),"hp",100.);
+        part["attached"]=true;part["destroyed"]=false;
+        if(is_armor_frame(part))continue;
+        part["health"]=0.;part["attached"]=false;part["destroyed"]=true;
+    }
+    emit_destroyed_debris(world,hull,hull.stats);
+    WreckSnapshot shot;
+    shot.design=hull.blueprint;
+    shot.parts=hull.parts;
+    shot.debris=world.expanded_debris_records();
+    emit_destroyed_debris(world,hull,hull.stats);
+    shot.repeat_stable=shot.parts==hull.parts&&shot.debris==world.expanded_debris_records();
+    for(size_t i:{size_t(0),size_t(2)}){
+        const auto& part=shot.parts.at(i);
+        const auto& frame=shot.parts.at(i+1);
+        if(flag(part,"destroyed")&&flag(part,"cppArmorWreck")&&flag(part,"cppDebrisSpawned")&&
+           text(part,"cppWreckFrameId")==text(frame,"id")&&frame_has_cladding(frame))++shot.fixed;
+    }
+    for(const auto& piece:shot.debris)if(flag(piece,"cppFragment")){
+        if(text(piece,"sourcePartId")=="p-tank")++shot.tank_fragments;
+        if(text(piece,"sourcePartId")=="p-cabin")++shot.cabin_fragments;
+    }
+    return shot;
+}
+#include "fusion_break_preview.inc"
+// Real lab shot, without any display offsets. Mirrors tests/dev119/bench.
+// Use the normal laboratory plate generator. These captures exercise the
+// same time integrator as interactive sessions, including the far frame.
+void preview_laser_path(MoonFlightApp& app,const std::string& name){
+    app.cancel_laboratory();
+    app.page="lab";
+    app.lab_parameters={{"mode","laser"},{"face","top"},{"angleDeg",45.},{"offsetM",0.},
+        {"initialTemperatureK",285.},{"laserId","side-large"},{"distanceKm",.1},
+        {"durationS",1.},{"continuousLaser",name!="lab-laser-stopped"}};
+    app.set_meta("lab_weapon_family",String("laser"));
+    app.set_meta("lab_cutaway",true);app.set_meta("lab_particles",true);app.set_meta("lab_boxes",false);
+    app.rebuild();
+    auto& params=app.lab_parameters;
+    params["sourceBlueprint"]=params.at("blueprint");
+    LaboratorySession lab(*app.catalog,params);
+    const int steps=name=="lab-laser-entry"?5:name=="lab-laser-rear"?16:name=="lab-laser-frame"?23:40;
+    for(int i=0;i<steps;++i)lab.advance(.05,0.);
+    auto report=lab.report(false);
+    Json proof={{"case",name},{"timeS",lab.time()},{"laser",report.at("laser")},
+        {"active",report.at("sourceActive")},{"beams",report.at("beams").size()},{"openings",0}};
+    for(const auto& part:report.at("parts"))if(text(part,"id")=="p-lab-core"){
+        int holes=0;
+        for(const auto& mark:part.at("cppImpactSites"))
+            if(flag(mark,"tankMelt")&&flag(mark,"penetrated"))++holes;
+        proof["openings"]=holes;
+    }
+    report["live"]=true;
+    params["lastReport"]=std::move(report);
+    app.lab_running=false;app.lab_elapsed=lab.time();
+    app.set_meta("lab_auto_frame",false);app.set_meta("lab_view_scale",175.);
+    app.set_meta("lab_view_pan",Vector2(-65,28));
+    app.set_meta("fixture_verification",String::utf8(proof.dump().c_str()));
+    app.rebuild();
+}
+void preview_module_shot(MoonFlightApp& app,const std::string& name){
+    const bool titan=name=="lab-modules-titan",pinch=name=="lab-modules-pinch";
+    const auto type=pinch?"engine-z-pinch":titan?"engine-daedalus-titan":"engine-daedalus-bronto";
+    auto engine=app.catalog->default_part(type,"probe-engine");
+    const Json design={{"name","概念引擎 · 模块连射试验"},{"rootId","probe-engine"},{"parts",Json::array({engine})}};
+    Json params={{"mode","impact"},{"kind","ciws-1130"},{"gunId","ciws-1130"},{"gunAmmoType","ap"},
+        {"face","top"},{"angleDeg",0.},{"offsetM",titan?-60.:name=="lab-modules-mount"?-19.:0.},
+        {"targetPartId","probe-engine"},{"blueprint",design},{"sourceBlueprint",design},
+        {"shotDistanceKm",.20},{"fireMode","continuous"},{"fireDurationS",.30},{"ammoRounds",200}};
+    LaboratorySession lab(*app.catalog,params);
+    for(int i=0;i<50;++i)lab.advance(.01,0.);
+    auto report=lab.report(false);
+    auto& stats=report.at("ballistics");
+    Json proof={{"case",name},{"timeS",lab.time()},{"bodies",report.at("bodies").size()},
+        {"fired",number(stats,"fired")},{"contacts",number(stats,"contacts")},
+        {"debris",report.at("debris").size()},{"parts",Json::array()}};
+    for(const auto& part:report.at("parts")){
+        proof["parts"].push_back({{"id",text(part,"id")},{"mask",text(part,"cppFusionModules")},
+            {"wear",part.value("cppFusionWear",Json::object())},{"detached",flag(part,"cppFusionDetached")},
+            {"factor",propulsion_section_factor(part)}});
+    }
+    app.cancel_laboratory();
+    app.page="lab";app.lab_running=false;app.lab_elapsed=lab.time();
+    report["live"]=true;params["lastReport"]=std::move(report);app.lab_parameters=std::move(params);
+    app.set_meta("lab_source",String("imported"));app.set_meta("lab_weapon_family",String("gun"));
+    app.set_meta("lab_cutaway",false);app.set_meta("lab_particles",true);app.set_meta("lab_boxes",false);
+    app.set_meta("lab_auto_frame",false);app.set_meta("lab_view_scale",pinch?7.3:titan?2.22:6.9);
+    app.set_meta("lab_view_pan",Vector2());
+    app.set_meta("fixture_verification",String::utf8(proof.dump().c_str()));
+    app.rebuild();
+}
+// Explicit development capture only. No user blueprint is packaged or changed.
+void preview_armor_salvo(MoonFlightApp& app,bool live){
+    const String file=OS::get_singleton()->get_environment("MF_ARMOR_TEST_BLUEPRINT");
+    if(file.is_empty()||!file.is_absolute_path()||!file.ends_with(".json"))
+        throw std::invalid_argument("Set MF_ARMOR_TEST_BLUEPRINT to a test blueprint JSON path");
+    auto design=app.catalog->normalize_blueprint(Json::parse(FileAccess::get_file_as_string(file).utf8().get_data()));
+    design["name"]="装甲连射试验";
+    const Json* frame=nullptr;
+    for(const auto& p:design.at("parts"))if(frame_has_cladding(p)){
+        frame=&p;
+        break;
+    }
+    if(!frame)throw std::invalid_argument("Test blueprint needs an armor frame");
+    Json params={{"mode","impact"},{"kind","ciws-1130"},{"gunId","ciws-1130"},{"gunAmmoType","ap"},
+        {"face","top"},{"angleDeg",0.},{"offsetM",3.},{"shotDistanceKm",.20},
+        {"targetPartId",text(*frame,"id")},{"blueprint",design},{"sourceBlueprint",design},
+        {"fireMode","continuous"},{"fireDurationS",3.},{"ammoRounds",600}};
+    app.cancel_laboratory();
+    app.page="lab";app.lab_running=false;app.lab_elapsed=0.;
+    app.set_meta("lab_source",String("imported"));app.set_meta("lab_weapon_family",String("gun"));
+    app.set_meta("lab_cutaway",false);app.set_meta("lab_particles",true);app.set_meta("lab_boxes",false);
+    app.set_meta("lab_auto_frame",false);app.set_meta("lab_view_scale",22.);app.set_meta("lab_view_pan",Vector2(175,0));
+    if(live){
+        app.lab_parameters=std::move(params);
+        app.rebuild();
+        app.laboratory_action("run");
+        return;
+    }
+    LaboratorySession lab(*app.catalog,params);
+    for(int i=0;i<350;++i)lab.advance(.01,0.);
+    auto report=lab.report(false);
+    const auto& stats=report.at("ballistics");
+    Json proof={{"case","lab-armor-ciws"},{"timeS",lab.time()},{"bodies",report.at("bodies").size()},
+        {"fired",number(stats,"fired")},{"contacts",number(stats,"contacts")},{"frames",Json::array()}};
+    for(const auto& p:report.at("parts"))if(is_armor_frame(p)){
+        proof["frames"].push_back({{"id",text(p,"id")},{"openings",armor_frame_openings(p).size()},
+            {"destroyed",flag(p,"destroyed")},{"layers",p.value("armor",Json::array()).size()}});
+    }
+    app.lab_elapsed=lab.time();
+    report["live"]=true;params["lastReport"]=std::move(report);app.lab_parameters=std::move(params);
+    app.set_meta("fixture_verification",String::utf8(proof.dump().c_str()));
+    app.rebuild();
+}
+void preview_truss_shot(MoonFlightApp& app,const std::string& name){
+    const bool gun=name=="lab-truss-ciws",early=name=="lab-truss-early";
+    auto target=app.catalog->default_part("structural-giant-titan","p-titan");
+    Json design={{"name","泰坦主桁架 · 斜向试验"},{"rootId","p-titan"},{"parts",Json::array({target})}};
+    Json params={{"mode","impact"},{"kind",gun?"ciws-phalanx":"sphere"},{"face","top"},{"angleDeg",45.},
+        {"offsetM",3.},{"targetPartId","p-titan"},{"blueprint",design},{"sourceBlueprint",design}};
+    if(gun)params["fireMode"]="continuous";
+    else params.update(Json{{"massKg",100.},{"speedMS",3000.},{"widthM",.35},{"heightM",.35}});
+    LaboratorySession lab(*app.catalog,params);
+    const int count=gun?360:early?20:name=="lab-truss-before"?28:name=="lab-truss-cut"?29:42;
+    for(int i=0;i<count;++i)lab.advance(.001,0.);
+    if(name=="lab-truss-separated")lab.advance(2.,0.);
+    auto report=lab.report(false);
+    Json proof={{"case",name},{"timeS",lab.time()},{"bodies",report.at("bodies").size()},
+        {"contacts",report.at("ballistics").at("contacts")},{"parts",Json::array()}};
+    for(const auto& part:report.at("parts")){
+        proof["parts"].push_back({{"id",text(part,"id")},{"cuts",part.value("cppTrussDamage",Json::array()).size()},
+            {"spans",part.value("cppTrussSpans",Json::array()).size()},{"last",part.value("cppTrussContact",Json::object())}});
+    }
+    app.cancel_laboratory();
+    app.page="lab";app.lab_running=false;app.lab_elapsed=lab.time();
+    report["live"]=true;params["lastReport"]=std::move(report);app.lab_parameters=std::move(params);
+    app.set_meta("lab_source",String("imported"));app.set_meta("lab_weapon_family",String(gun?"gun":"impact"));
+    app.set_meta("lab_cutaway",false);app.set_meta("lab_particles",true);app.set_meta("lab_boxes",false);
+    app.set_meta("lab_auto_frame",false);app.set_meta("lab_view_scale",gun?13.67:16.);app.set_meta("lab_view_pan",Vector2());
+    app.set_meta("fixture_verification",String::utf8(proof.dump().c_str()));
+    app.rebuild();
+}
+void preview_clad_wrecks(MoonFlightApp& app,bool cutaway){
+    auto shot=wreck_snapshot(*app.catalog,true);
+    if(shot.fixed!=2||!shot.repeat_stable||!shot.debris.empty())
+        throw std::runtime_error("Clad lab vessels failed the fixed-wreck check");
+    app.cancel_laboratory();
+    app.page="lab";app.lab_running=false;app.lab_elapsed=5.;
+    const auto mass=app.catalog->mass_properties(shot.parts);
+    State state{};state.t=app.lab_elapsed;
+    state.x=number(mass.at("com"),"x")*.001;
+    state.y=1.e9+number(mass.at("com"),"y")*.001;
+    const auto pose=state_to_json(state);
+    Json bodies=Json::array({{{"id","lab-target"},{"state",pose},{"parts",shot.parts},{"mass",mass},{"crashed",false}}});
+    Json report={{"status","固定残骸检查"},{"time",app.lab_elapsed},{"live",true},{"parts",shot.parts},
+        {"bodies",bodies},{"state",pose},{"events",Json::array()},{"projectiles",Json::array()},{"debris",shot.debris}};
+    app.lab_parameters={{"mode","impact"},{"kind","ciws-phalanx"},{"face","top"},{"fireMode","continuous"},
+        {"targetPartId","p-tank-frame"},{"blueprint",shot.design},{"sourceBlueprint",shot.design},{"lastReport",std::move(report)}};
+    app.set_meta("lab_source",String("imported"));app.set_meta("lab_weapon_family",String("gun"));
+    app.set_meta("lab_cutaway",cutaway);app.set_meta("lab_particles",true);app.set_meta("lab_boxes",false);
+    app.set_meta("lab_auto_frame",false);app.set_meta("lab_view_scale",157.);app.set_meta("lab_view_pan",Vector2());
+    Json proof={{"case",cutaway?"lab-wreck-cutaway":"lab-wreck-covered"},{"cutaway",cutaway},
+        {"fixedWrecks",shot.fixed},{"fragmentRecords",shot.debris.size()},{"repeatStable",shot.repeat_stable},
+        {"tankFrame",text(shot.parts.at(0),"cppWreckFrameId")},{"cabinFrame",text(shot.parts.at(2),"cppWreckFrameId")}};
+    app.set_meta("fixture_verification",String::utf8(proof.dump().c_str()));
+    app.rebuild();
+}
+}
 bool apply_frame_visual_preview(MoonFlightApp& app,const String& command){
+    if(command=="fixture:lab-armor-ciws"||command=="fixture:lab-armor-live"){
+        app.set_meta("performance_fixture",command);
+        preview_armor_salvo(app,command=="fixture:lab-armor-live");
+        return true;
+    }
+    if(command=="fixture:lab-laser-entry"||command=="fixture:lab-laser-rear"||
+       command=="fixture:lab-laser-frame"||command=="fixture:lab-laser-through"||command=="fixture:lab-laser-stopped"){
+        app.set_meta("performance_fixture",command);
+        preview_laser_path(app,std::string(command.utf8().get_data()).substr(8));
+        return true;
+    }
+    if(command=="fixture:lab-modules-bronto"||command=="fixture:lab-modules-titan"||
+       command=="fixture:lab-modules-pinch"||command=="fixture:lab-modules-mount"){
+        app.set_meta("performance_fixture",command);
+        preview_module_shot(app,std::string(command.utf8().get_data()).substr(8));
+        return true;
+    }
+    if(command=="fixture:lab-fusion-pinch"||command=="fixture:lab-fusion-bronto"||command=="fixture:lab-fusion-titan"){
+        app.set_meta("performance_fixture",command);
+        preview_fusion_break(app,std::string(command.utf8().get_data()).substr(8));
+        return true;
+    }
+    if(command=="fixture:lab-truss-ciws"||command=="fixture:lab-truss-early"||command=="fixture:lab-truss-before"||command=="fixture:lab-truss-cut"||command=="fixture:lab-truss-separated"){
+        app.set_meta("performance_fixture",command);
+        preview_truss_shot(app,std::string(command.utf8().get_data()).substr(8));
+        return true;
+    }
+    if(command=="fixture:lab-wreck-covered"||command=="fixture:lab-wreck-cutaway"){
+        app.set_meta("performance_fixture",command);
+        preview_clad_wrecks(app,command=="fixture:lab-wreck-cutaway");
+        return true;
+    }
     if(apply_frame_cone_fixture(app,command))return true;
     std::string key=command.utf8().get_data(),prefix="fixture:dev18-frame-style-";
     if(key=="fixture:dev25-frame-cutaway"||key=="fixture:dev25-frame-exterior"){
@@ -39,6 +294,14 @@ bool apply_frame_visual_preview(MoonFlightApp& app,const String& command){
 }
 Json frame_visual_self_test(MoonFlightApp* app){
     int checks=0;auto check=[&](bool yes,const char* why){++checks;if(!yes)throw std::runtime_error(std::string("Frame visual/delete: ")+why);};
+    const auto clad_shot=wreck_snapshot(*app->catalog,true),bare_shot=wreck_snapshot(*app->catalog,false);
+    check(clad_shot.fixed==2,"destroyed tank and cabin belong to their respective live armor frames");
+    check(clad_shot.debris.empty(),"no separate remnants or physical shards escape intact cladding");
+    check(clad_shot.repeat_stable,"second debris pass keeps the original local wrecks");
+    check(!flag(bare_shot.parts.at(0),"cppArmorWreck")&&!flag(bare_shot.parts.at(2),"cppArmorWreck"),
+          "unclad frames do not trap the tank or cabin");
+    check(bare_shot.tank_fragments>0&&bare_shot.cabin_fragments>0,"unclad vessels still generate physical fragments");
+    check(bare_shot.repeat_stable,"second debris pass cannot duplicate loose shards");
     auto bare=app->catalog->default_part("armor-frame","p-bare-v25");check(!frame_has_cladding(bare),"an unarmored framework has no projected rear cladding");bare["armor"]=Json::array({{{"materialId","M-01"},{"thicknessMm",0},{"gapMm",10}}});check(!frame_has_cladding(bare),"a material-free gap cannot create an opaque backdrop");bare["armor"][0]["thicknessMm"]=8;check(frame_has_cladding(bare),"positive armor thickness enables the far half of a cutaway shell");bare["destroyed"]=true;check(!frame_has_cladding(bare),"destroyed frames do not leave a detached rear-plane ghost");
     auto host=app->catalog->default_part("tank-medium","p-v18-host");host["size"]={{"width",4.5},{"height",1.4}};host["angle"]=.42;host["mirrored"]=true;
     auto frame=app->catalog->default_part("armor-frame","p-v18-frame");fit_armor_frame(*app->catalog,frame,host);frame["armor"]=Json::array({{{"id","inner"},{"materialId","M-01"},{"thicknessMm",12},{"gapMm",0}},{{"id","outer"},{"materialId","M-10"},{"thicknessMm",8},{"gapMm",0}}});
@@ -82,6 +345,9 @@ Json frame_visual_self_test(MoonFlightApp* app){
         const bool cutaway=std::string(command)=="fixture:dev18-battery-cutaway";check((app->flight_part_id=="p-covered-battery")==cutaway,"fixture selection distinguishes exterior from selected cutaway");auto* actual_view=memnew(MoonFlightCanvas);actual_view->app=app;actual_view->context="flight";actual_view->set_size({1600,900});actual_view->lighting_parts=&ship->parts;bool visible=part_view_indicator_visible(*app,actual_view,*actual,{-number(d,"width")*.33,number(d,"height")*.25});check(visible==cutaway,"actual resized battery is hidden under intact skin and visible in the selected cutaway");
         if(!cutaway){const auto saved_preferences=app->preferences;app->preferences["showEffects"]=true;app->preferences["showParticles"]=false;try{app->draw_part_effects(actual_view,ship->parts,{800,450},100,0,0);}catch(...){app->preferences=saved_preferences;memdelete(actual_view);throw;}app->preferences=saved_preferences;check(number(actual_view->effect_counts,"batteryIndicatorOccluded")==0,"reference battery does not invent a status lamp absent from its hardware");check(number(actual_view->effect_counts,"batteryGlow")==0&&number(actual_view->effect_counts,"batteryIndicatorBodies")==0&&number(actual_view->effect_counts,"effectMeshSubmissions")==0,"reference battery submits neither a fabricated LED halo nor bright emitter geometry");}memdelete(actual_view);
     }}catch(...){restore_fixture_models();throw;}restore_fixture_models();check(app->sim.get()==saved_sim_pointer&&app->editor.get()==saved_editor_pointer&&app->editor->blueprint==saved_model_blueprint,"capture-fixture regression restores the original model objects and exact blueprint");
-    return {{"passed",true},{"assertions",checks},{"scope","real node pointer selection, keyboard and native toolbar Delete, protected middle stations, undo, stable jagged per-layer masks, exact capture fixture normalization and flight indicator occlusion"}};
+    return {{"passed",true},{"assertions",checks},{"fixedArmorWrecks",clad_shot.fixed},
+        {"cladDebrisRecords",clad_shot.debris.size()},{"bareTankFragments",bare_shot.tank_fragments},
+        {"bareCabinFragments",bare_shot.cabin_fragments},
+        {"scope","fixed wrecks versus free fragments, real node pointer selection, keyboard and native toolbar Delete, protected middle stations, undo, stable jagged per-layer masks, exact capture fixture normalization and flight indicator occlusion"}};
 }
 }

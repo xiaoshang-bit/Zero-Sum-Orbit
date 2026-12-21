@@ -4,7 +4,8 @@
 #include <godot_cpp/classes/theme.hpp>
 namespace godot {
 moonflight::Json verify_lunar_motion(Control* app);
-void install_lunar_ui(Control* app,const Ref<Theme>& theme);
+class MoonFlightApp;
+void apply_ui_style(MoonFlightApp* app,bool second_sun);
 void apply_lunar_glass(Control* panel);
 void present_lunar_page(Control* app,Control* screen,const String& page,const String& section);
 }
